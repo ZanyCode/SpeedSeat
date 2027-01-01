@@ -5,7 +5,7 @@ import random
 ROWS = [
     (80, [("m_linie", 512, "8  KANTINE - STRAND", "y", "k"), ("m_fahrschule", 384, "FAHRSCHULE", "r", "w"), ("m_ente", 384, "ENTE AN BORD", "k", "y"), ("m_sanka", 512, "PFLASTER & TEE", "r", "w"), ("m_gepaeck", 256, "GEPÄCK", "k", "y")]),
     (112, [("m_rest", 1024, "@rest", None, None), ("m_brush", 512, "@brush", None, None), ("m_brush2", 512, "@brush2", None, None)]),
-    (64, [("m_kz1", 256, "IT - 8 08", "k", "w"), ("m_kz2", 256, "IT - 47 11", "k", "w"), ("m_kz3", 256, "IT - 0 81", "k", "w"), ("m_wer", 512, "BITTE NICHT SCHIEBEN", "w", None), ("m_langsam", 512, "10 km/h  (BERGAB 12)", "k", None), ("m_nass", 256, "@streaks", None, None)]),
+    (64, [("m_kz1", 256, "IT - 8 08", "k", "w"), ("m_kz2", 256, "IT - 47 11", "k", "w"), ("m_kz3", 256, "IT - 0 81", "k", "w"), ("m_wer", 512, "BITTE NICHT SCHIEBEN", "w", None), ("m_dreck", 512, "@dreck", None, None), ("m_nass", 256, "@streaks", None, None)]),
 ]
 
 
@@ -31,7 +31,16 @@ def draw(d, name, x, y, w, h, font):
             a = x + w * (.5 - .46 * m * (.55 + .45 * r.random()))
             b = x + w * (.5 + .46 * m * (.55 + .45 * r.random()))
             d.rectangle((a, yy, b, yy + h * (.018 + .018 * r.random())), fill=sea if name == "brush" else cream if i % 7 else red)
-    else:
-        for i in range(26):
-            xx, b = x + w * i / 26, r.random() ** 2
-            d.rectangle((xx, y, xx + w * .02, y + h * (.1 + .85 * b)), fill=(44, 36, 26, 150))
+    elif name == "dreck":                               # road dust thrown up along the sill: dense below, single splashes above
+        for k in range(int(h * .45)):
+            d.rectangle((x, y + h - 1 - k, x + w - 1, y + h - k), fill=(148, 124, 90, int(255 * (1 - k / (h * .45)) ** .8)))
+        for i in range(900):
+            v = r.random() ** 2.6
+            xx, yy, q = x + w * r.random(), y + h * (1 - v), 1 + r.random() * 3.2 * (1 - v)
+            d.ellipse((max(x, xx - q * 1.5), max(y, yy - q), min(x + w - 1, xx + q * 1.5), min(y + h - 1, yy + q)), fill=(148, 124, 90, int(150 + 105 * r.random() * (1 - v))))
+    else:                                               # rusty water: thin streaks that fade out
+        for i in range(60):
+            xx, b, dark = x + w * r.random(), r.random() ** 2, r.randint(90, 200)
+            n, q = int(h * (.15 + .8 * b)), .6 + 1.3 * r.random()
+            for k in range(n):
+                d.rectangle((max(x, xx - q), y + k, min(x + w - 1, xx + q), y + k + 1), fill=(86, 68, 44, int(dark * (1 - k / n))))

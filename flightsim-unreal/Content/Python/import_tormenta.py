@@ -30,19 +30,24 @@ ERR = []
 COL = """
 float look = round(1.0 - U1.y), steel = abs(U1.x - 1.0) < 0.5 ? 1.0 : 0.0, edge = 1.0 - U3.y;
 float3 vc = VC.rgb * VC.rgb;
+float brush = (F.g - 0.5) * 0.9; K.rg = saturate((K.rg - 0.5 + brush) * 5.0 + 0.5);                // the rims of the camouflage are brushed, not blurred
 float3 paint = abs(look - 1.0) < 0.5 ? lerp(lerp(vc, float3(0.300, 0.190, 0.075), K.r), float3(0.066, 0.069, 0.036), K.g) : vc;
-float3 c = C.rgb * lerp(float3(1, 1, 1), paint, saturate(C.a * 2.5));
+float bare = 1.0 - saturate(C.a * 2.5); float3 c = C.rgb * lerp(paint, float3(1, 1, 1), bare);
+if (U1.x < 0.5) c = lerp(c, paint * 0.86, bare * (1.0 - max(saturate((K.b * 0.7 + F.g * 0.3 - 0.50) / 0.10), saturate(edge * 2.0))));      // chips only in some places and along the edges
+if (abs(U1.x - 5.0) < 0.5) c *= lerp(float3(1, 1, 1), float3(0.62, 0.36, 0.20), 0.6 * saturate((K.b * 0.7 + F.g * 0.3 - 0.48) / 0.18));      // old roofs: brown clouds over some of the sheets
+c *= 0.70 + 0.60 * K.b;                                                                            // large patches, lighter and darker
 float worn = saturate(saturate((F.g * 0.65 + K.b * 0.35 - 0.46) / 0.14) * edge * 1.4);            // bare metal along the edges
 c = lerp(c, float3(0.150, 0.140, 0.122), worn);
 float low = saturate((1.5 - U3.x) / 1.5) * saturate((K.b * 0.7 + F.g * 0.4 - 0.2) / 0.55);        // dust: thrown up from the ground, lying on what faces up
 float lie = saturate((normalize(VN).z - 0.55) / 0.45) * saturate((K.b * 0.8 + F.g * 0.25 - 0.30) / 0.45);
-float dust = min(low * 0.60 + lie * 0.34, 0.7);
+float dust = min((low * 0.60 + lie * 0.34) * (abs(U1.x - 3.0) < 0.5 ? 0.5 : 1.0), 0.7);
 c = lerp(c, float3(0.335, 0.245, 0.150), dust) * (0.42 + 0.58 * VC.a);
 float pane = abs(look - 3.0) < 0.5 ? 1.0 : 0.0, lamp = abs(look - 2.0) < 0.5 ? 1.0 : 0.0;
 c = lerp(c, float3(0.018, 0.026, 0.030), pane);
 R = lerp(saturate(lerp(N.b, 0.42, worn) + dust * 0.3), 0.07, pane);
 M = saturate((1.0 - dust) * (worn * 0.6 + steel * 0.7)) * (1.0 - pane);
 A = VC.a * lerp(0.6, 1.0, N.a);
+c *= lerp(1.0, 0.42 + 0.58 * abs(frac(U2.x * 50.0) * 2.0 - 1.0), lamp);                            // ribbed glass of a lamp
 E = lamp * c * (0.25 + 14.0 * Lamps);
 float2 t = (N.rg * 2.0 - 1.0) * (1.0 - pane);
 Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
@@ -80,7 +85,7 @@ def surface(T):
         B.MEL.connect_material_expressions(vc, "A", va, "B")
         c = B.custom_node(m, COL, {"C": (kit._join(m, kit._sample(m, T["c"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["n"], uvs, 200, False), 200), ""),
                                    "K": (kit._sample(m, T["camo"], big, 400, False), "RGB"), "F": (kit._sample(m, T["camo"], fine, 600, False), "RGB"),
-                                   "VC": (va, ""), "U1": (u1, ""), "U3": (u3, ""), "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 700), ""),
+                                   "VC": (va, ""), "U1": (u1, ""), "U2": (u2, ""), "U3": (u3, ""), "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 700), ""),
                                    "Lamps": (B.night_param(m, -1500, 800, "Lamps"), "")},
                           {"R": "FLOAT1", "M": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3", "E": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")

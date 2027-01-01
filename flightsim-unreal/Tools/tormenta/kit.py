@@ -71,6 +71,7 @@ BURLAP = S("burlap", (0.44, 0.34, 0.20), wear=0)
 PLY = S("plywood", wear=0)
 EARTH = S("earth", wear=0)
 TREAD = S("tread", (0.14, 0.145, 0.10), wear=0.6)
+BRICK = S("brick", wear=0)
 BLOCK = S("block", (0.58, 0.54, 0.45), wear=0)
 PLASTIC = S("plastic", (0.05, 0.05, 0.05), wear=0)
 PANE = S("plastic", (0.02, 0.03, 0.035), 3, wear=0)      # window that needs no room behind it
@@ -358,6 +359,16 @@ class T:
     def seg(self, n):
         return max((4 if n < 7 else 5) if self.lod < 2 else 3 if n < 9 else 5, int(round(n * (1, .55, .35)[self.lod])))
 
+    def lengthwise(self, n0):
+        """wood: turns the grain of the faces since n0 from round the bar to along it, all round on one board"""
+        row = (self.prim * 7) % 10
+        W = [i for i in range(n0, len(self.F)) if self.F[i][2].sl in ("wood", "painted_wood") and len(self.F[i][1]) == 4]
+        if W:
+            lo, hi = min(q[0] for i in W for q in self.F[i][1]), max(q[0] for i in W for q in self.F[i][1])
+            for i in W:
+                f = self.F[i]
+                self.F[i] = (f[0], [(q[1] + row * .17, (row + .12 + .76 * (q[0] - lo) / max(1e-6, hi - lo)) / 10) for q in f[1]], *f[2:])
+
     def rod(self, a, b, r, st, n=10, r2=None, caps=True, e=0.0, smooth=50):
         """round bar or cone from a to b"""
         r2 = r if r2 is None else r2
@@ -370,7 +381,10 @@ class T:
             prof = [(r - e, 0), (r, e), (r2, L - e), (r2 - e, L)]
         x = (b - a).normalized()
         with self.on(a, x, x.orthogonal()):
+            n0 = len(self.F)
             self.turn(prof, st, n, axis="x", caps=caps, smooth=smooth, wear_ends=bool(e))
+            if L > 3 * r:
+                self.lengthwise(n0)
 
     def turn(self, prof, st, n=16, axis="z", caps=True, smooth=50, arc=(0, 360), wear_ends=False, sts=None):
         """turned body: prof = [(radius, position along the axis), ...] from one end to the other. sts: a surface for each ring of faces"""
@@ -410,6 +424,7 @@ class T:
     def tube(self, pts, r, st, n=8, bend=0.0, closed=False, caps=True):
         """pipe along points; bend = radius in the corners; r = number or one per point (without bend)"""
         self.begin()
+        n0 = len(self.F)
         P = [V(p) for p in pts]
         if bend and len(P) > 2:
             Q = [P[0]] if not closed else []
@@ -449,6 +464,7 @@ class T:
         if caps and not closed:
             self.poly(R[0][0][::-1], st)
             self.poly(R[-1][0], st)
+        self.lengthwise(n0)
         self.end()
 
     def loft(self, rings, st, smooth=45, close=True, caps=(True, True), worn=0.0):
@@ -582,7 +598,7 @@ class T:
                         self.begin()
                         for A, B in zip(rows[:-1], rows[1:]):
                             for j in range(3):
-                                f = [A[j], B[j], B[j + 1], A[j + 1]]
+                                f = [A[j], A[j + 1], B[j + 1], B[j]]
                                 self.poly(f if s > 0 else f[::-1], RUBBER, smooth=30)
                         self.poly(rows[0] if s > 0 else rows[0][::-1], RUBBER)
                         self.poly(rows[-1][::-1] if s > 0 else rows[-1], RUBBER)
@@ -593,7 +609,7 @@ class T:
             f = h * .72
             dz = f - w * dish                     # the disc lies inside the rim
             self.turn([(ri * .98, f), (ri * 1.03, f + h * .10), (ri * .97, f + h * .10), (ri * .90, f * .6), (ri * .86, dz), (ri * .66, dz + h * .10), (ri * .42, dz + h * .16), (ri * .40, dz + h * .30), (ri * .20, dz + h * .36), (ri * .18, dz + h * .62), (0, dz + h * .66)][::-1], rim, 24, axis="y", caps=False, smooth=35)
-            self.turn([(ri, -f), (ri * .7, -f * .4), (0, -f * .4)], DARK, 20, axis="y", caps=False)
+            self.turn([(0, -f * .9), (ri * .30, -f * .9), (ri * .32, -f * .55), (ri * .60, -f * .55), (ri * .62, -f * .10), (ri * .97, -f * .10), (ri * .99, -f)], DARK, 20, axis="y", caps=False, smooth=35)      # hub, drum, rim from behind
             if self.lod == 0:
                 for i in range(bolts):
                     a = 2 * math.pi * i / bolts
@@ -889,6 +905,8 @@ def thin(ob, most):
     old, ob.data = ob.data, me
     me.name = old.name
     bpy.data.meshes.remove(old)
+    if "custom_normal" in me.attributes:          # they belong to the faces before
+        me.attributes.remove(me.attributes["custom_normal"])
     me.set_sharp_from_angle(angle=math.radians(40))
     return ob
 

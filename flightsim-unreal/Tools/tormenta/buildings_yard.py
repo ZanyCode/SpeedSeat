@@ -3,12 +3,11 @@ Walls are built in a frame on their outside (face): x to the right, y = height, 
 import contextlib
 import math
 
-from kit import (BLACKP, BURLAP, CANVAS, CONC, CORR, CORRG, EARTH, GREY, LAMP, LAMPO, LAMPR, OLIVE, OLIVE_, PANE, PLASTIC, PLY, RED, RUBBER, RUST, S, STEEL,
+from kit import (BLACKP, BRICK, BURLAP, CANVAS, CONC, CORR, CORRG, EARTH, GREY, LAMP, LAMPO, LAMPR, OLIVE, OLIVE_, PANE, PLASTIC, PLY, RED, RUBBER, RUST, S, STEEL,
                  TREAD, WHITE, WOOD, WOODP, YELLOW, GLASS, model, rect, soften)
 from textures import TILE, decal_uv
 
 CONC = CONC.but(scale=.7)
-BRICK = S("block", (.37, .17, .095), wear=0)
 OLDCONC = S("concrete", (.335, .325, .285), wear=0, scale=.7)
 CAMOCONC = S("concrete", (.19, .195, .10), 1, wear=0, scale=.7)
 RUSTY = S("rust", (.20, .11, .06), wear=0)
@@ -21,6 +20,8 @@ BLUEWOOD = S("painted_wood", (.075, .20, .27), wear=0)
 LEAF = S("canvas", (.16, .27, .055), wear=0)
 VOID = BLACKP.but(shade=.35, wear=0)
 CHINA = S("plastic", (.26, .10, .05), wear=0)            # glazed insulators
+DRY = S("canvas", (.34, .30, .12), wear=0)
+STRAW = S("canvas", (.50, .40, .15), wear=0)
 ROPE = S("burlap", (.50, .42, .28), wear=0)
 BRASS = S("steel", (.60, .40, .13), wear=0)
 
@@ -84,9 +85,9 @@ def wall(t, L, z0, z1, th, st, holes=(), top=None, ridge=(), inner=None, step=1.
             u = h[1]
 
 
-def corr(t, W, L, st=CORR, rows=1, segs=4, loose=.02, odd=None, back=True, rim=True, top=None, wave=.152, amp=.017):
+def corr(t, W, L, st=CORR, rows=1, segs=4, loose=.02, odd=None, back=True, rim=True, top=None, wave=.152, amp=.017, var=(.86, 1.10), lap=.016, share=.10):
     """real corrugated sheets, lapped and a little uneven, in the xy plane of the frame (y up the slope, z out). odd: surface of some patched sheets, top(x): upper edge,
-    rim: thick lower edge, where it can be seen"""
+    rim: thick lower edge, where it can be seen; var: range of the tones, lap: how far the upper sheets lie above the lower ones, share of odd sheets"""
     st = st.but(scale=2)
     if t.lod:
         t.plate(rect(0, W, 0, L) if not top else [(0, 0), (W, 0)] + [(W * (1 - i / 8), top(W * (1 - i / 8))) for i in range(9)], .025, st, e=0, z=-.01)
@@ -95,12 +96,12 @@ def corr(t, W, L, st=CORR, rows=1, segs=4, loose=.02, odd=None, back=True, rim=T
     w = W / n
     for r in range(rows):
         for i in range(n):
-            g = t.rnd.uniform(.86, 1.10)
-            s = (odd if odd and t.rnd.random() < .10 else st).but(scale=2)
+            g = t.rnd.uniform(*var)
+            s = (odd if odd and t.rnd.random() < share else st).but(scale=2)
             s = s.but(col=tuple(min(1, c * g) for c in s.col))
             y0 = L * r / rows - (.12 if r else 0) + t.rnd.uniform(-loose, loose) * (r == 0)
             y1 = L * (r + 1) / rows + t.rnd.uniform(-loose, loose) * .5 * (r == rows - 1)
-            z0, z1 = (.016 if rows > 1 else 0) + (i % 2) * .005 + t.rnd.uniform(0, loose) * .35, (i % 2) * .005
+            z0, z1 = (lap if rows > 1 else 0) + (i % 2) * .005 + t.rnd.uniform(0, loose) * .35, (i % 2) * .005
             m = 6 * segs
             P = [(i * w + w * (k / m * 1.012 - .006), amp * math.cos(2 * math.pi * k / segs)) for k in range(m + 1)]
             k1 = 1 / (1.824 * 2)
@@ -145,7 +146,8 @@ def window(t, u0, u1, v0, v1, st=WHITEWOOD, cols=2, rows=2, depth=.10, w=.06, pa
     z = -depth
     for a, b, c, d in ((u0, u1, v0, v0 + w), (u0, u1, v1 - w, v1), (u0, u0 + w, v0 + w, v1 - w), (u1 - w, u1, v0 + w, v1 - w)):
         t.box(a, b, c, d, z - .06, z, st, e=.006)
-    panes(t, u0, u1, v0, v1, z - .035, cols, rows, pane)
+    if pane:
+        panes(t, u0, u1, v0, v1, z - .035, cols, rows, pane)
     if t.lod < 2:
         for i in range(1, cols):
             x = u0 + (u1 - u0) * i / cols
@@ -157,8 +159,8 @@ def window(t, u0, u1, v0, v1, st=WHITEWOOD, cols=2, rows=2, depth=.10, w=.06, pa
         t.panel((u0 - .07, v0 - .07, .055), (u1 + .07, v0 - .07, .055), (u1 + .07, v0 - .005, .050), (u0 - .07, v0 - .005, .050), .055 + depth, sill, e=.008)
 
 
-def panes(t, u0, u1, v0, v1, z, cols, rows, st=PANE, odd=0.0):
-    """panes that each lie a little differently, so that they do not mirror the same sky; odd: share of them replaced by plywood"""
+def panes(t, u0, u1, v0, v1, z, cols, rows, st=PANE, odd=0.0, mix=(), gone=0.0):
+    """panes that each lie a little differently, so that they do not mirror the same sky; odd: share of them replaced by plywood, gone: broken out, mix: colours of dirty glass"""
     if t.lod:
         cols = rows = 1
     t.begin()
@@ -166,7 +168,12 @@ def panes(t, u0, u1, v0, v1, z, cols, rows, st=PANE, odd=0.0):
         for j in range(rows):
             a, b, c, d = u0 + (u1 - u0) * i / cols, u0 + (u1 - u0) * (i + 1) / cols, v0 + (v1 - v0) * j / rows, v0 + (v1 - v0) * (j + 1) / rows
             e = [t.rnd.uniform(-.010, .010) * (t.lod == 0) for _ in range(3)]
-            s = PLY if odd and t.lod == 0 and t.rnd.random() < odd else st
+            s = PLY if odd and t.lod == 0 and t.rnd.random() < odd else t.rnd.choice(mix) if mix else st
+            if t.lod == 0 and t.rnd.random() < gone:      # a hole with the shards still in the putty
+                t.poly([(a, c, z - .05), (b, c, z - .05), (b, d, z - .05), (a, d, z - .05)], VOID)
+                for q in ([(a, c), (b, c), (a + (b - a) * .55, c + (d - c) * .25)], [(a, c), (a + (b - a) * .30, c + (d - c) * .4), (a, d)], [(b, d), (a + (b - a) * .35, d), (a + (b - a) * .7, c + (d - c) * .6)]):
+                    t.poly([(*p, z) for p in q], s)
+                continue
             t.poly([(a, c, z + e[0]), (b, c, z + e[1]), (b, d, z + e[2]), (a, d, z + e[0] - e[1] + e[2])], s)
     t.end()
 
@@ -253,20 +260,20 @@ def rail(t, pts, h=1.0, st=IRON, gap=1.3, mid=2, r=.020, closed=False):
             t.solid([(p[0] + d, p[1] + d, p[2] + z) for p in (a, b) for d in (-.03, .03) for z in (0, h)])
 
 
-def stairs(t, x0, z0, x1, z1, w, st=WOOD, tread=None, rails=(True, True), rst=None, solid=True):
+def stairs(t, x0, z0, x1, z1, w, st=WOOD, tread=None, rails=(True, True), rst=None, solid=True, sw=.05, r=.020):
     """straight flight along x from (x0, z0) up to (x1, z1), y = 0 to w"""
     with whole(t):
         n = max(2, round(abs(z1 - z0) / .185))
         dx, dz = (x1 - x0) / n, (z1 - z0) / n
         s = 1 if dx > 0 else -1
-        for y in (.0, w - .05):
-            t.prism(sorted([(x0 - s * .04, z0 - .02), (x0 + s * .24, z0 - .02), (x1, z1 - .20), (x1, z1 + .02), (x0 - s * .04, z0 + .16)], key=lambda p: 0), y, y + .05, st, e=.006)
+        for y in (.0, w - sw):
+            t.prism([(x0 - s * .04, z0 - .02), (x0 + s * .24, z0 - .02), (x1, z1 - .16 - .8 * sw), (x1, z1 + .02), (x0 - s * .04, z0 + .16)], y, y + sw, st, e=.006)
         for i in range(n):
             x, z = x0 + dx * i, z0 + dz * (i + 1)
             t.box(min(x, x + dx + s * .03), max(x, x + dx + s * .03), .05, w - .05, z - .04, z, tread or st, e=.005, solid=False)
         for k, y in zip(rails, (.0, w)):
             if k:
-                rail(t, [(x0 + s * .05, y, z0 + .15), (x1, y, z1)], .95, rst or st, mid=1)
+                rail(t, [(x0 + s * .05, y, z0 + .15), (x1, y, z1)], .95, rst or st, mid=1, r=r)
         if solid:
             t.solid([(x0, y, z0) for y in (0, w)] + [(x1, y, z) for y in (0, w) for z in (z0, z1)])
 
@@ -332,28 +339,133 @@ def crate(t, x, y, z, lx, ly, lz, yaw=0, st=WOOD, mark=None):
         t.box(-lx / 2 + .02, lx / 2 - .02, -ly / 2 + .02, ly / 2 - .02, .03, lz - .005, st, e=0, solid=False)
         for s in (-1, 1):
             for q in (.0, lz - .09):
-                t.box(s * (lx / 2 - .012) - .012, s * (lx / 2 - .012) + .012, -ly / 2, ly / 2, q, q + .09, st.dark(.85), e=.003, solid=False)
-                t.box(-lx / 2 + .03, lx / 2 - .03, s * (ly / 2 - .012) - .012, s * (ly / 2 - .012) + .012, q, q + .09, st.dark(.85), e=.003, solid=False)
+                t.box(s * (lx / 2 - .012) - .012, s * (lx / 2 - .012) + .012, -ly / 2, ly / 2, q, q + .09, st.dark(.85), e=0, solid=False)
+                t.box(-lx / 2 + .03, lx / 2 - .03, s * (ly / 2 - .012) - .012, s * (ly / 2 - .012) + .012, q, q + .09, st.dark(.85), e=0, solid=False)
             for c in (-1, 1):
                 t.box(s * (lx / 2 - .012) - .013, s * (lx / 2 - .012) + .013, c * (ly / 2 - .05) - .05, c * (ly / 2 - .05) + .05, .09, lz - .09, st.dark(.85), e=0, solid=False)
         if mark:
             t.decal(mark, (lx / 2 - .02, 0, lz * .5), (0, 1, 0), (0, 0, 1), min(ly - .24, (lz - .2) * decal_uv(mark)[4]))
 
 
-def plant(t, x, y, z, h=.3, n=12, st=LEAF, w=.05):
-    """tuft of leaves, both sides visible"""
+def noise(x, y=0.0, s=0):
+    """smooth noise from -1 to 1, one hill per unit"""
+    def r(i, j):
+        v = math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453
+        return (v - math.floor(v)) * 2 - 1
+    i, j = math.floor(x), math.floor(y)
+    u, v = x - i, y - j
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+    return (r(i, j) * (1 - u) + r(i + 1, j) * u) * (1 - v) + (r(i, j + 1) * (1 - u) + r(i + 1, j + 1) * u) * v
+
+
+def smooth(a, b, x):
+    k = max(0.0, min(1.0, (x - a) / (b - a)))
+    return k * k * (3 - 2 * k)
+
+
+def leaf(t, p, yaw, L, w, st, up=65, arch=80, fold=.3, n=3):
+    """one arched leaf, seen from both sides: starts at p, rises with the angle up and bends over by arch; fold > 0: groove along its middle"""
     if t.lod == 2:
         return
+    if t.lod:
+        n, fold = 2, 0
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    g = t.rnd.uniform(.72, 1.25)
+    st = st.but(col=tuple(min(1, v * g) for v in st.col))
+    q, rows = list(p), []
+    for i in range(n + 1):
+        k = i / n
+        b = w * (.22 + .78 * math.sin(math.pi * min(1, k * 1.25 + .05)) if i < n else 0)
+        m = (q[0], q[1], q[2])
+        rows.append([m] if not b else [(m[0] + s * b, m[1] - c * b, m[2] + b * fold), *([m] if fold else []), (m[0] - s * b, m[1] + c * b, m[2] + b * fold)])
+        a = math.radians(up - arch * (i + .5) / n)
+        q = [q[0] + c * math.cos(a) * L / n, q[1] + s * math.cos(a) * L / n, q[2] + math.sin(a) * L / n]
     t.begin()
-    for i in range(n if t.lod == 0 else n // 2):
-        a, k = i * 2.4 + t.rnd.uniform(-.3, .3), t.rnd.uniform(.6, 1.1)
-        c, s, r = math.cos(a), math.sin(a), h * k * t.rnd.uniform(.25, .7)
-        m = (x + c * r * .45, y + s * r * .45, z + h * k * .65)
-        q = [(x, y, z), (m[0] + s * w, m[1] - c * w, m[2]), (x + c * r, y + s * r, z + h * k * .9), (m[0] - s * w, m[1] + c * w, m[2])]
-        g = t.rnd.uniform(.7, 1.3)
-        f = st.but(col=tuple(v * g for v in st.col))
-        t.poly(q, f), t.poly(q[::-1], f)
+    for A, B in zip(rows, rows[1:]):
+        for j in range(len(A) - 1):
+            f = [A[j], A[j + 1], B[j + 1], B[j]] if len(B) > 1 else [A[j], A[j + 1], B[0]]
+            t.poly(f, st, smooth=60), t.poly(f[::-1], st.but(shade=.8), smooth=60)
     t.end()
+
+
+def grass(t, x, y, z, h=.3, n=12, st=DRY, w=.011, spread=.05):
+    """tuft of thin bent blades"""
+    for i in range(n if t.lod == 0 else n // 3):
+        a, r = t.rnd.uniform(0, 360), spread * t.rnd.random()
+        leaf(t, (x + r * math.cos(a), y + r * math.sin(a), z - .03), a + t.rnd.uniform(-50, 50), h * t.rnd.uniform(.6, 1.2), w * (1 + 2 * (t.lod > 0)), st, t.rnd.uniform(62, 88), t.rnd.uniform(40, 120), 0, 2)
+
+
+def stone(t, x, y, z, r, st=OLDCONC):
+    """broken stone, half in the ground"""
+    o, a, b = t.rnd.uniform(0, 50), t.rnd.uniform(.7, 1.2), t.rnd.uniform(.45, .8)
+    def fn(u, v):
+        p, q = 2 * math.pi * u, math.pi * (v - .5)
+        k = r * (1 + .30 * noise(o + 1.6 * math.cos(p) + 2 * v, 1.6 * math.sin(p), 3) * math.cos(q))
+        return (x + k * math.cos(p) * math.cos(q), y + a * k * math.sin(p) * math.cos(q), z + b * k * math.sin(q))
+    skin(t, fn, 7, 4, st, smooth=25)
+
+
+def apron(t, ro, h=.24, out=1.0, gap=None, seed=0, n=64, st=EARTH):
+    """blown sand against a wall all round, running out softly; ro(degrees) = way from the middle to the wall, gap = (from, to) in degrees stays nearly free"""
+    def fn(u, v):
+        a = 360 * u
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        k = .25 + .75 * smooth(-.5, .8, noise(c * 1.9 + 7, s * 1.9, seed)) + .10 * noise(c * 6, s * 6, seed + 1)
+        if gap:
+            k *= 1 - smooth(-12, 4, min(a - gap[0], gap[1] - a))
+        w = 1 - v
+        o = out * (.55 + .55 * k + .18 * noise(c * 4 + 3, s * 4, seed + 2))
+        r = ro(a) - .06 + o * w
+        return (r * c, r * s, h * k * (1 - w) ** 1.8 + .022 * math.sin(w * 15 + 3 * noise(c * 5, s * 5, seed)) * w * (1 - w) * 2 - .03 * smooth(.6, 1, w))
+    skin(t, fn, n, 7, st)
+
+
+def sleeve(t, pts, r, st, seed=0, n=14, nv=12, hem=.03):
+    """sleeve of thick cloth along points, with creases across it and an uneven end"""
+    P = [pts[0]]
+    def at(k):
+        k *= len(pts) - 1
+        i = min(int(k), len(pts) - 2)
+        return [pts[i][j] + (pts[i + 1][j] - pts[i][j]) * (k - i) for j in range(3)], r[i] + (r[i + 1] - r[i]) * (k - i)
+    d = [pts[-1][j] - P[0][j] for j in range(3)]
+    L = math.hypot(*d)
+    d = [c / L for c in d]
+    s = (0, 0, 1) if abs(d[2]) < .8 else (1, 0, 0)
+    x = [d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]]
+    m = math.hypot(*x)
+    x = [c / m for c in x]
+    y = [d[1] * x[2] - d[2] * x[1], d[2] * x[0] - d[0] * x[2], d[0] * x[1] - d[1] * x[0]]
+    def fn(u, v):
+        a = 2 * math.pi * u
+        c, q = at(v)
+        q *= 1 + .16 * noise(v * 9 + .8 * math.cos(a), math.sin(a) * 1.1, seed) + .07 * math.sin(v * 31 + 2 * math.sin(a + seed))
+        e = hem * noise(math.cos(a) * 2, math.sin(a) * 2, seed + 4) * smooth(.8, 1, v)
+        return tuple(c[j] + (x[j] * math.cos(a) + y[j] * math.sin(a)) * q + d[j] * e for j in range(3))
+    skin(t, fn, n, nv, st, smooth=75)
+
+
+def splash(t, L, v0=.0, h=.7, skip=(), name="y_run", z=.006):
+    """dirt that the rain has thrown against the foot of a wall"""
+    u = .5
+    while u < L - .3:
+        w = t.rnd.uniform(.9, 1.7)
+        if not any(a < u + w * .4 and b > u - w * .4 for a, b in skip):
+            k = h * t.rnd.uniform(.7, 1.3)
+            t.decal(name, (u, v0 + k / 2, z), (0, 1, 0), (-1, 0, 0), k, w)
+        u += w * t.rnd.uniform(.7, 1.2)
+
+
+def patch(t, u, v, w, h, st, z=0.0):
+    """rest of plaster or a mended place with a ragged outline on a wall"""
+    o = t.rnd.uniform(0, 90)
+    n = 22 if t.lod == 0 else 9
+    P = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        c, s = math.cos(a), math.sin(a)
+        k = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3) * (1 + .22 * noise(c * 2.4 + o, s * 2.4) + .08 * noise(c * 8 + o, s * 8))
+        P.append((u + w / 2 * c * k, v + h / 2 * s * k))
+    t.plate(P, .014, st, e=0, z=z, back=False)
 
 
 def deckchair(t, a=(.50, .06, .04), b=(.62, .58, .48)):
@@ -399,15 +511,20 @@ def gull(t, x, y, z, yaw=0):
 
 
 def coat(t, u, v, z, st=S("canvas", (.10, .12, .055), wear=0)):
-    """coat hanging on a hook of a wall"""
+    """coat hanging on a hook of a wall: narrow at the loop, deep folds towards the uneven hem, limp sleeves"""
     t.tube([(u, v + .02, z), (u, v, z + .07), (u, v + .05, z + .09)], .008, IRON, 5)
+    o = t.rnd.uniform(0, 50)
     def fn(a, b):
-        w = (.07 + .20 * min(1, b * 5) ** .6 + .05 * b) * (1 + .03 * math.sin(a * 11 + b * 4))
         k = 2 * a - 1
-        return (u - w * k + 0, v - .02 - .95 * b, z + .01 + (.13 + .014 * math.cos(a * 17 + 2 * b)) * (1 - k * k) ** .5 * min(1, .3 + b * 4))
-    t.grid(fn, 11, 6, st, smooth=80, thick=.008)
+        w = .05 + .17 * smooth(0, .18, b) + .06 * b + .012 * noise(b * 5, k, o)
+        f = .035 * smooth(.1, .9, b) * (math.cos(a * 21 + 1.5 * noise(b * 2, 0, o)) + .5 * math.cos(a * 37 + o))
+        return (u - w * k, v - .01 - (.93 + .05 * noise(a * 5, 0, o) + .03 * k) * b - .05 * abs(k) * smooth(0, .1, b), z + .012 + (.10 + f) * max(0, 1 - k * k) ** .5 * min(1, .35 + b * 4))
+    t.grid(fn, 18, 6, st, smooth=60)
     for s in (-1, 1):
-        t.tube([(u + s * .20, v - .14, z + .06), (u + s * .29, v - .42, z + .07), (u + s * .27, v - .70, z + .09)], [.05, .05, .042], st, 7)
+        sleeve(t, [(u + s * .17, v - .10, z + .07), (u + s * .235, v - .38, z + .085), (u + s * .215, v - .70, z + .08)], [.055, .052, .046], st.dark(.9), seed=o + s, n=7, nv=7)
+    t.box(u - .012, u + .012, v - .80, v - .16, z + .128, z + .138, st.dark(.6), e=.003, solid=False)
+    for i in range(4):
+        t.ball((u + .035, v - .24 - .15 * i, z + .142), .012, BRASS, 6)
 
 
 # ------------------------------------------------------------ pillbox
@@ -443,40 +560,66 @@ def pillbox(t):
     R = lambda z: 2.42 - .10 * z + .14 * max(0, 1 - z / .35)      # noqa: E731
     door = ((1, 1, 0), (1, 1, .42))
     drum(t, R, -.3, 2.05, st, [(-22, 22, 1.05, 1.62), (48, 84, 1.05, 1.62), (-84, -48, 1.05, 1.62), (120, 146, 1.05, 1.55), (168, 192, -.3, 1.92, door)], 40)
-    prof = [(2.05, 2.02), (2.62, 2.03), (2.72, 2.08), (2.76, 2.20), (2.72, 2.34), (2.60, 2.43), (2.2, 2.52), (1.6, 2.60), (.8, 2.66), (0, 2.68)]
-    def top(u, v):
-        i = min(len(prof) - 2, int(v * (len(prof) - 1)))
-        q = v * (len(prof) - 1) - i
-        r, z = (prof[i][k] + (prof[i + 1][k] - prof[i][k]) * q for k in (0, 1))
-        a = 2 * math.pi * u
-        if r > 2:                                   # worn rim with two broken places
-            bite = max(0, 1 - abs(math.degrees(a) - 24) / 9) * .20 + max(0, 1 - abs(math.degrees(a) - 232) / 14) * .26
-            r -= (bite + .025 * math.sin(a * 9) * math.sin(a * 4 + 1) + .012 * math.sin(a * 23)) * min(1, (r - 2.05) / .5)
-        return (r * math.cos(a), r * math.sin(a), z)
-    t.begin()
-    k = 5 / 9                                        # the rim gets the boards running round it, the top lies flat
-    skin(t, lambda u, v: top(u, v * k), 60, 5, cap, smooth=40, uv=lambda p, u, v: (18 * u, 1.2 * v))
-    skin(t, lambda u, v: top(u, k + v * (1 - k)), 60, 4, cap, smooth=40)
-    t.end()
-    for a0, k in ((24, 3), (232, 4)):                # bent reinforcement in the broken places
-        for i in range(k if t.lod == 0 else 0):
-            a = math.radians(a0 + (i - (k - 1) / 2) * 5)
-            c, s = math.cos(a), math.sin(a)
-            t.tube([(2.45 * c, 2.45 * s, 2.24), (2.66 * c, 2.66 * s, 2.24), (2.78 * c, 2.78 * s, 2.24 - .05 * (i + 1))], .009, RUSTY, 5)
+    cast_cap(t, cap, 2.76, 2.02, ((27, 15, .46), (236, 18, .50), (128, 8, .28), (322, 7, .30)))
     t.solid([(2.45 * math.cos(a * .785), 2.45 * math.sin(a * .785), z) for a in range(8) for z in (0, 2.05)])
     t.solid([(2.7 * math.cos(a * .785), 2.7 * math.sin(a * .785), z) for a in range(8) for z in (2.05, 2.6)])
     pill_back(t)
-    with t.at(.35, .25, 2.655, yaw=18):
+    with t.at(.35, .25, 2.605, yaw=18):
         deckchair(t)
-    with t.at(-.45, .95, 2.60):
+    with whole(t), t.at(-.45, .95, 2.56):
         t.turn([(.24, 0), (.24, .05), (.05, .09)], CONC, 14)
         parasol(t)
-    with t.at(.75, -.62, 2.63, yaw=25):              # cool box, mug, binoculars
+    with t.at(.75, -.62, 2.57, yaw=25):              # cool box, mug, binoculars
         t.box(-.24, .24, -.16, .16, 0, .26, BLUEWOOD.but(sl="paint"), e=.02)
         t.box(-.25, .25, -.17, .17, .265, .33, WHITE, e=.015)
         t.tube([(-.2, -.175, .24), (-.2, -.2, .38), (.2, -.2, .38), (.2, -.175, .24)], .008, STEEL, 5, bend=.04)
         t.turn([(.035, .33), (.04, .42), (.034, .42), (.03, .34), (0, .34)], RED, 10, caps=False)
-    gull(t, -1.3, -1.35, 2.545, 200)
+    gull(t, -1.3, -1.35, 2.505, 200)
+
+
+def cast_cap(t, st, R, z0, bites):
+    """round concrete slab (37 cm) cast between upright boards: flat facets, drip groove below, edges broken off down to the reinforcement at bites = (degrees, width, depth)"""
+    n = (96, 48, 28)[t.lod]
+    lip = [(-.72, 0), (-.20, 0), (-.18, .035), (-.14, .035), (-.12, 0), (-.03, .0), (0, .03)]
+    side = [(0, .03), (0, .14), (0, .25), (0, .35), (-.03, .38)]
+    top = [(-.03, .38), (-.32, .425), (-1.0, .50), (-1.9, .57), (-R, .60)]
+    bare = st.but(col=(.56, .48, .36))
+    off = [t.rnd.uniform(-.009, .009) for _ in range(n)]
+    def deep(a):                                     # the farthest model has too few corners for the broken places
+        return 0 if t.lod == 2 else max(d * max(0, 1 - (((a - c + 180) % 360 - 180) / w) ** 2) ** .6 * (.75 + .45 * noise(a * .45, 0, 9)) for c, w, d in bites)
+    def pt(i, r, z):
+        a = 360 * (i % n) / n
+        d = deep(a)
+        if r > -.5:
+            k = smooth(-.02, .30, z) * d * (1 if r > -.1 else .55)
+            r += off[i % n] * (r > -.1) - k + (.09 * noise(a * .23, z * 9, 2) * min(1, d * 6) if z > .05 else 0)
+            z -= .22 * d * (z > .3)
+        r += R
+        return (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z0 + z)
+    k = 1 / (TILE[st.sl] * st.scale)
+    for prof, kind in ((lip, 0), (side, 1), (top, 2)):
+        t.begin()
+        for (r0, a0), (r1, a1) in zip(prof, prof[1:]):
+            for i in range(n):
+                q = [pt(i, r0, a0), pt(i + 1, r0, a0), pt(i + 1, r1, a1), pt(i, r1, a1)]
+                b = kind and max(deep(360 * i / n), deep(360 * (i + 1) / n)) > .03 and r0 > -.1
+                x = 2 * math.pi * R / n
+                uv = [(p[2] * k, (i + e) * x * k) for p, e in zip(q, (0, 1, 1, 0))] if kind < 2 else [(p[0] * k, p[1] * k) for p in q]
+                if r1 == -R:
+                    q, uv = q[:3], uv[:3]
+                t.poly(q, bare if b else st, uv=uv, smooth=0 if kind == 1 else 40)
+        t.end()
+    for c, w, d in bites:                            # bent reinforcement in the broken places
+        m = int(w / 3) if t.lod == 0 else 0
+        for i in range(m + 1 if m else 0):
+            a = math.radians(c + (i / m - .5) * w * 1.2)
+            x, y = math.cos(a), math.sin(a)
+            for z, e in ((.27, t.rnd.uniform(-.10, .08)), (.10, 0)):
+                o = R - (.02 if e else .10) + t.rnd.uniform(-.05, .05)
+                t.tube([(x * (R - d - .2), y * (R - d - .2), z0 + z), (x * (R - .12), y * (R - .12), z0 + z), (x * o, y * o, z0 + z + e)], .009, RUSTY, 5)
+        if m:
+            for z in (.27, .12):
+                t.tube([((R - d * .62) * math.cos(math.radians(c + w * q)), (R - d * .62) * math.sin(math.radians(c + w * q)), z0 + z + .01 * q) for q in (-1, -.6, -.2, .2, .6, 1)], .009, RUSTY, 5)
 
 
 def pill_back(t):
@@ -493,10 +636,28 @@ def pill_back(t):
     t.solid([(x, -y, z) for x in (-4.3, -2.3) for y in (.80, 1.15) for z in (0, .78)])
     ladder(t, (-1.45, 2.95, 0), (-1.25, 2.42, 2.95), .40)
     bucket(t, -2.45, 1.45, 0)
-    for i in range(16):                              # earth thrown against the wall
-        a = math.radians(22.5 * i + 8)
-        if abs(math.degrees(a) - 180) > 34:
-            drift(t, 2.55 * math.cos(a), 2.55 * math.sin(a), .95 + .3 * math.sin(i * 2.1), .62, .20 + .10 * math.sin(i * 1.7), yaw=math.degrees(a) + 90, n=10)
+    apron(t, lambda a: 2.50, .34, 1.1, (152, 208))
+    for k, A in enumerate((range(-44, 45, 11), range(-38, 28, 11), (-33, -22, -11, 11))):       # sandbags under the front embrasure
+        for a in A:
+            b = math.radians(a + t.rnd.uniform(-1, 1))
+            r = 2.74 - .05 * k
+            t.bag(r * math.cos(b), r * math.sin(b), .02 + .155 * k, yaw=a + 90)
+    t.solid([(r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z) for r in (2.4, 2.9) for a in (-46, 0, 46) for z in (0, .45)])
+    for a in (16, -16, 66, -66, 133, 245, 290):      # rain has washed dirt out of the embrasures and over the edge
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        if abs(a) < 200:
+            t.decal("y_run", (2.34 * c, 2.34 * s, .70), (0, 0, -1), (-s, c, 0), .80, .8, bend=True, lift=.014)
+        t.decal("y_run", (2.76 * c, 2.76 * s, 2.22), (0, 0, -1), (-s, c, 0), .34, .6, bend=True, lift=.010)
+    for i in range(9):
+        a = math.radians((52, 74, 97, 122, 148, 214, 251, 285, 306)[i])
+        r = 2.62 + .25 * (i % 3)
+        grass(t, r * math.cos(a), r * math.sin(a), .06, .26 + .05 * (i % 4), 13, DRY if i % 3 else LEAF)
+        stone(t, (r + .35) * math.cos(a + .1), (r + .35) * math.sin(a + .1), .01, .05 + .03 * (i % 3))
+    with t.at(-.9, .1, 2.58):                        # air pipe with its hat
+        t.turn([(.13, 0), (.13, .05), (.085, .06), (.085, .34)], RUSTY, 18, caps=False)
+        t.turn([(.07, .40), (.17, .36), (.175, .38), (0, .50)], RUSTY, 20)
+        for i in range(3):
+            t.rod((.08 * math.cos(i * 2.1), .08 * math.sin(i * 2.1), .30), (.10 * math.cos(i * 2.1), .10 * math.sin(i * 2.1), .42), .008, IRON, 4)
 
 
 @model(6.4)
@@ -527,6 +688,8 @@ def pillbox_b(t):
                 for j in range(4):
                     t.poly([X[j], X[(j + 1) % 4], Y[(j + 1) % 4], Y[j]], OLDCONC)
             t.poly(rings[-1], VOID)
+            t.decal("y_run", ((h[0] + h[1]) / 2, .52, .006), (0, -1, 0), (1, 0, 0), .8, 1.3)
+            t.decal("y_run", (.3, 1.25, .006), (0, -1, 0), (1, 0, 0), .9, .5)
             t.panel((h[0] - .15, 1.45, .14), (h[1] + .15, 1.45, .14), (h[1] + .15, 1.60, .0), (h[0] - .15, 1.60, .0), .04, OLDCONC, e=.015)
     o = lambda r: [(x, y) for x, y, _ in hexa(r, 0)]      # noqa: E731
     t.solid([(x, y, z) for x, y, _ in hexa(R1, 0) for z in (0, 2.0)])
@@ -539,32 +702,12 @@ def pillbox_b(t):
             for a, b, c, d in ((-w / 2, w / 2, -.25, -.22), (-w / 2, w / 2, .22, .25), (-w / 2, -w / 2 + .03, -.22, .22), (w / 2 - .03, w / 2, -.22, .22)):
                 t.box(a, b, c, d, 0, .30, WOODP, e=.005, solid=False)
             t.box(-w / 2 + .03, w / 2 - .03, -.22, .22, .02, .25 if t.lod < 2 else .42, EARTH if t.lod < 2 else LEAF.dark(.6), e=0, skip="b", solid=False)
-            n = round(w / .24)
-            for i in range(n):
-                for q in (-.11, .11):
-                    plant(t, -w / 2 + .15 + i * (w - .3) / (n - 1), q, .24, t.rnd.uniform(.18, .34), 11, LEAF.but(col=((.16, .27, .055), (.27, .34, .11), (.10, .22, .08))[(i + (q > 0)) % 3]))
-            if yaw:                                   # tomatoes on sticks
-                for i in range(3):
-                    t.rod((-.45 + .45 * i, 0, .2), (-.45 + .45 * i, .02, 1.15), .011, WOOD, 5)
-                    for k in range(4):
-                        plant(t, -.45 + .45 * i, 0, .38 + .17 * k, .20, 6, w=.045)
-                        t.ball((-.45 + .45 * i + .07 * math.sin(k * 2.2 + i), .07 * math.cos(k * 2.2 + i), .45 + .15 * k), .036, S("plastic", (.50, .045, .02), wear=0), 8)
-            else:
+            bed(t, w, 2 if yaw else 0 if y > 0 else 1)
+            if not yaw:
                 t.decal("munition", (0, -.252, .15), (1, 0, 0), (0, 0, 1), .8)
                 t.decal("munition", (0, .252, .15), (-1, 0, 0), (0, 0, 1), .8)
-    with whole(t), t.at(-1.05, 0, 2.62):                      # scarecrow in uniform
-        t.rod((0, 0, 0), (0, 0, 1.62), .025, WOOD, 7)
-        t.rod((0, -.62, 1.28), (0, .62, 1.30), .02, WOOD, 7)
-        coat_st = S("canvas", OLIVE_, 1, wear=0)
-        t.loft([[((.13 + k) * math.cos(a) * (1 + .1 * math.sin(a * 5)), (.24 + w) * math.sin(a) * (1 + .07 * math.sin(a * 6 + k * 30)), z) for a in [i * math.pi / 6 for i in range(12)]]
-                for z, k, w in ((.52, .07, .10), (.80, .03, .03), (1.10, .0, .0), (1.34, -.01, .01), (1.42, -.07, -.14))], coat_st, smooth=70)
-        for s in t.sides():
-            t.tube([(0, .18, 1.32), (0, .40, 1.29), (0, .58, 1.22)], [.085, .07, .085], coat_st, 9)
-            plant(t, 0, .60, 1.20, .16, 7, BURLAP.but(col=(.45, .36, .15)), .012)
-        t.ball((0, 0, 1.55), .13, BURLAP, 12, squash=(1, .92, 1.12))
-        t.turn([(.215, 1.58), (.205, 1.62), (.165, 1.72), (.09, 1.785), (0, 1.80)], OLIVE, 16)
-        for y in (-.045, .045):
-            t.ball((.122, y, 1.56), .016, VOID, 6)
+    with whole(t), t.at(-1.0, .05, 2.62, yaw=-8):
+        scarecrow(t)
     with t.at(.15, -.15, 2.62, yaw=-40):              # satellite dish on a tripod, with its cable
         for a in (0, 2.09, 4.19):
             t.rod((.38 * math.cos(a), .38 * math.sin(a), 0), (0, 0, .62), .014, IRON, 6)
@@ -573,7 +716,15 @@ def pillbox_b(t):
             t.turn([(.0, .02), (.20, .045), (.36, .10), (.50, .19), (.512, .185), (.37, .085), (.20, .025), (0, 0)][::-1], GREY.but(col=(.50, .50, .47)), 28, axis="x")
             t.tube([(.17, 0, -.50), (.52, 0, -.22), (.56, 0, -.02)], .012, IRON, 5)
             t.tube([(.60, 0, -.02), (.50, 0, 0)], [.03, .045], WHITE, 10)
-    t.tube([(.15, -.15, 2.64), (.9, -.9, 2.64), (1.28, -1.28, 2.62), (1.40, -1.42, 2.30), (1.78, -1.80, 2.28), (2.02, -2.02, 2.02), (2.02, -2.06, 1.30)], .011, PLASTIC, 5, bend=.12)
+    with t.at(yaw=-120):                             # its cable lies on the steps, runs down the wall in clips and ends in a box
+        C = [(.10, .14, 2.64), (.30, -.10, 2.635), (.62, -.22, 2.635), (.95, .25, 2.635), (.80, .62, 2.635), (1.20, .78, 2.635), (1.60, .80, 2.635), (1.705, .82, 2.60), (1.712, .84, 2.335), (1.76, .86, 2.315), (1.90, .92, 2.315), (1.95, .93, 2.28),
+             (1.955, .95, 2.03), (2.0, .96, 2.015), (2.30, 1.05, 2.015), (2.49, 1.07, 2.012), (2.545, 1.07, 1.97), (2.545, 1.08, 1.76), (2.50, 1.08, 1.725), (2.42, 1.08, 1.715), (2.397, 1.08, 1.66), (2.397, 1.09, 1.0)]
+        t.tube(C, .013, PLASTIC, 7, bend=.05)
+        for x, y, z, k in ((1.45, .80, 2.62, 0), (2.15, 1.0, 2.0, 0), (2.382, 1.085, 1.50, 1), (2.382, 1.09, 1.20, 1)):
+            t.box(x, x + (.022 if k else .03), y - .035, y + .035, z, z + (.03 if k else .022), STEEL, e=.004, solid=False)
+        t.box(2.37, 2.47, 1.01, 1.17, .80, 1.0, GREENPAINT, e=.012, solid=False)
+        t.rod((2.42, 1.09, .99), (2.42, 1.09, 1.03), .022, IRON, 8)
+        t.decal("s_24v", (2.471, 1.09, .90), (0, 1, 0), (0, 0, 1), .13)
     with t.at(1.12, 1.90, 2.0, yaw=20):               # watering can
         t.turn([(.10, 0), (.115, .02), (.105, .24), (.06, .27)], GREENPAINT, 14)
         t.tube([(.09, 0, .06), (.24, 0, .20), (.33, 0, .33)], [.025, .016, .014], GREENPAINT, 7)
@@ -583,35 +734,179 @@ def pillbox_b(t):
     with t.on((0, -R1 * math.cos(math.radians(30)), 0), (1, 0, 0), (0, 0, 1)):          # rungs up to the garden
         for i in (0, 1, 4, 5):
             t.tube([(-.2, .45 + .27 * i, -.02), (-.2, .45 + .27 * i, .14), (.2, .45 + .27 * i, .14), (.2, .45 + .27 * i, -.02)], .013, RUSTY, 6, bend=.03)
-    for i in range(6):
-        a = math.radians(60 * i + 30)
-        drift(t, 2.72 * math.cos(a), 2.72 * math.sin(a), 1.0, .7, .24, yaw=60 * i + 120)
+    apron(t, lambda a: R1 * .866 / math.cos(math.radians((a + 30) % 60 - 30)), .30, 1.05, (162, 205), 4)
+    for i, a in enumerate((20, 47, 88, 101, 139, 224, 247, 292, 331)):
+        r, b = 2.85 + .2 * (i % 3), math.radians(a)
+        grass(t, r * math.cos(b), r * math.sin(b), .05, .24 + .05 * (i % 4), 13, DRY if i % 3 else LEAF)
+        stone(t, (r + .3) * math.cos(b + .1), (r + .3) * math.sin(b + .1), .01, .05 + .03 * (i % 3))
     for k in range(3):
         for i in range(3 - k // 2):
-            t.bag(-2.95 - .1 * (k % 2), 1.35 + .46 * i + .2 * (k % 2), .155 * k, yaw=90)
+            for q in range(2 - (k > 1)):
+                t.bag(-2.85 - .30 * q - .1 * (k % 2), 1.35 + .50 * i + .2 * (k % 2), .155 * k, yaw=90)
     bucket(t, -2.75, -1.35, 0, RED)
 
 
+def bed(t, w, kind):
+    """plants in a box w long: 0 lettuce and cabbage, 1 herbs with a sunflower, 2 tomatoes tied to sticks"""
+    if t.lod == 2:
+        return
+    R, r0 = t.rnd, .25
+    if kind == 0:
+        for i in range(6):
+            x, y, c = -w / 2 + .15 + i * (w - .3) / 5, (-1) ** i * .07, ((.28, .44, .09), (.20, .34, .19), (.34, .13, .12))[i % 3]
+            for k in range(13):
+                leaf(t, (x, y, r0), k * 137 + R.uniform(-9, 9), .20 + .011 * k, .085 + .004 * k, LEAF.but(col=c), 86 - 4 * k, 20 + 4 * k, .45)
+    elif kind == 1:
+        for i in range(7):
+            x, y, h = -w / 2 + .13 + i * (w - .26) / 6, R.uniform(-.12, .12), R.uniform(.16, .34)
+            c = LEAF.but(col=((.20, .36, .08), (.31, .40, .20), (.15, .30, .08))[i % 3])
+            for k in range(5):
+                a = k * 72 + R.uniform(-20, 20)
+                q = (x + h * .35 * math.cos(math.radians(a)), y + h * .35 * math.sin(math.radians(a)), r0 + h * R.uniform(.8, 1.1))
+                t.tube([(x, y, r0 - .02), q], .004, c.dark(.7), 3)
+                for m in range(6):
+                    e = .35 + .13 * m
+                    leaf(t, (x + (q[0] - x) * e, y + (q[1] - y) * e, r0 + (q[2] - r0) * e), m * 137 + a, .12, .034, c, 35, 50, 0, 2)
+        t.tube([(.35, .05, r0), (.37, .06, r0 + .5), (.42, .04, r0 + .86), (.50, .03, r0 + .92)], .014, LEAF.dark(.7), 6, bend=.06)
+        for k in range(6):
+            leaf(t, (.36, .055, r0 + .18 + .11 * k), k * 140, .22, .07, LEAF.but(col=(.22, .36, .08)), 40, 90, .25)
+        with t.at(.51, .03, r0 + .92, pitch=68):
+            t.turn([(.0, .02), (.05, .018), (.06, 0), (0, -.015)], S("burlap", (.13, .07, .03), wear=0), 14)
+            for k in range(15):
+                leaf(t, (.045 * math.cos(k * .419), .045 * math.sin(k * .419), .004), k * 24, .10, .022, S("canvas", (.62, .36, .03), wear=0), 12, -10, .2, 2)
+    else:
+        for i in range(4):
+            x, h = -w / 2 + .17 + i * (w - .34) / 3, R.uniform(.85, 1.2)
+            t.rod((x, 0, .2), (x + R.uniform(-.05, .05), .02, r0 + h + .1), .011, WOOD, 6)
+            t.tube([(x + .03, .02, r0 - .02), (x - .02, .02, r0 + h * .35), (x + .025, -.01, r0 + h * .7), (x, .02, r0 + h)], .008, LEAF.dark(.7), 5)
+            for z in (.45, .8):
+                t.tube([(x + .03 * math.cos(a), .01 + .03 * math.sin(a), r0 + h * z) for a in (0, 1.57, 3.14, 4.71)], .004, ROPE, 4, closed=True)
+            for k in range(14):                      # leaves of five leaflets on bent stalks
+                a, z, L = k * 137 + i * 40, r0 + h * (.12 + .062 * k), (.30 - .009 * k) * R.uniform(.8, 1.2)
+                c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+                P = [(x + c * L * q, s * L * q, z + L * (.55 * q - .75 * q * q)) for q in (.05, .5, .75, 1)]
+                t.tube(P, .0035, LEAF.dark(.8), 3, caps=False)
+                for p, d, l in ((P[1], 65, .8), (P[1], -65, .8), (P[2], 55, .9), (P[2], -55, .9), (P[3], 0, 1.2)):
+                    leaf(t, p, a + d, .15 * l, .055 * l, LEAF.but(col=(.17, .31, .06)), 8, 60, 0, 2)
+            for k in range(5):
+                a, z = k * 2.3 + i, r0 + h * (.18 + .14 * k)
+                for m in range(2 + (k % 2)):
+                    u = .034 * R.uniform(.7, 1.15)
+                    t.ball((x + (.075 + .03 * m) * math.cos(a + .4 * m), (.075 + .03 * m) * math.sin(a + .4 * m), z - .05 * m), u, S("plastic", ((.48, .04, .02), (.50, .13, .02), (.20, .26, .05))[(k + m + i) % 3], wear=0), 9, squash=(1, 1, .86))
+
+
+def scarecrow(t):
+    """old uniform coat on a wooden cross: torn hem, belt, buttons, straw in the sleeves, sack face under a steel helmet"""
+    st = S("canvas", OLIVE_, 1, wear=0)
+    beam(t, (0, 0, -.02), (0, 0, 1.46), .06, .055, WOOD)
+    beam(t, (-.035, -.74, 1.25), (-.035, .74, 1.29), .05, .045, WOOD, e=.006)
+    prof = [(1.425, .07, .085), (1.395, .085, .15), (1.34, .11, .215), (1.24, .125, .225), (1.08, .135, .215), (.95, .115, .185), (.90, .125, .20), (.72, .155, .25), (.54, .18, .285), (.34, .20, .31)]
+    def body(a, v, off=0.0):                         # a = angle from the front, v = 0 at the collar to 1 at the hem
+        i = min(int(v * 9), 8)
+        q = v * 9 - i
+        z, kx, ky = (prof[i][j] + (prof[i + 1][j] - prof[i][j]) * q for j in range(3))
+        low = smooth(.55, 1, v)
+        f = low * (.040 * math.sin(a * 6 + 1.2 * noise(a, v * 2, 5)) + .022 * math.sin(a * 11 + 1)) + .012 * noise(a * 2.2, v * 10, 6) + .006 * math.sin(v * 50 + 3 * math.sin(a * 2)) * (1 - low)
+        tear = .16 * max(0, 1 - abs(a - 1.9) / .10) + .11 * max(0, 1 - abs(a - 4.3) / .14) + .05 * noise(a * 4, 0, 7) + .025 * noise(a * 13, 0, 8)
+        return ((kx + f + off) * math.cos(a), (ky + f + off) * math.sin(a), z + tear * smooth(.72, 1, v))
+    n = 46
+    def shell(u, v):                                 # the front edges overlap and gape below the belt
+        g = .30 * smooth(.62, 1, v)
+        return body(-.10 + g + (2 * math.pi + .22 - 1.7 * g) * u, v, .014 * u)
+    skin(t, shell, n, 24, st, smooth=65)
+    on = lambda a0, a1, v0, v1, o: (lambda u, v: body(a0 + (a1 - a0) * u, v0 + (v1 - v0) * v, o))      # noqa: E731
+    dark = st.but(col=tuple(c * .7 for c in OLIVE_), look=0)
+    with whole(t):
+        skin(t, on(0, 2 * math.pi, .535, .585, .024), 30, 2, S("canvas", (.11, .065, .03), wear=0), smooth=65)
+        with t.at(.16, 0, .925):
+            t.tube([(0, -.035, -.03), (0, .035, -.03), (0, .035, .03), (0, -.035, .03)], .006, BRASS, 5, closed=True)
+        for a in (.62, -.62):                        # pockets with flaps, lapels
+            for v0, v1, o in ((.27, .42, .022), (.27, .315, .034), (.68, .84, .028), (.68, .73, .042)):
+                skin(t, on(a - .30, a + .30, v0, v1, o), 5, 3, dark, smooth=50)
+        for s in (1, -1):
+            t.begin()
+            q = [body(s * a, v, o) for a, v, o in ((.12, .02, .03), (.95, .05, .035), (.75, .17, .035), (.14, .30, .025))]
+            t.poly(q if s > 0 else q[::-1], dark), t.poly(q[::-1] if s > 0 else q, dark)
+            t.end()
+        for v in (.20, .29, .38, .47, .66):
+            t.ball(body(.15, v, .03), .014, BRASS, 7)
+    for s in t.sides():
+        sleeve(t, [(-.01, .13, 1.325), (-.01, .30, 1.30), (-.01, .46, 1.255), (-.01, .63, 1.245)], [.095, .085, .078, .088], st, seed=3 + s, n=14, nv=16, hem=.05)
+        for i in range(16 if t.lod == 0 else 4):
+            a = i * 2.4
+            leaf(t, (.05 * math.cos(a) * .8, .58, 1.25 + .05 * math.sin(a)), 90 + 35 * math.cos(a), t.rnd.uniform(.16, .30), .006, STRAW, 30 * math.sin(a) - 8, 50, 0, 2)
+    for i in range(14 if t.lod == 0 else 4):
+        leaf(t, (.07 * math.cos(i * 2.4), .08 * math.sin(i * 2.4), 1.42), i * 137, .12, .006, STRAW, 20, 90, 0, 2)
+    grass(t, 0, 0, .36, .20, 12, STRAW, .006, .12)
+    def head(u, v):
+        a, q = 2 * math.pi * u, v
+        r = (.050, .070, .115, .138, .140, .125, .085, .0)[min(7, int(q * 7))]
+        r2 = (.050, .070, .115, .138, .140, .125, .085, .0, 0)[min(7, int(q * 7)) + 1]
+        r += (r2 - r) * (q * 7 - int(q * 7))
+        r *= 1 + (.10 * math.cos(a * 9) * (1 - smooth(.1, .5, q)) + .05 * noise(math.cos(a) * 2, q * 5, 4))
+        return (r * math.cos(a), r * .92 * math.sin(a), 1.43 + .33 * q)
+    sack = S("burlap", (.52, .40, .22), wear=0)
+    skin(t, head, 27, 14, sack, smooth=80)
+    t.tube([(.062 * math.cos(a * .63), .060 * math.sin(a * .63), 1.465 + .005 * math.sin(a)) for a in range(10)], .009, ROPE, 5, closed=True)
+    for y in (-.052, .050):                          # eyes: two odd buttons sewn on
+        with t.on((.131, y, 1.625), (-.30 * (1 if y > 0 else -1), 1, 0), (0, 0, 1)):
+            t.turn([(.024 if y < 0 else .019, -.01), (.024 if y < 0 else .019, .008), (.012, .011)], BLACKP if y < 0 else BLUEWOOD.but(sl="paint"), 14)
+            t.rod((-.008, -.008, .012), (.008, .008, .012), .003, ROPE, 4), t.rod((-.008, .008, .012), (.008, -.008, .012), .003, ROPE, 4)
+    M = [(.126 - 3 * y * y, y, 1.535 + 5 * y * y + .2 * y) for y in (-.065, -.04, -.013, .013, .04, .065)]
+    t.tube(M, .0045, BLACKP, 5)
+    for x, y, z in M:
+        t.rod((x + .002, y, z - .013), (x + .002, y, z + .013), .003, BLACKP, 4)
+    t.rod((.125, 0, 1.585), (.235, .01, 1.572), .020, S("plastic", (.55, .17, .02), wear=0), 9, r2=.004)
+    with t.at(-.005, .01, 1.66, pitch=-7, roll=9):
+        t.turn([(.232, -.005), (.228, .012), (.190, .035), (.178, .075), (.150, .125), (.095, .160), (0, .172)], OLIVE, 28, caps=False, smooth=60)
+        t.turn([(.232, -.005), (.180, .03), (0, .05)], OLIVE.dark(.5), 28, caps=False)
+        for s in (-1, 1):
+            t.tube([(.02, s * .17, .02), (.055, s * .135, -.10), (.07, s * .05, -.215)], .005, S("canvas", (.11, .065, .03), wear=0), 4)
+
+
 # ------------------------------------------------------------ ammunition bunker
+def portal_top(y):
+    """upper edge of the front wall of the bunker"""
+    return 2.47 + 1.13 * math.cos(max(-1, min(1, y / 3.15)) * math.pi / 2) ** 1.4
+
+
+STEPX, SLUMP = -1.2, (-2.5, -3.25)                       # way up to the pipes; place where the earth has slipped off the vault
+
+
 def mound(t, xf, yw, top, H=3.55, back=6.9, front=8.6, W=6.5):
     """grown-over earth heap, open at the front between two retaining walls; xf = plane of the front wall, yw(x) = outside of the retaining walls and top(x) their height.
-    Returns its height function"""
-    def h(x, y):
-        a = abs(x + .6) / (front if x > -.6 else back)
-        b = abs(y + .25 * math.sin(x * .5)) / (W + .35 * math.sin(x * .9 + 1) * (1 if y > 0 else -1))
+    Returns its height function and the smooth one without rills and steps"""
+    def plain(x, y):
+        k = 1 + .09 * noise(x * .45, y * .45, 11)
+        a = abs(x + .6) / ((front if x > -.6 else back) * k)
+        b = abs(y + .25 * math.sin(x * .5)) / ((W + .35 * math.sin(x * .9 + 1) * (1 if y > 0 else -1)) * k)
         q = (a ** 2.5 + b ** 2.5) ** .4
         s = max(0, min(1.15, (q - .26) / .74))
         z = H * (1 - s * s * (3 - 2 * s)) if s < 1 else -.5 * (s - 1)
-        k = max(0, min(1, (x - 1.2) / 1.8)) * max(0, min(1, (2.9 - abs(y)) / 1.1))
-        z += max(0, 3.02 - z) * k * k * (3 - 2 * k)      # enough earth over the portal
+        w = smooth(1.2, 3.5, x) * (1 - smooth(3.0, 3.8, abs(y)))
+        z += (portal_top(y) + .04 - z) * w               # the earth lies against the front wall up to its coping
+        if x > xf - .6 and abs(y) > 3.1:
+            z = min(z, top(x) - .05 + .9 * max(0, abs(y) - yw(x)))
+        return z
+    def h(x, y):
+        z = plain(x, y)
+        calm = 1 - smooth(1.6, 3.4, x) * (1 - smooth(3.2, 4.4, abs(y)))
         if x > xf - .6:
-            z = min(z, top(x) - .05 + .9 * max(0, abs(y) - yw(x)) + 3 * max(0, 2.6 - abs(y)))
-        return z + (.10 * math.sin(x * 1.3 + y * .7) + .06 * math.sin(x * 2.9 - y * 2.1) + .035 * math.sin(x * 5.1 + y * 4.3)) * min(1, z * .8 + .1) - .06
+            calm = min(calm, smooth(.1, 1.2, abs(y) - yw(x)))
+        way = smooth(.95, .55, abs(x - STEPX)) * smooth(.3, .9, y)
+        sl = max(0, min(1, 4.6 * z / H * (1 - z / H)))
+        d = math.hypot(x + .6, y)
+        rill = max(0, .5 - abs(noise(math.atan2(y, x + .6) * 7 + .5 * noise(d * .9, 2, 21), d * .25, 12))) / .5
+        n = .30 * sl * noise(x * .6, y * .6, 13) + .085 * noise(x * 1.9, y * 1.9, 14) * min(1, z * .8 + .15) - .24 * sl * rill ** 1.6
+        n -= .74 * math.exp(-((x - SLUMP[0]) ** 2 / 1.9 + (y - SLUMP[1]) ** 2 / .95) * (1 + .8 * noise(x * 2.1, y * 2.1, 17))) - .22 * math.exp(-((x - SLUMP[0]) ** 2 / 1.4 + (y - SLUMP[1] + 1.9) ** 2 / .7))
+        return z + n * calm * (1 - way) - .30 * way * min(1, max(0, z)) - .06
     k = .5
-    xs = [xf - (xf + 7.6) * i / 26 for i in range(27)][::-1]
+    xs = [xf - (xf + 8.0) * i / 44 for i in range(45)][::-1]
     y0 = yw(xf)
-    ys = [y0 + (7.3 - y0) * i / 11 for i in range(12)]
-    ys = [-y for y in reversed(ys)] + [-y0 + 2 * y0 * i / 10 for i in range(1, 10)] + ys
+    ys = [y0 + (7.7 - y0) * i / 18 for i in range(19)]
+    ys = [-y for y in reversed(ys)] + [-y0 + 2 * y0 * i / 18 for i in range(1, 18)] + ys
+    if t.lod:
+        xs, ys = xs[::2], ys[::2]
     t.begin()
     def cell(a, b, c, d):
         q = [(x, y, h(x, y)) for x, y in (a, b, c, d)]
@@ -620,11 +915,12 @@ def mound(t, xf, yw, top, H=3.55, back=6.9, front=8.6, W=6.5):
     for a, b in zip(xs, xs[1:]):
         for c, d in zip(ys, ys[1:]):
             cell((a, c), (b, c), (b, d), (a, d))
-    fx = [xf + (8.4 - xf) * i / 9 for i in range(10)]
+    m = 14 if t.lod == 0 else 7
+    fx = [xf + (8.8 - xf) * i / m for i in range(m + 1)]
     for s in (1, -1):
         Y = [y for y in ys if y > y0 - .001]
         for a, b in zip(fx, fx[1:]):
-            m = lambda x, y: (x, s * (y + (yw(x) - y0) * (7.3 - y) / (7.3 - y0)))      # noqa: E731
+            m = lambda x, y: (x, s * (y + (yw(x) - y0) * (7.7 - y) / (7.7 - y0)))      # noqa: E731
             for c, d in zip(Y, Y[1:]):
                 q = (m(a, c), m(b, c), m(b, d), m(a, d))
                 cell(*(q if s > 0 else q[::-1]))
@@ -632,7 +928,48 @@ def mound(t, xf, yw, top, H=3.55, back=6.9, front=8.6, W=6.5):
     for i in range(4):                               # collision in four slices
         x0, x1 = -6.6 + i * (xf + 6.5) / 4, -6.6 + (i + 1) * (xf + 6.5) / 4
         t.solid([(x, y, z) for x in (x0, x1) for y in (-5.4, 5.4) for z in (0, .5)] + [(x, y, h(x, y) - .05) for x in (x0, x1) for y in (-3.5, -1.8, 0, 1.8, 3.5)])
-    return h
+    return h, plain
+
+
+def overgrown(t, h, plain, xf, yw):
+    """what grows and lies on the mound: grass in patches, low shrubs, stones, creepers over the front, the bare vault in the slump"""
+    R, n = t.rnd, 0
+    for i in range(420):
+        r, a = 7.2 * ((i + .5) / 420) ** .5, i * 2.399963
+        x, y = -.3 + r * math.cos(a) * 1.05, r * math.sin(a) * .95
+        z = h(x, y)
+        if z < .02 or abs(x - STEPX) < .85 and y > .2 or x > xf - .3 and abs(y) < yw(x) + .25 or math.hypot(x - SLUMP[0], y - SLUMP[1]) < 1.0 or math.hypot(x + 5.1, y + .6) < .95:
+            continue
+        g = noise(x * .75, y * .75, 31) + .25 * (z < .5)
+        if g > .12 and n < 100:
+            n += 1
+            grass(t, x + R.uniform(-.2, .2), y + R.uniform(-.2, .2), z, .22 + .35 * min(.8, g), 9 + int(8 * g), LEAF.but(col=(.20, .25, .07)) if g > .42 else DRY, .013, .09 + .12 * g)
+        elif g < -.28 and i % 2:
+            stone(t, x, y, z, R.uniform(.05, .15), OLDCONC.but(col=(.42, .36, .27)))
+    for x, y, q in ((-4.1, 2.6, .62), (1.0, 3.9, .55), (-.4, -4.3, .70), (3.2, -4.3, .5), (-4.6, -2.9, .45)):      # agaves
+        z = h(x, y) - .03
+        for k in range(15):
+            leaf(t, (x, y, z), k * 137 + R.uniform(-12, 12), q * R.uniform(.8, 1.1), .060 * q + .018, LEAF.but(col=(.19, .30, .15)), 78 - 3.6 * k, 32, .5)
+    if t.lod < 2:                                    # bare vault with its casting joints, earth slid to its foot
+        X, Y = SLUMP
+        N = 12
+        for i in range(N):                           # one strip for each board of the formwork, every fourth joint with a steel rib
+            a, b, o = X - 1.5 + 3.0 * i / N, X - 1.5 + 3.0 * (i + 1) / N, .018 * (i % 2)
+            t.grid(lambda u, v: (a + (b - a) * u, Y + 1.15 - 2.3 * v, plain(a + (b - a) * u, Y + 1.15 - 2.3 * v) - .46 + o), 1, 7, OLDCONC.dark(.95 if i % 2 else .75), smooth=20)
+            if i % 4 == 2:
+                t.tube([(a, Y + 1.15 - 2.3 * v / 6, plain(a, Y + 1.15 - 2.3 * v / 6) - .41) for v in range(7)], .035, RUSTY, 6)
+        for i in range(7):
+            x, y = X + R.uniform(-1, 1), Y - 1.5 - R.uniform(0, .9)
+            stone(t, x, y, h(x, y) + .02, R.uniform(.09, .20), OLDCONC)
+    for s, y, L in ((1, 1.75, 1.5), (1, 2.75, 1.0), (-1, 2.15, 1.7), (-1, 2.55, .8), (-1, .9, .55)):      # creepers
+        P = [(xf - 1.5, s * (y - .25), h(xf - 1.5, s * (y - .25)) + .02), (xf - .75, s * (y + .1), h(xf - .75, s * (y + .1)) + .04), (xf - .30, s * y, portal_top(y) + .21), (xf + .12, s * y, portal_top(y) + .20), (xf + .17, s * (y + .05), portal_top(y) + .06),
+             (xf + .12, s * (y + .12), portal_top(y) - .3), (xf + .06, s * (y + .02), portal_top(y) - .5 * L), (xf + .07, s * (y + .14), portal_top(y) - L)]
+        t.tube(P, .010, WOOD.dark(.6), 4, bend=.15)
+        for a, b in zip(P, P[1:]):
+            m = max(2, round(math.dist(a, b) / .055))
+            for i in range(m):
+                e = (i + R.random()) / m
+                leaf(t, [a[j] + (b[j] - a[j]) * e + .012 * (j == 0) for j in range(3)], R.uniform(-95, 95) if a[0] > xf else R.uniform(0, 360), R.uniform(.10, .18), .062, LEAF.but(col=(.17, .30, .07)), 35, 95, .2, 2)
 
 
 def vent(t, x, y, z, h=1.0, st=RUST, goose=False):
@@ -711,7 +1048,8 @@ def ammo_bunker(t):
     XF = 4.4
     yw = lambda x: 3.15 + 1.25 * max(0, (x - XF) / 3.6) ** 1.7      # noqa: E731
     wing = lambda x: .48 + 1.95 * max(0, 1 - max(0, x - XF + .25) / 3.75) ** 1.6      # noqa: E731
-    h = mound(t, XF - .1, yw, lambda x: wing(x) if x > XF - .11 else 2.43 + 9 * (XF - .1 - x))
+    h, plain = mound(t, XF - .1, yw, lambda x: wing(x) if x > XF - .11 else 2.43 + 9 * (XF - .1 - x))
+    overgrown(t, h, plain, XF - .1, yw)
     n = 12 if t.lod == 0 else 8
     with face(t, (XF, 0), (XF, 1)):
         I = arch(1.38, 1.30, n)
@@ -721,7 +1059,7 @@ def ammo_bunker(t):
             if y < 1.30:
                 return (3.15 * (1 if x > 0 else -1), y * 1.9)
             X = 3.15 * max(-1, min(1, k * 1.25))
-            return (X, 2.47 + 1.13 * math.cos(X / 3.15 * math.pi / 2) ** 1.4)
+            return (X, portal_top(X))
         O = [outer(p) for p in I]
         rows = [[(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 0) for a, b in zip(I, O)] for k in (0, .3, .65, 1)]
         t.begin()
@@ -778,12 +1116,18 @@ def ammo_bunker(t):
         trolley(t)
     for x, y, k in ((-1.2, .5, 1), (-3.2, -1.2, 0), (1.6, -1.6, 0)):
         vent(t, x, y, h(x, y) - .05, 1.0 if k else .85, goose=bool(k))
-    for i in range(13):                              # steps of old sleepers up to the pipes
-        y = 6.15 - .44 * i
-        z = h(-1.2, y)
-        t.box(-1.75, -.65, y - .10, y + .10, z - .15, z + .05, WOOD.dark(.8), e=.012, solid=False)
-        for x in (-1.62, -.78):
-            t.rod((x, y + .13, z - .25), (x, y + .13, z + .10), .022, IRON, 6)
+    for i in range(14):                              # steps dug into the earth: a sleeper in front, trodden gravel behind it
+        y = 6.35 - .43 * i
+        z = plain(STEPX, y - .2) - .13
+        g = t.rnd.uniform(-.05, .05)
+        t.box(STEPX - .62 + g, STEPX + .62 + g, y - .09, y + .09, z - .32, z + .02, WOOD.dark(.8), e=.015, solid=False)
+        t.box(STEPX - .58, STEPX + .58, y - .46, y - .09, z - .45, z - .015, EARTH.but(col=(.72, .70, .66)), e=.03, solid=False)
+        for x in (STEPX - .48, STEPX + .48):
+            t.rod((x + g, y + .11, z - .32), (x + g, y + .11, z + .05), .022, IRON, 7)
+    Q = [(STEPX + .80, y, plain(STEPX + .80, y) - .15) for y in (6.1, 4.3, 2.5, .9)]       # rope on posts beside the steps
+    for x, y, z in Q:
+        t.rod((x, y, z - .2), (x + .02, y, z + .95), .035, WOOD, 8)
+    t.tube([(a[0] + .02, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k + .86 - .5 * k * (1 - k)) for a, b in zip(Q, Q[1:]) for k in (0, .25, .5, .75)] + [(Q[-1][0] + .02, Q[-1][1], Q[-1][2] + .86)], .012, ROPE, 5)
     with t.at(-5.1, -.6, h(-5.1, -.6)):              # emergency exit at the back, lid open
         t.turn([(.62, -.8), (.62, .42), (.56, .48), (.45, .48), (.45, .1)], OLDCONC, 22, caps=False)
         t.turn([(.45, .12), (0, .121)], VOID, 20, caps=False)
@@ -799,14 +1143,17 @@ def ammo_bunker(t):
 
 
 # ------------------------------------------------------------ power station
+DUSTY = [S("plastic", tuple(1.45 * v for v in c), wear=0) for c in ((.17, .225, .205), (.25, .285, .245), (.12, .165, .165), (.31, .315, .25), (.20, .25, .235), (.08, .115, .12))]
+
+
 def insulator(t, x, y, z, h=.34, r=.07, st=CHINA):
     with t.at(x, y, z):
-        n = 5 if t.lod == 0 else 2
+        n = 4 if t.lod == 0 else 2
         prof = [(r * .45, 0)]
         for i in range(n):
             q = h * i / n
             prof += [(r * .45, q + h / n * .30), (r, q + h / n * .45), (r * .45, q + h / n * .80)]
-        t.turn(prof + [(r * .4, h), (.016, h), (.016, h + .07)], st, 12)
+        t.turn(prof + [(r * .4, h), (.016, h), (.016, h + .07)], st, 10)
 
 
 def transformer(t, h=1.45):
@@ -896,7 +1243,7 @@ def power_house(t):
         t.poly([(m - 1.1, 0, -.29), (m + 1.1, 0, -.29), (m + 1.1, 2.75, -.29), (m - 1.1, 2.75, -.29)], VOID)
         leaf_door(t, m - 1.08, m - .01, .03, 2.72, GREENPAINT, z=-.20), leaf_door(t, m + .01, m + 1.08, .03, 2.72, GREENPAINT, z=-.20, hinge=1)
         t.tube([(m + .12, 1.0, -.14), (m + .12, 1.0, -.06), (m + .12, 1.3, -.06), (m + .12, 1.3, -.14)], .012, STEEL, 6, bend=.02)
-        sign(t, "b_strom", m, 3.28, 1.9, z=.0)
+        sign(t, "b_strom", m, 3.32, 2.3, z=.165)
         t.decal("b_hochspannung", (m - .55, 1.75, -.131), (1, 0, 0), (0, 1, 0), .62)
         lamp(t, m + 1.45, 2.85)
         for k in range(N):                           # round fans under the peaks
@@ -912,10 +1259,50 @@ def power_house(t):
         w = [(.75 + 2.45 * i, 2.05 + 2.45 * i, 1.15, 3.0) for i in range(3)]
         wall(t, 2 * X, 0, LO, .3, BRICK, w)
         for h in w:
-            window(t, *h, cols=4, rows=4, st=S("paint", (.10, .13, .10)), w=.04, bar=.025)
+            window(t, *h, cols=4, rows=4, st=S("paint", (.10, .13, .10)), w=.04, bar=.022, pane=None)
+            panes(t, *h, -.115, 4, 4, DUSTY[2], .06, DUSTY, .05)
             t.box(h[0] - .15, h[1] + .15, h[3], h[3] + .20, -.1, .03, CONC, e=.012, solid=False)
     with face(t, (-X, Y), (-X, -Y)):
-        wall(t, 2 * Y, 0, LO, .3, BRICK, [], lambda u: saw(2 * Y - u - 1e-5), [2 * Y - r for r in R])
+        blind = [(.75, 2.25, 1.15, 3.0), (7.35, 8.85, 1.15, 3.0)]
+        wall(t, 2 * Y, 0, LO, .3, BRICK, blind, lambda u: saw(2 * Y - u + 1e-5), [2 * Y - r for r in R])
+        for i, (a, b, c, d) in enumerate(blind):     # windows walled up in a hurry, one with a fan
+            t.poly([(a, c, -.09), (b, c, -.09), (b, d, -.09), (a, d, -.09)], S("block", (.46, .42, .35), wear=0))
+            t.box(a - .15, b + .15, d, d + .20, -.1, .03, CONC, e=.012, solid=False)
+            t.box(a - .08, b + .08, c - .09, c, -.1, .08, CONC, e=.012, solid=False)
+            t.decal("y_run", ((a + b) / 2, c - .55, .006), (0, -1, 0), (1, 0, 0), .9, 1.4)
+            if i:
+                louvre(t, a + .35, b - .35, 1.9, 2.65, z=-.02, pitch=.11)
+            else:
+                t.box(a + .1, a + .72, c, c + .02, -.09, .05, WOOD, e=.004, solid=False)
+                t.turn([(.05, c + .02), (.055, c + .15), (.045, c + .15), (.04, c + .03), (0, c + .03)], BRASS, 12, axis="y") if t.lod else bucket(t, a + .4, c + .02, -.03, RED, .05)
+        for u in (3.7, 6.3):                         # collars of the exhausts, soot above them
+            with t.at(u, 1.7, 0):
+                t.turn([(.27, -.02), (.27, .03), (.15, .05)], RUSTY, 22)
+                for i in range(8):
+                    with t.at(.22 * math.cos(i * .785), .22 * math.sin(i * .785), .035):
+                        t.turn([(.022, 0), (.018, .015)], STEEL, 6, smooth=0)
+            t.decal("y_soot", (u - .05, 2.55, .008 if u < 5 else .127), (0, 1, 0), (-1, 0, 0), 2.0, 1.5)
+            t.decal("y_soot", (u - .05, 4.0, .165), (0, 1, 0), (-1, 0, 0), .6, 1.2)
+        t.box(.9, 9.0, 3.14, 3.18, .02, .20, IRON, e=.004, solid=False)          # cable tray with its cables and the switch box below
+        for i in range(4):
+            q = .05 + .042 * i
+            t.tube([(1.0 + .4 * i, 3.20, q), (3.0, 3.20 + .01 * (i % 2), q), (4.86 + .1 * i, 3.20, q), (4.86 + .1 * i, 3.05, .24), (4.86 + .1 * i, 2.0, .06), (4.86 + .1 * i, 1.72, .07)], .018, PLASTIC if i != 2 else RED.dark(.6), 6, bend=.12)
+            t.tube([(5.16 - .1 * i, 3.215, q), (7.0, 3.20, q), (8.9 - .3 * i, 3.20, q)], .016, PLASTIC, 6)
+        for u in (1.2, 2.9, 4.5, 5.7, 7.2, 8.7):
+            t.tube([(u, 2.95, .0), (u, 3.13, .19)], .014, IRON, 5)
+        t.box(4.70, 5.34, 1.0, 1.72, .0, .20, GREY, e=.02, solid=False)
+        t.box(4.73, 5.31, 1.03, 1.69, .20, .215, GREY.dark(.85), e=.006, solid=False)
+        t.decal("b_hochspannung", (5.02, 1.5, .219), (1, 0, 0), (0, 1, 0), .5)
+        t.rod((5.24, 1.30, .21), (5.24, 1.30, .25), .025, BLACKP, 10), t.box(5.225, 5.255, 1.22, 1.38, .25, .27, RED, e=.004, solid=False)
+        t.tube([(5.02, 1.0, .1), (5.02, .55, .1), (5.02, .44, .20), (5.02, -.05, .22)], .03, IRON, 8, bend=.06)
+        for q in (-.2, .2):                          # iron ladder to the gutter
+            t.rod((9.25 + q, .5, .22), (9.25 + q, 4.1, .22), .018, IRON, 7)
+        for i in range(12):
+            t.rod((9.05, .7 + .29 * i, .22), (9.45, .7 + .29 * i, .22), .012, IRON, 6, caps=False)
+        for v in (.9, 2.3, 3.4):
+            for q in (-.2, .2):
+                t.rod((9.25 + q, v, .0), (9.25 + q, v, .22), .012, IRON, 5)
+        splash(t, 2 * Y, .42, .7)
     with face(t, (-X, -Y), (X, -Y)):
         w = [(.45 + 2.4 * i, 2.35 + 2.4 * i, .9, 2.9) for i in range(3)]
         wall(t, 2 * X, 0, LO, .3, BRICK, w)
@@ -926,13 +1313,18 @@ def power_house(t):
         y0, y1 = -Y + T * k, -Y + T * (k + 1)
         with face(t, (-X, y0), (X, y0)):
             z = -.02
-            panes(t, .1, 2 * X - .1, LO + .18, HI - .12, z - .05, 9, 2, odd=.07)
+            panes(t, .1, 2 * X - .1, LO + .18, HI - .12, z - .05, 15, 3, DUSTY[0], .05, DUSTY, .05)
             for v0, v1 in ((LO - .02, LO + .18), (HI - .14, HI - .01)):
                 t.box(0, 2 * X, v0, v1, z - .10, z + .03, IRON, e=.008, solid=False)
-            for i in range(10):
-                x = .05 + (2 * X - .1) * i / 9
-                t.box(x - .035, x + .035, LO + .18, HI - .14, z - .06, z + .01, IRON, e=0, solid=False)
-            t.box(.1, 2 * X - .1, (LO + HI) / 2 - .015, (LO + HI) / 2 + .035, z - .045, z + .005, IRON, e=0, solid=False)
+            for i in range(16):
+                x = .05 + (2 * X - .1) * i / 15
+                r = .035 if i % 5 == 0 else .012
+                t.box(x - r, x + r, LO + .18, HI - .14, z - .06, z + (.02 if i % 5 == 0 else -.02), IRON, e=0, solid=False)
+            for i in (1, 2):
+                v = LO + .18 + (HI - LO - .30) * i / 3
+                t.box(.1, 2 * X - .1, v - .012, v + .012, z - .045, z - .015, IRON, e=0, solid=False)
+            for i in range(5):
+                t.decal("y_run", (.9 + 1.45 * i, LO + .75, z + .024), (0, 1, 0), (-1, 0, 0), 1.1, 1.5)
         L = math.hypot(T, HI - LO)
         with t.on((X + .22, y1 + .02, LO + .02), (-1, 0, 0), (0, -T, HI - LO)):
             corr(t, 2 * X + .44, L + .16, CORR, rows=2, odd=S("corr", (.34, .15, .08), wear=0), back=False)
@@ -940,6 +1332,11 @@ def power_house(t):
                 t.box(x, x + .03, -.05, L + .1, -.12, .05, IRON, e=.005, solid=False)
         t.solid([(x, y, z) for x in (-X, X) for y, z in ((y0, LO), (y1, LO), (y0, HI))])
         t.tube([(-X - .25, y1 + .10, LO + .02), (X + .25, y1 + .10, LO)], .075, IRON, 8) if k == N - 1 else t.box(-X - .2, X + .25, y1 - .02, y1 + .16, LO - .02, LO + .06, IRON, e=.01, solid=False)
+    for a, b, q in (((X, -Y), (X, Y), [(m - 1.3, m + 1.3)]), ((X, Y), (-X, Y), []), ((-X, -Y), (X, -Y), [])):
+        with face(t, a, b):
+            splash(t, math.dist(a, b), .42, .6, q)
+            for i in range(3):                       # dirt below the ring beam
+                t.decal("y_run", (T * i + 1.5 if a[0] == b[0] else 1.4 + 2.42 * i, LO - .52, .032), (0, -1, 0), (1, 0, 0), .45, 2.0)
     for u in (T, 2 * T):
         with face(t, (X, -Y), (X, Y)):
             t.box(u - .12, u + .12, LO - .30, LO - .02, .12, .34, IRON, e=.02, solid=False)          # hopper of the valley gutter
@@ -1044,23 +1441,38 @@ def roller(t, u0, u1, v0, v1, opened, st, number=None):
     lo = v0 + opened
     n = max(2, round((v1 - lo) / .11))
     n = n if t.lod == 0 else 1
+    m = 7 if t.lod == 0 else 1
+    U = [u0 + (u1 - u0) * i / m for i in range(m + 1)]
+    dents = [(t.rnd.uniform(u0 + .4, u1 - .4), lo + t.rnd.uniform(.3, 1.4), t.rnd.uniform(.35, .7), t.rnd.uniform(.2, .4), t.rnd.uniform(.03, .06)) for _ in range(3)]
+    push = lambda x, y: sum(d * math.exp(-((x - cx) / a) ** 2 - ((y - cy) / b) ** 2) for cx, cy, a, b, d in dents) * (t.lod == 0)      # noqa: E731
     t.begin()
     for i in range(n):
         a, h = lo + (v1 - lo) * i / n, (v1 - lo) / n
-        for (p, q), (r, s) in zip(((0, 0), (.25, .022), (.72, .022)), ((.25, .022), (.72, .022), (1, 0))):
-            t.poly([(u0, a + h * p, q - .10), (u1, a + h * p, q - .10), (u1, a + h * r, s - .10), (u0, a + h * r, s - .10)], st, smooth=60)
-            if t.lod == 0:
+        g = t.rnd.uniform(.72, 1.18) * (.78 if i < 2 else 1)
+        c = st.but(col=tuple(v * g for v in st.col)) if t.rnd.random() > .10 or t.lod else S("rust", tuple(v * .8 for v in st.col), wear=0) if i % 2 else S("paint", (.26, .25, .22))      # new or rusty slats
+        for (p, q), (r, s) in zip(((0, -.012), (.10, .016), (.78, .030)), ((.10, .016), (.78, .030), (1, -.012))):
+            for x0, x1 in zip(U, U[1:]):
+                f = [(x, a + h * k, e - .10 - push(x, a + h * k)) for x, k, e in ((x0, p, q), (x1, p, q), (x1, r, s), (x0, r, s))]
+                t.poly(f, c, smooth=30)
+            if t.lod == 0 and opened > 1:
                 t.poly([(u0, a + h * p, q - .11), (u1, a + h * p, q - .11), (u1, a + h * r, s - .11), (u0, a + h * r, s - .11)][::-1], st.dark(.7), smooth=60)
     t.end()
     t.box(u0, u1, lo - .06, lo + .03, -.13, -.055, IRON, e=.01, solid=False)
-    for x in (u0, u1):
-        t.box(x - .07, x + .07, v0, v1, -.16, .03, IRON, e=.012, solid=False)
+    for x, k in ((u0, 1), (u1, -1)):                 # guide rails with their bolts, foot guards
+        t.box(x - .07, x + .07, v0, v1, -.16, -.03, IRON, e=.01, solid=False)
+        t.box(min(x - .07 * k, x + .03 * k), max(x - .07 * k, x + .03 * k), v0, v1, -.03, .045, IRON, e=.01, solid=False)
+        t.box(x - .09, x + .09, v0, v0 + .7, .045, .075, YELLOW.but(wear=.9), e=.01, solid=False)
+        with t.at(0, 0, .045):
+            t.bolts([(x - .02 * k, v0 + .95 + .5 * i) for i in range(5)], .016)
+    for x in (u0 + .25, u1 - .25):                   # slide bolts
+        t.box(x - .16, x + .16, lo + .10, lo + .16, -.075, -.045, STEEL, e=.005, solid=False)
     c = v1 + .24
     t.loft([[(x, c + .30 * math.sin(math.radians(a)), -.02 + .30 * math.cos(math.radians(a))) for a in range(-90, 91, 30)] + [(x, c + .30, -.05), (x, c - .30, -.05)] for x in (u0 - .12, u1 + .12)], IRON.but(col=(.17, .18, .17)), smooth=50)
     for x in ((u0 * .7 + u1 * .3), (u0 * .3 + u1 * .7)):
         t.tube([(x - .07, lo + .05, -.08), (x - .07, lo + .05, -.02), (x + .07, lo + .05, -.02), (x + .07, lo + .05, -.08)], .009, STEEL, 5)
     if number:
-        t.decal(number, ((u0 + u1) / 2, min(v1 - .55, lo + 1.5), -.076), (1, 0, 0), (0, 1, 0), .9)
+        t.decal(number, ((u0 + u1) / 2, min(v1 - .62, lo + 1.7), -.066), (1, 0, 0), (0, 1, 0), 1.15)
+        t.decal("y_run", ((u0 + u1) / 2, lo + .5, -.064), (0, 1, 0), (-1, 0, 0), .9, u1 - u0 - .4)
     if opened < .4:
         t.solid([(x, y, z) for x in (u0, u1) for y in (v0, v1) for z in (-.14, -.05)])
 
@@ -1083,11 +1495,11 @@ def loading_hall(t):
         u = 0
         for h in doors + [(LY, LY, 0, 0)]:
             with t.at(u, F, 0):
-                corr(t, h[0] - u, E - F, HALLW, odd=RUSTCORR)
+                corr(t, h[0] - u, E - F, HALLW, odd=RUSTCORR, segs=3, back=False)
             t.solid([(x, y, z) for x in (u, h[0]) for y in (F, E) for z in (-.1, .05)])
             if h[1] > h[0]:
                 with t.at(h[0], h[3], 0):
-                    corr(t, h[1] - h[0], E - h[3], HALLW)
+                    corr(t, h[1] - h[0], E - h[3], HALLW, segs=3, back=False)
             u = h[1]
         for i, h in enumerate(doors):
             roller(t, *h, (.0, 1.9, .55)[i], DOOR, ("n1", "n2", "n3")[i])
@@ -1145,8 +1557,23 @@ def loading_hall(t):
                 t.box(x - .13, x + .13, .42, F - .14, .0, .20, RUBBER, e=.035, solid=False)
                 with t.at(0, 0, .20):
                     t.bolts([(x, .55), (x, .85)], .022)
-            for x in (c - 1.5, c + 1.5):             # bent pipes that guide the wheels of the lorries
-                t.tube([(x, -.1, .55), (x, .24, .55), (x, .24, 3.0), (x + (.45 if x > c else -.45), .24, 3.9), (x + (.45 if x > c else -.45), -.1, 3.95)], .055, YELLOW.but(wear=.9), 9, bend=.2)
+            for x, k in ((c - 1.45, -1), (c + 1.45, 1)):       # wheel guides for reversing lorries: thick pipes bolted to concrete feet
+                with t.at(x, 0, 0):
+                    t.tube([(0, .12, .50), (0, .32, .50), (0, .32, 2.6), (.55 * k, .32, 3.7), (.55 * k, .12, 3.7)], .085, YELLOW.but(wear=.9), 8, bend=.16)
+                    for z in (.9, 1.45, 2.0):
+                        t.rod((0, .32, z), (0, .32, z + .24), .088, BLACKP.but(wear=.9), 12, caps=False)
+                    for q, z in ((0, .50), (0, 2.35), (.55 * k, 3.7)):
+                        t.box(q - .24, q + .24, -.1, .13, z - .24, z + .24, OLDCONC, e=.02, skip="y-", solid=False)
+                        with t.on((q, .13, z), (1, 0, 0), (0, 0, -1)):
+                            t.turn([(.17, 0), (.17, .022), (.09, .03)], IRON, 12)
+                            t.bolts([(.13 * math.cos(.785 + 1.571 * i), .13 * math.sin(.785 + 1.571 * i)) for i in range(4)], .018, n=4, h=.045)
+                    t.rod((0, .1, 2.35), (0, .30, 2.35), .06, IRON, 10)
+                    t.solid([(q, y, z) for q in (-.1, .1) for y in (0, .42) for z in (.4, 2.7)])
+            t.decal("grime", (c + .45 * math.sin(c), .036, 1.5 + .2 * math.cos(c * 2)), (.4, 0, 1), (1, 0, -.4), .8 + .1 * c % .5, .55)
+    for i in range(6):                               # worn slabs where the lorries stand
+        y, l = Y0 + LY * i / 6, 4.3 + .5 * noise(i * 2.3, 0, 41)
+        o = [(XD - .1, y + .02), (XD + l, y + .02), (XD + l + .25 * noise(i, 3, 42), y + 1.0), (XD + l - .2, y + 2.0), (XD + l + .1, y + LY / 6 - .02), (XD - .1, y + LY / 6 - .02)]
+        t.plate(soften(o, [0, .15, .4, .4, .15, 0]), .045 + .006 * (i % 2), CONC.dark(.62 + .05 * (i % 3)), e=.012, z=-.02)
     t.solid([(x, y, z) for x in (X0, XD) for y in (Y0, Y1) for z in (0, F)])
     t.poly([(X0, Y0, F + .002), (X1, Y0, F + .002), (X1, Y1, F + .002), (X0, Y1, F + .002)], CONC.dark(.8))
     with face(t, (XD, Y1), (X1, Y1)):
@@ -1170,7 +1597,7 @@ def loading_hall(t):
     # canopy on brackets
     CX = XD + .35
     with t.on((CX, Y0 + .2, 4.66), (0, 1, 0), (-1, 0, .14)):
-        corr(t, LY - .4, 2.45, CORRG, odd=S("corr", (.34, .16, .09), wear=0))
+        corr(t, LY - .4, 2.45, CORRG, odd=S("corr", (.34, .16, .09), wear=0), segs=3)
     for i in range(7):
         y = Y0 + .5 + (LY - 1.0) * i / 6
         beam(t, (X1, y, 4.88), (CX - .05, y, 4.58), .06, .10, IRON), beam(t, (X1 + .02, y, 3.95), (X1 + 1.35, y, 4.62), .05, .05, IRON)
@@ -1302,16 +1729,25 @@ def gate(t, u0, u1, h, a0, a1, st=REDWOOD):
                     t.solid([(x, y, z) for x in (0, w) for y in (0, h) for z in (-.05, .03)])
 
 
-def hoses(t, x, y0, z0, z1, n=4, gap=.24):
-    """fire hoses hanging folded over a beam"""
-    for i in range(n):
-        y, c = y0 + gap * i, t.rnd.uniform(.8, 1.15)
-        st = S("canvas", tuple(v * c for v in (.50, .44, .30)), wear=0)
-        lo = z0 + t.rnd.uniform(0, .5)
-        for q in (-.05, .05):
-            k = t.rnd.uniform(-.04, .04)
-            t.tube([(x, y, z1 + .02), (x + .02, y + q, z1 - .12), (x + .01 + k, y + q * 1.2, (z0 + z1) / 2), (x, y + q, lo)], .040, st, 7, bend=.3)
-            t.rod((x, y + q, lo - .10), (x, y + q, lo), .050, BRASS, 9)
+def hoses(t, x, y0, z0, z1, gap=.21):
+    """wet fire hoses over a hanging rail: each folded at another place, flat where they bend, with couplings; one still rolled up"""
+    for i, (la, lb, c, sway) in enumerate(((3.9, 3.2, 1.0, .05), (4.35, 1.9, .72, -.07), (2.5, 2.9, 1.25, .04), (4.1, 4.4, .9, .09), (1.5, 3.7, 1.1, -.05), (3.0, 2.2, .8, .03))):
+        y = y0 + gap * i
+        st = S("canvas", tuple(v * c for v in ((.50, .44, .30), (.50, .44, .30), (.42, .12, .06))[2 if i == 3 else 0]), wear=0)
+        for L, s in ((la, -1), (lb, 1)):
+            L, o = min(L, z1 - z0), t.rnd.uniform(0, 9)
+            P = [(x, y, z1 + .075), (x + s * .055, y, z1 + .03)]
+            m = 8 if t.lod == 0 else 4
+            for k in range(1, m + 1):
+                q = k / m
+                P.append((x + s * (.07 + .05 * math.sin(q * 3)) + .05 * noise(q * 4 + o, 0, 3), y + sway * s * q * 1.5 + .075 * noise(q * 5 + o, i, 2) * q ** .5, z1 - L * q))
+            t.tube(P, [.022, .036] + [.042 + .007 * noise(k * 1.7, o) for k in range(m)], st, 7)
+            px, py, pz = P[-1]
+            t.rod((px, py, pz - .09), (px, py, pz + .03), .052, BRASS, 10)
+            for a in (0, 2.1, 4.2):
+                t.box(px + .055 * math.cos(a) - .012, px + .055 * math.cos(a) + .012, py + .055 * math.sin(a) - .012, py + .055 * math.sin(a) + .012, pz - .07, pz - .03, BRASS, e=0, solid=False)
+        if t.lod == 0:
+            t.tube([(x + .10 * math.cos(a), y + .03, z1 - .22 + .10 * math.sin(a)) for a in (-.8, -2.3, 2.5, 1.2)], .006, IRON, 4)
 
 
 WASHED = S("block", (.62, .58, .48), wear=0)
@@ -1329,7 +1765,7 @@ def fire_station(t):
     R = [v for a, _ in k[1:] for v in (a - .002, a)]
     g = [(.55, 3.45, 0, 2.95), (4.05, 6.95, 0, 2.95)]
     with face(t, (X, Y0), (X, Y1)):
-        wall(t, W, 0, E, .35, WASHED, g, steps, R, inner=PLAST_W)
+        wall(t, W, 0, E, .35, WASHED, g, steps, R, inner=PLAST_W.but(shade=1.6))
         for i, (a, h) in enumerate(k):               # copings of the steps
             b = (k + [(W, 0)])[i + 1][0]
             t.box(a - .06, b + .06, h, h + .10, -.41, .07, REDTILE, e=.012, solid=False)
@@ -1353,16 +1789,42 @@ def fire_station(t):
         L = math.dist(a, b)
         with face(t, a, b):
             w = [(1.0, 2.1, 1.3, 2.6), (3.2, 4.3, 1.3, 2.6), (5.4, 6.5, 1.3, 2.6)] if b[1] == Y0 else [(4.4, 5.4, 1.3, 2.6)]
-            wall(t, L, 0, E, .3, WASHED, w, inner=PLAST_W)
+            wall(t, L, 0, E, .3, WASHED, w, inner=PLAST_W.but(shade=1.6))
             for h in w:
                 window(t, *h, cols=2, rows=3, st=REDPAINT)
                 t.box(h[0] - .15, h[1] + .15, h[3], h[3] + .2, -.1, .04, CONC, e=.012, solid=False)
     with face(t, (-X, Y1), (-X, Y0)):
-        wall(t, W, 0, E, .3, WASHED, [(1.0, 1.95, 0, 2.05)], roof, [W / 2], inner=PLAST_W)
+        wall(t, W, 0, E, .3, WASHED, [(1.0, 1.95, 0, 2.05)], roof, [W / 2], inner=PLAST_W.but(shade=1.6))
         leaf_door(t, 1.0, 1.95, .02, 2.04, REDWOOD, z=-.14, kind="planks")
         t.box(.85, 2.1, -.1, .10, -.02, .75, CONC, e=.02, solid=False)
-        louvre(t, W / 2 - .45, W / 2 + .45, 3.75, 4.7, WHITEWOOD, z=.15)
+        louvre(t, W / 2 - .45, W / 2 + .45, 4.05, 4.95, WHITEWOOD, z=.15)
         t.box(.72, 2.23, 2.12, 2.20, -.05, .55, REDTILE, e=.012, solid=False)
+        for u, v, w_, h_, c in ((3.0, .95, 1.9, .8, (.56, .50, .38)), (5.6, 2.75, 1.6, 1.1, (.62, .58, .47)), (2.6, 3.25, 1.3, .7, (.50, .46, .37)), (6.9, .9, .9, .8, (.60, .57, .48)), (.45, 2.2, .7, 1.2, (.58, .54, .44))):
+            patch(t, u, v, w_, h_, S("plaster", c, wear=0))
+        t.poly([(4.75, 2.25, .010), (5.55, 2.25, .010), (5.55, 3.0, .010), (4.75, 3.0, .010)], BRICK)      # small window walled up
+        t.box(4.65, 5.65, 3.0, 3.14, -.05, .035, CONC, e=.01, solid=False), t.box(4.65, 5.65, 2.17, 2.25, -.05, .06, CONC, e=.01, solid=False)
+        sign(t, "y_meer", 3.35, 2.62, 1.9, z=.016)
+        with t.at(6.35, 2.35, 0):                    # stove pipe of the day room
+            t.turn([(.20, .0), (.20, .025), (.10, .04)], IRON, 18)
+            t.tube([(0, 0, 0), (0, 0, .52), (0, 1.3, .52), (0, 3.0, .52)], .095, RUSTY, 14, bend=.14)
+            for v in (.75, 1.5, 2.3):
+                t.tube([(.105 * math.cos(a * .785), v, .52 + .105 * math.sin(a * .785)) for a in range(8)], .016, IRON, 5, closed=True)
+                if v < 1.6:
+                    t.rod((0, v, 0), (0, v, .42), .014, IRON, 6)
+            with t.on((0, 3.0, .52), (1, 0, 0), (0, 0, -1)):
+                for i in range(3):
+                    t.rod((.09 * math.cos(i * 2.1), .09 * math.sin(i * 2.1), -.05), (.11 * math.cos(i * 2.1), .11 * math.sin(i * 2.1), .14), .008, IRON, 4)
+                t.turn([(.06, .17), (.20, .11), (.205, .135), (0, .27)], RUSTY.dark(.6), 18)
+            t.decal("y_soot", (0, .85, .02), (0, 1, 0), (-1, 0, 0), 1.5, .9)
+        with t.at(1.75, 3.35, 0):                    # siren with two horns on a bracket, its cable and box
+            t.tube([(0, -.25, 0), (0, 0, .34)], .018, IRON, 6), t.box(-.16, .16, 0, .03, -.01, .50, IRON, e=.006, solid=False)
+            t.turn([(.09, .03), (.10, .06), (.10, .22), (.05, .26)], REDPAINT, 18, axis="y")
+            for k in (-1, 1):
+                with t.at(0, .15, .25):
+                    t.turn([(.045, .08), (.06, .16), (.10, .28), (.17, .38), (.165, .385), (.09, .28), (.04, .12), (0, .12)], REDPAINT, 16, axis="x", caps=False) if k > 0 else t.turn([(.045, -.08), (.06, -.16), (.10, -.28), (.17, -.38), (.165, -.385), (.09, -.28), (.04, -.12), (0, -.12)], REDPAINT, 16, axis="x", caps=False)
+            t.tube([(.0, .03, .05), (.0, -.3, .015), (.50, -.35, .015), (.50, -1.55, .015)], .012, PLASTIC, 5, bend=.05)
+            t.box(.38, .62, -1.85, -1.5, 0, .11, GREY, e=.012, solid=False)
+            t.decal("warn_tri", (.50, -1.66, .112), (1, 0, 0), (0, 1, 0), .15)
         for v in (1.35, 1.77):                       # long ladder on brackets
             beam(t, (2.45, v, .14), (7.15, v, .14), .05, .08, WOOD)
         for i in range(15):
@@ -1378,12 +1840,24 @@ def fire_station(t):
             for p, q in gaps + [(L + k, 0)]:
                 t.box(u, p, -.1, .48, -.05, .04, S("plaster", (.06, .058, .055), wear=0), e=.01, solid=False)
                 u = q
+    for a, b, q in (((X, Y0), (X, Y1), [(.3, 7.2)]), ((X, Y1), (-X, Y1), [(0, 3)]), ((-X, Y1), (-X, Y0), [(.9, 2.05)]), ((-X, Y0), (X, Y0), [])):
+        with face(t, a, b):
+            splash(t, math.dist(a, b), .46, .75, q, z=.022)
+            if a[1] == b[1]:
+                for u in ((1.55, 3.75, 5.95) if b[0] > 0 else (4.9,)):
+                    t.decal("y_run", (u, .95, .008), (0, -1, 0), (1, 0, 0), .6, 1.2)
+                patch(t, 2.65, .95, .9, .8, S("plaster", (.56, .51, .40), wear=0)), patch(t, 4.9, 3.1, 1.3, .5, S("plaster", (.62, .58, .47), wear=0))
+    for u in (1.9, 5.9):                             # lamps over the two bays
+        t.rod((3.0, Y0 + u, 2.5), (3.0, Y0 + u, 3.9), .008, PLASTIC, 4)
+        with t.at(3.0, Y0 + u, 2.46):
+            t.turn([(.02, .10), (.06, .08), (.09, .02), (.22, -.06), (.215, -.065), (.07, -.0)], GREENPAINT, 20, caps=False)
+            t.ball((0, 0, -.10), .09, LAMP, 12)
     t.poly([(-X, Y0, .03), (X + .02, Y0, .03), (X + .02, Y1, .03), (-X, Y1, .03)], CONC.dark(.7))
     L = math.hypot(W / 2, RG - E)
     for o, d in (((-X - .3, Y0, E), (1, 0, 0)), ((X - .36, Y1, E), (-1, 0, 0))):
         s = 1 if d[0] > 0 else -1
         with t.on((o[0], o[1] - s * .38, E - .38 * (RG - E) / (W / 2) + .05), d, (0, s * W / 2, RG - E)):
-            corr(t, 2 * X - .06, L + .38, S("corr", (.34, .10, .065), wear=0), rows=2, odd=CORR)
+            corr(t, 2 * X - .06, L + .38, S("corr", (.34, .10, .065), wear=0), rows=3, segs=3, loose=.05, odd=S("corr", (.40, .25, .20), wear=0), var=(.55, 1.45), lap=.035, share=.14, back=False)
     t.box(-X - .3, X - .36, Y0 + W / 2 - .14, Y0 + W / 2 + .14, RG + .03, RG + .09, IRON, e=.02, solid=False)
     for s, y in ((1, Y1 + .36), (-1, Y0 - .36)):
         if s < 0:
@@ -1395,7 +1869,7 @@ def fire_station(t):
         for z in (.18, .72):
             t.turn([(.345, z - .025), (.35, z + .025)], IRON, 18, caps=False)
     hose_tower(t, 2.35, 3.85)
-    with t.at(2.75, .62, .03, yaw=-4):
+    with t.at(3.05, .62, .03, yaw=-4):
         handpump(t)
     with face(t, (-X + .3, Y0 + .3), (-X + .3, Y1 - .3)):       # inside the back wall: coats and helmets
         for i in range(4):
@@ -1425,6 +1899,12 @@ def fire_yard(t, X, Y0):
             bucket(t, 1.25 + .45 * i, -.06, .84, REDPAINT, .13)
 
 
+def pulley(t, x, y, z):
+    with t.at(x, y, z):
+        t.turn([(0, -.03), (.08, -.028), (.08, -.02), (.055, -.006), (.055, .006), (.08, .02), (.08, .028), (0, .03)], IRON, 18, axis="y")
+        t.box(-.02, .02, -.045, .045, .0, .16, IRON, e=.004, solid=False)
+
+
 def hose_tower(t, cx, cy, w=2.1, H=8.3):
     """tower of red boards, open at the front where the hoses hang, with a louvred top and a small tent roof"""
     h = w / 2
@@ -1439,9 +1919,9 @@ def hose_tower(t, cx, cy, w=2.1, H=8.3):
             with face(t, a, b):
                 if i == 0:
                     planks(t, w, .35, 6.7, REDWOOD, [(.38, w - .38, 1.0, 6.25)], bw=.17)
-                    t.poly([(.3, .6, -.75), (w - .3, .6, -.75), (w - .3, 6.4, -.75), (.3, 6.4, -.75)], VOID)
+                    t.poly([(.3, .6, -.75), (w - .3, .6, -.75), (w - .3, 6.4, -.75), (.3, 6.4, -.75)], REDWOOD.dark(.55), grain=(0, 1, 0))
                     for x in (.38, w - .38):
-                        t.poly([(x, .9, 0), (x, .9, -.75), (x, 6.3, -.75), (x, 6.3, 0)][::1 if x < 1 else -1], REDWOOD.dark(.35), grain=(0, 1, 0))
+                        t.poly([(x, .9, 0), (x, .9, -.75), (x, 6.3, -.75), (x, 6.3, 0)][::1 if x < 1 else -1], REDWOOD.dark(.5), grain=(0, 1, 0))
                     for p, q, r, s in ((.28, w - .28, .92, 1.02), (.28, w - .28, 6.22, 6.34), (.28, .40, 1.02, 6.22), (w - .40, w - .28, 1.02, 6.22)):
                         t.box(p, q, r, s, -.02, .05, WHITEWOOD, e=.008, solid=False)
                     sign(t, "y_schlauch", w / 2, .76, 1.35, z=.01)
@@ -1453,14 +1933,30 @@ def hose_tower(t, cx, cy, w=2.1, H=8.3):
                 for v in (6.7, H - .05):
                     t.box(-.1, w + .1, v - .07, v + .07, -.03, .07, WHITEWOOD, e=.01, solid=False)
         t.solid([(x, y, z) for x in (-h, h) for y in (-h, h) for z in (0, H)])
-        t.rod((h - .25, -h + .3, 6.15), (h - .25, h - .3, 6.15), .05, WOOD, 8)
-        hoses(t, h - .22, -.46, 1.5, 6.18, 5, .23)
+        t.rod((h - .20, -h + .2, 5.75), (h - .20, h - .2, 5.75), .045, IRON, 12)
+        for y in (-.5, .5):                          # pulleys on which the rail is pulled up, the rope made fast at a cleat
+            t.rod((h - .20, y, 5.75), (h - .20, y, 6.10), .012, ROPE, 5)
+            t.turn([(.05, y - .03), (.08, y - .025), (.06, y), (.08, y + .025), (.05, y + .03)], IRON, 14, axis="y") if t.lod else pulley(t, h - .20, y, 6.14)
+        t.tube([(h - .16, .5, 6.14), (h - .05, .66, 6.0), (h + .02, .70, 5.9), (h - .02, .66, 1.5)], .010, ROPE, 5)
+        hoses(t, h - .20, -.53, 1.35, 5.75)
+        for s, yaw in ((1, 90), (-1, 180), (1, 0)):  # white braces and a ledge, so that the boards are held by something
+            with t.at(yaw=yaw):
+                for a, b in (((.42, 3.3), (3.62, 6.62)), ((3.42, 6.62), (.42, 3.3))) if yaw else ():
+                    for i, (p, q) in enumerate((((-h + .1, a[0]), (h - .1, a[1])), ((-h + .1, a[1]), (h - .1, a[0])))):
+                        if yaw != 90 or a[0] < 1:
+                            beam(t, (h + .025, p[0], p[1]), (h + .025, q[0], q[1]), .035 + .006 * i, .11, WHITEWOOD, up=(0, 1, 0))
+                if yaw:
+                    t.box(h - .02, h + .06, -h - .08, h + .08, 3.38, 3.54, WHITEWOOD, e=.01, solid=False)
+        for y in (-h + .12, h - .12):                # small pent roof over the opening
+            beam(t, (h + .02, y, 6.32), (h + .55, y, 6.55), .05, .06, WHITEWOOD)
+        with t.on((h + .62, -h - .08, 6.55), (0, 1, 0), (-.62, 0, .30)):
+            corr(t, w + .16, .72, S("corr", (.34, .10, .065), wear=0), var=(.7, 1.3))
         r = h + .38
         for i in range(4):                           # tent roof
             with t.at(yaw=90 * i):
                 L = math.hypot(r, 1.35)
                 with t.on((r, -r, H), (0, 1, 0), (-r, 0, 1.35)):
-                    corr(t, 2 * r, 0, S("corr", (.34, .10, .065), wear=0), top=lambda u: max(.01, L * (1 - abs(u - r) / r)), loose=0)
+                    corr(t, 2 * r, 0, S("corr", (.34, .10, .065), wear=0), top=lambda u: max(.01, L * (1 - abs(u - r) / r)), loose=0, segs=3)
                 beam(t, (r, r, H + .03), (0, 0, H + 1.40), .09, .05, IRON)
         t.rod((0, 0, H + 1.3), (0, 0, H + 2.3), .025, IRON, 7, r2=.012)
         t.ball((0, 0, H + 1.45), .08, BRASS, 10)
@@ -1819,21 +2315,39 @@ def control_tower(t):
         with t.at(yaw=90 * i):
             E = [.30 + .18 * j for j in range(16)] + [3.0 + .18 * j for j in range(1, 18)] if t.lod == 0 else [.30, 3.0, 3.72, 4.44, 5.16, 5.88, 6.06]
             with whole(t):
-                for j, (z0, z1) in enumerate(zip(E, E[1:])):       # boards, each lying over the lower one
+                for j, (z0, z1) in enumerate(zip(E, E[1:])):       # boards, each lying over the lower one; above they are painted one by one in red and white
                     a, b = hw(z0), hw(z1)
                     band = int((z0 - 3.0) / .72 + .01)
-                    n = 4 if z0 > 2.99 else 1
-                    for k in range(n):
-                        st = WHITEWOOD if z0 < 2.99 else (REDWOOD if (band + k) % 2 else WHITEWOOD)
-                        g = t.rnd.uniform(.82, 1.08)
-                        st = st.but(col=tuple(c * g for c in st.col)) if z0 > 2.99 else S("wood", (g, g, g), wear=0)
+                    hi, n = z0 > 2.99, 4 if z0 > 2.99 else 1
+                    cut_ = [0, n] if n == 1 else [q + (t.rnd.uniform(-.045, .045) if 0 < q < n and t.lod == 0 else 0) for q in range(n + 1)]
+                    if n == 1 and t.lod == 0:
+                        cut_ = [0, t.rnd.uniform(.25, .75), 1]
+                    for k in range(len(cut_) - 1):
+                        red, luck = (band + k) % 2, t.rnd.random()
+                        if hi:                       # faded, repainted or new boards between the others
+                            g = t.rnd.uniform(.62, 1.12)
+                            st = (REDWOOD if red else WHITEWOOD)
+                            st = st.but(col=tuple(min(1, c * g) for c in st.col))
+                            if t.lod == 0 and luck < .10:
+                                st = S("painted_wood", (.46, .20, .15) if red else (.44, .41, .33), wear=0)
+                            elif t.lod == 0 and luck < .16:
+                                st = S("wood", (.95, .95, .95), wear=0)
+                        else:
+                            g = t.rnd.uniform(.75, 1.2)
+                            st = S("wood", (g, g, g), wear=0) if luck < .14 and t.lod == 0 else S("painted_wood", tuple(c * g for c in ((.16, .22, .125) if j > 4 or t.lod else (.055, .060, .05))), wear=0)
                         y = lambda w, q: w * (-1 + 2 * q / n)      # noqa: E731
                         t.begin()
-                        c = .004 * (t.lod > 0)           # far models: fields that do not touch, otherwise thinning tears the chequers
-                        t.poly([(a + .028, y(a, k) + c, z0 + c), (a + .028, y(a, k + 1) - c, z0 + c), (b + .004, y(b, k + 1) - c, z1), (b + .004, y(b, k) + c, z1)], st, grain=(0, 1, 0), seed=j * .37 + k)
+                        c = .004                     # fields do not touch: a joint near by, and thinning does not tear the chequers in the far models
+                        o, e = t.rnd.uniform(0, .008) * (t.lod == 0), t.rnd.uniform(-.008, .008) * (t.lod == 0)
+                        q0, q1 = cut_[k], cut_[k + 1]
+                        t.poly([(a + .028 + o, y(a, q0) + c, z0 + c * .5 + e), (a + .028 + o, y(a, q1) - c, z0 + c * .5 - e), (b + .004 + o, y(b, q1) - c, z1), (b + .004 + o, y(b, q0) + c, z1)], st, grain=(0, 1, 0), seed=j * .37 + k)
                         if t.lod == 0:
-                            t.poly([(a, y(a, k), z0), (a, y(a, k + 1), z0), (a + .028, y(a, k + 1), z0), (a + .028, y(a, k), z0)], st.dark(.5), grain=(0, 1, 0))
+                            t.poly([(a - .01, y(a, q0), z0 + e), (a - .01, y(a, q1), z0 - e), (a + .028 + o, y(a, q1), z0 - e), (a + .028 + o, y(a, q0), z0 + e)], st.dark(.5), grain=(0, 1, 0))
+                            if c and hi:
+                                t.poly([(a - .004, y(a, q1) - .012, z0), (a - .004, y(a, q1) + .012, z0), (b - .004, y(b, q1) + .012, z1), (b - .004, y(b, q1) - .012, z1)], VOID)
                         t.end()
+                if t.lod < 2:                        # the white belt between the two
+                    t.box(hw(3.0) - .02, hw(3.0) + .055, -hw(3.0), hw(3.0), 2.95, 3.06, WHITEWOOD, e=.01, solid=False)
             beam(t, (A0 + .02, A0 + .02, .28), (hw(G) + .02, hw(G) + .02, G - .15), .14, .14, WHITEWOOD, up=(1, 1, 0))
     t.solid([(x * hw(z), y * hw(z), z) for x in (-1, 1) for y in (-1, 1) for z in (0, G)])
     with face(t, (A0 + .05, -A0), (A0 + .05, A0), .30):        # door, window, signs
@@ -1841,40 +2355,75 @@ def control_tower(t):
             for a, b, c, d in ((1.38, 1.50, 0, 2.15), (2.50, 2.62, 0, 2.15), (1.38, 2.62, 2.15, 2.27)):
                 t.box(a, b, c, d, -.08, .06, GREENPAINT, e=.01, solid=False)
             leaf_door(t, 1.50, 2.50, .0, 2.13, S("painted_wood", (.085, .125, .075), wear=0), z=-.04, kind="planks")
-            sign(t, "y_wind", 2.0, 2.52, 1.5, z=.03)
+            sign(t, "y_wind", 1.95, 2.60, 2.35, z=.05)
             t.box(1.3, 2.7, -.32, -.12, .0, .75, OLDCONC, e=.02, solid=False)
-            lamp(t, 2.95, 2.25, .0)
-            coat(t, 1.0, 1.75, .03)
-    for i, z in ((1, 3.9), (2, 2.2), (3, 3.4)):
+            lamp(t, 2.98, 1.85, .0)
+            coat(t, 1.0, 1.75, .03, S("canvas", (.52, .33, .045), wear=0))
+    for i, z in ((1, 3.9), (2, .95), (3, 1.35)):
         with t.at(yaw=90 * i):
             with t.on((hw(z), 0, z), (0, 1, 0), (-(A0 - A1) / G, 0, 1)):
                 window(t, -.4, .4, 0, 1.0, cols=2, rows=2, depth=-.06, sill=None)
                 t.box(-.47, .47, -.06, 0, -.03, .10, GREENPAINT, e=.008, solid=False), t.box(-.47, .47, 1.0, 1.06, -.03, .08, GREENPAINT, e=.008, solid=False)
+                for s in (-1, 1):                    # open shutters
+                    with t.at(s * .66, 0, .04):
+                        planks(t, .40, .0, 1.0, S("painted_wood", (.10, .17, .10), wear=0), bw=.10, rough=0) if t.lod else shutter(t)
     # stairs round three sides, landings on posts
     w, o = .95, 2.28
     Z = [0, 2.0, 4.15, G]
     c = [(2.35, o), (-o, o), (-o, -o)]
+    k = dict(rst=WOOD, sw=.08, r=.034)
     with t.at(0, o, 0):
-        stairs(t, 2.45, 0, -1.75, Z[1], w, WOOD, rails=(False, True))
+        stairs(t, 2.45, 0, -1.75, Z[1], w, WOOD, rails=(False, True), **k)
     with t.at(-o, 0, 0, yaw=90):
-        stairs(t, 1.75, Z[1], -1.75, Z[2], w, WOOD, rails=(False, True), solid=False)
+        stairs(t, 1.75, Z[1], -1.75, Z[2], w, WOOD, rails=(False, True), solid=False, **k)
         t.solid([(1.75, y, Z[1]) for y in (0, w)] + [(-1.75, y, z) for y in (0, w) for z in (Z[1], Z[2])])
     with t.at(0, -o, 0, yaw=180):
-        stairs(t, 1.75, Z[2], -1.95, Z[3], w, WOOD, rails=(False, True), solid=False)
+        stairs(t, 1.75, Z[2], -1.95, Z[3], w, WOOD, rails=(False, True), solid=False, **k)
+    def post(x, y, z):                               # heavy post on a concrete foot with an iron shoe
+        t.box(x - .09, x + .09, y - .09, y + .09, .20, z, WOOD, e=.012, solid=False)
+        t.box(x - .24, x + .24, y - .24, y + .24, -.3, .16, OLDCONC, e=.03, solid=False)
+        if t.lod < 2:
+            t.box(x - .10, x + .10, y - .10, y + .10, .15, .38, IRON, e=.006, solid=False)
+            for z_ in (.24, .32):
+                t.rod((x - .12, y, z_), (x + .12, y, z_), .014, STEEL, 6)
+    def cross(a, b, z0, z1):                         # crossed braces between two posts, bolted in the middle
+        d = math.dist(a, b)
+        nx, ny = -(b[1] - a[1]) / d * .10, (b[0] - a[0]) / d * .10
+        for q, (u, v) in ((1, (z0, z1)), (-1, (z1, z0))):
+            beam(t, (a[0] + nx * q, a[1] + ny * q, u), (b[0] + nx * q, b[1] + ny * q, v), .045, .11, WOOD)
     for x, y, z in ((-o - w, o, Z[1]), (-o - w, -o - w, Z[2])):
-        m = 6 if t.lod == 0 else 1
+        m = 8 if t.lod == 0 else 1
         for i in range(m):
-            t.box(x + .02 + i * (w + .5) / m, x + .01 + (i + 1) * (w + .5) / m, y, y + w, z - .05, z, WOOD, e=.005, solid=False)
-        for px in (x + .06, x + w + .42):
-            for py in (y + .06, y + w - .06):
-                t.box(px - .06, px + .06, py - .06, py + .06, -.3, z + (1.0 if px < x + .1 else -.05), WOOD, e=.01, solid=False)
-                if t.lod < 2:
-                    t.box(px - .16, px + .16, py - .16, py + .16, -.3, .12, OLDCONC, e=.02, solid=False)
-        beam(t, (x + .06, y + w / 2 - .4, z * .25), (x + .06, y + w / 2 + .4, z * .9), .05, .10, WOOD)
-        beam(t, (x + .1, y + w - .06, z * .9), (x + w + .4, y + w - .06, z * .3), .05, .10, WOOD)
+            t.box(x + .006 + i * (w + .5) / m, x - .006 + (i + 1) * (w + .5) / m, y - .03, y + w + .03, z - .05, z, WOOD, e=.006, solid=False)
+        Q = [(x + .09, y + .09), (x + w + .41, y + .09), (x + w + .41, y + w - .09), (x + .09, y + w - .09)]
+        for p in Q:
+            post(*p, z - .05)
+        for a, b in zip(Q, Q[1:] + Q[:1]):
+            beam(t, (*a, z - .14), (*b, z - .14), .10, .16, WOOD)
+            H = [(.35, z - .30)] if z < 3 else [(.35, 2.1), (2.3, z - .30)]
+            for u, v in H:
+                cross(a, b, u, v)
+            if z > 3:
+                beam(t, (*a, 2.2), (*b, 2.2), .07, .13, WOOD)
         t.solid([(a, b, q) for a in (x, x + w + .5) for b in (y, y + w) for q in (z - .05, z)])
-    rail(t, [(-1.75, o + w, Z[1]), (-o - w + .05, o + w, Z[1]), (-o - w + .05, o, Z[1])], .95, IRON, mid=1)
-    rail(t, [(-o - w + .05, -o, Z[2]), (-o - w + .05, -o - w + .03, Z[2]), (-1.75, -o - w + .03, Z[2])], .95, IRON, mid=1)
+        t.solid([(a, b, q) for a in (x, x + w + .5) for b in (y, y + w) for q in (0, .2)])
+        s = 1 if y > 0 else -1                       # tie beams from the landing through the boards into the tower
+        for q in (-1.72, -2.05):
+            beam(t, (q, s * (hw(z) - .35), z - .28), (q, s * (o + w + .05), z - .28), .09, .14, WOOD)
+    for p in ((.35, o + .05), (.35, o + w - .05)):   # trestle under the first flight
+        post(*p, .82)
+    beam(t, (.35, o - .03, .84), (.35, o + w + .03, .84), .10, .12, WOOD)
+    for yaw, x, z in ((180, 0, lambda q: 3.07 + .614 * q), (270, 0, lambda q: 5.15 + .58 * q)):      # brackets that carry the middle of the upper flights
+        with t.at(yaw=yaw):
+            for y in (-.55, .55):
+                k = y if yaw == 270 else -y
+                zz = z(-k) - .30 if yaw == 180 else z(k) - .30
+                i = hw(zz)
+                beam(t, (i - .2, y, zz), (o + w, y, zz), .09, .13, WOOD)
+                beam(t, (hw(zz - 1.0) - .02, y, zz - 1.0), (o + w - .12, y, zz - .05), .08, .11, WOOD)
+                t.box(hw(zz - 1.0) - .02, hw(zz - 1.0) + .07, y - .09, y + .09, zz - 1.25, zz + .12, WOOD, e=.008, solid=False)
+    rail(t, [(-1.75, o + w, Z[1]), (-o - w + .05, o + w, Z[1]), (-o - w + .05, o, Z[1])], .95, WOOD, mid=1, r=.034)
+    rail(t, [(-o - w + .05, -o, Z[2]), (-o - w + .05, -o - w + .03, Z[2]), (-1.75, -o - w + .03, Z[2])], .95, WOOD, mid=1, r=.034)
     # gallery on steel brackets, open over the last flight
     D = 2.95
     t.plate([(-D, -2.18), (1.85, -2.18), (1.85, -o - w), (D, -o - w), (D, D), (-D, D)], .07, WOOD, e=.01, z=G - .07)
@@ -1894,6 +2443,13 @@ def control_tower(t):
         tower_foot(t)
 
 
+def shutter(t):
+    for i in range(4):
+        t.box(-.20 + .1 * i, -.104 + .1 * i, 0, 1.0, 0, .025, S("painted_wood", (.085, .155, .095), wear=0), e=.003, solid=False)
+    for y in (.15, .80):
+        t.box(-.18, .18, y - .04, y + .04, .025, .045, S("painted_wood", (.07, .13, .08), wear=0), e=.003, solid=False)
+
+
 def tower_foot(t):
     """bench, fire bucket, sand against the wall, cable, a bicycle for the message service"""
     with t.at(2.75, 1.45, 0, yaw=-4):
@@ -1906,6 +2462,15 @@ def tower_foot(t):
     drift(t, .6, -2.5, 1.9, .55, .22), drift(t, 2.5, -2.3, .8, .7, .18), drift(t, -2.3, .5, .5, 1.6, .2)
     with t.at(3.15, -2.35, 0, yaw=72):
         bicycle(t)
+    for i in range(34 if t.lod == 0 else 12):        # firewood under the first flight, buckets and a life belt on the wall
+        r, c = divmod(i, 9)
+        x, z = -1.45 + .17 * c + .085 * (r % 2), .11 + .145 * r
+        t.rod((x, 2.38 + t.rnd.uniform(-.05, .05), z), (x + t.rnd.uniform(-.02, .02), 3.0 + t.rnd.uniform(-.06, .06), z), t.rnd.uniform(.065, .082), WOOD if t.lod else t.rnd.choice((WOOD, WOOD.dark(.7), WOOD.dark(.5))), 9)
+    with t.on((1.95, 1.35, 1.65), (0, 1, 0), (-.07, 0, 1)):
+        for i in range(8):
+            t.tube([(.27 * math.cos(a), .27 * math.sin(a), .07) for a in [(i + q / 3) * .785 for q in range(4)]], .055, (WHITE, RED)[i % 2], 9, caps=False)
+    for i, (y, h) in enumerate(((-1.7, .3), (.1, .26), (1.85, .32), (2.25, .22))):
+        grass(t, 2.35, y, .0, h, 12, DRY if i % 2 else LEAF), grass(t, -2.4, y * .8, .0, h, 12)
 
 
 def bicycle(t):

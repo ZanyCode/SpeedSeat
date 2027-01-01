@@ -1,15 +1,16 @@
 """Own markings of the tracked vehicles (textures.py puts them into T_Decals)."""
 ROWS = [
-    (128, [("grin", 512, "@grin", None, None), ("plaque", 512, "@plaque", None, None), ("erna", 256, "ERNA", "w", None), ("sunflower", 128, "@flower", None, None),
-           ("t_platt", 512, "ALLES PLATT?", "k", None)]),
+    (128, [("grin", 512, "@grin", None, None), ("plaque", 512, "@plaque", None, None), ("erna", 256, "ERNA", "w", None), ("t_platt", 256, "@platt", None, None), ("sunflower", 128, "@flower", None, None),
+           ("splat", 128, "@splat", None, None), ("run_rust", 128, "@run_rust", None, None), ("run_oil", 128, "@run_oil", None, None)]),
     (64, [("t_schatz", 512, "KEINE SCHATZSUCHE", "k", None), ("t_loch", 512, "GRABE, WO DU STEHST", "y", None), ("t_banane", 512, "BANANEN: EILIG!", "k", None), ("t_vorfahrt", 512, "VORFAHRT? ICH!", "k", None)]),
-    (64, [("t_wende", 512, "WENDET, WENN ER WILL", "w", None), ("t_abstand", 512, "ABSTAND HALTEN · BREIT", "w", "r"), ("t_rasen", 512, "RASEN NICHT ÜBERROLLEN", "k", "y")]),
+    (64, [("t_wende", 512, "WENDET, WENN ER WILL", "y", "k"), ("t_abstand", 512, "ABSTAND HALTEN · BREIT", "w", "r"), ("t_rasen", 512, "RASEN NICHT ÜBERROLLEN", "k", "y"), ("t_leer", 512, "LEER (GLAUBEN WIR)", "k", None)]),
 ]
 
 
 def draw(d, name, x, y, w, h, font):
     """pictures: the grin of the bulldozer, a flower, the brass plate of the monument"""
     import math
+    import random
     black, white = (26, 25, 22, 255), (228, 224, 208, 255)
     if name == "grin":                                     # wide mouth, corners up
         def lip(t, k):
@@ -25,20 +26,48 @@ def draw(d, name, x, y, w, h, font):
                 j = int(1 + (i + .5) * (n - 2) / m)
                 d.polygon([p, q, ((p[0] + q[0]) / 2, a[j][1] + ((lo if side > 0 else up)[j][1] - a[j][1]) * b)], fill=white)
         d.line(up + lo[::-1] + up[:1], fill=black, width=int(h * .045), joint="curve")
-    elif name == "flower":
-        cx, cy, r = x + w / 2, y + h / 2, w * .30
-        for i in range(10):
-            a = i * math.pi / 5
-            px, py = cx + r * math.cos(a), cy + r * math.sin(a)
-            d.ellipse((px - r * .5, py - r * .5, px + r * .5, py + r * .5), fill=(230, 176, 40, 255))
-        d.ellipse((cx - r * .7, cy - r * .7, cx + r * .7, cy + r * .7), fill=(70, 40, 20, 255))
+    elif name == "flower":                                 # sunflower in brush strokes: two rings of pointed petals, seeds
+        cx, cy, r = x + w / 2, y + h / 2, w * .49
+        for n, q0, q1, t, col in ((15, .46, 1.0, .10, (196, 128, 22, 255)), (15, .40, .86, .0, (240, 190, 48, 255))):
+            for i in range(n):
+                a = 2 * math.pi * (i + t * 5) / n
+                p = [(cx + r * q * math.cos(a + e), cy + r * q * math.sin(a + e)) for q, e in ((q0, -.17), ((q0 + q1) / 2, -.17), (q1, .03), ((q0 + q1) / 2, .17), (q0, .17))]
+                d.polygon(p, fill=col)
+                d.line([(cx + r * q0 * math.cos(a), cy + r * q0 * math.sin(a)), (cx + r * q1 * .85 * math.cos(a), cy + r * q1 * .85 * math.sin(a))], fill=(168, 100, 16, 255), width=max(1, int(w * .010)))
+        d.ellipse((cx - r * .46, cy - r * .46, cx + r * .46, cy + r * .46), fill=(58, 32, 16, 255))
+        for i in range(70):
+            a, q = i * 2.3999, r * .42 * (i / 70) ** .5
+            d.ellipse((cx + q * math.cos(a) - w * .011, cy + q * math.sin(a) - w * .011, cx + q * math.cos(a) + w * .011, cy + q * math.sin(a) + w * .011), fill=(146, 92, 40, 255) if i % 3 else (24, 14, 8, 255))
+    elif name == "platt":
+        for t, cy in (("ALLES", .27), ("PLATT?", .74)):
+            f = font(int(h * .52))
+            b = d.textbbox((0, 0), t, font=f)
+            d.text((x + (w - b[2] - b[0]) / 2, y + h * cy - (b[3] + b[1]) / 2), t, font=f, fill=white)
+    elif name == "splat":                                  # what gulls leave behind: a blot, drops, two runs downwards
+        rnd, lime = random.Random(7), (232, 230, 218, 255)
+        for i in range(44):
+            a, q = rnd.uniform(0, 6.28), w * .34 * rnd.random() ** .8
+            r = w * (.085 if q < w * .15 else .035) * rnd.uniform(.4, 1)
+            px, py = x + w * .5 + q * math.cos(a), y + h * .36 + q * math.sin(a) * .85
+            d.ellipse((px - r * 1.2, py - r, px + r * 1.2, py + r), fill=lime)
+        for px, a, b, r in ((.47, .36, .80, .022), (.47, .76, .84, .030), (.58, .40, .62, .016), (.30, .48, .60, .012)):
+            d.rounded_rectangle((x + w * (px - r), y + h * a, x + w * (px + r), y + h * b), w * r, fill=lime)
+        d.ellipse((x + w * .46, y + h * .30, x + w * .55, y + h * .37), fill=(104, 100, 78, 255))
+    elif name in ("run_rust", "run_oil"):                  # streaks that fade downwards
+        rnd, col = random.Random(name), (112, 54, 22) if name == "run_rust" else (20, 17, 13)
+        for i in range(34):
+            px, L, r = rnd.gauss(.5, .15), rnd.uniform(.25, .95), rnd.uniform(.006, .022)
+            if .06 < px < .94:
+                for k in range(24):
+                    a = int((225 if name == "run_rust" else 205) * (1 - k / 24) ** 1.1)
+                    d.rectangle((x + w * (px - r), y + h * (.02 + L * k / 24), x + w * (px + r), y + h * (.02 + L * (k + 1) / 24) - 1), fill=(*col, a))
     elif name == "plaque":
-        d.rectangle((x, y, x + w - 1, y + h - 1), fill=(166, 122, 48, 255))
-        d.rectangle((x + w * .012, y + h * .05, x + w * .988, y + h * .95), outline=(70, 48, 18, 255), width=max(2, int(h * .025)))
-        for t, cy, size in (("PANZER »ERNA«", .22, .32), ("UNBESIEGT, WEIL", .52, .30), ("NIE BENUTZT", .80, .30)):
+        d.rectangle((x, y, x + w - 1, y + h - 1), fill=(44, 32, 20, 255))
+        d.rectangle((x + w * .012, y + h * .05, x + w * .988, y + h * .95), outline=(226, 178, 84, 255), width=max(2, int(h * .03)))
+        for t, cy, size in (("PANZER »ERNA«", .20, .30), ("UNBESIEGT, WEIL", .50, .33), ("NIE BENUTZT", .80, .33)):
             f = font(int(h * size))
             b = d.textbbox((0, 0), t, font=f)
-            d.text((x + (w - b[2] - b[0]) / 2, y + h * cy - (b[3] + b[1]) / 2), t, font=f, fill=(44, 28, 12, 255))
+            d.text((x + (w - b[2] - b[0]) / 2, y + h * cy - (b[3] + b[1]) / 2), t, font=f, fill=(250, 222, 150, 255))
         for cx in (.035, .965):
             for cy in (.14, .86):
-                d.ellipse((x + w * cx - h * .035, y + h * cy - h * .035, x + w * cx + h * .035, y + h * cy + h * .035), fill=(92, 66, 26, 255))
+                d.ellipse((x + w * cx - h * .035, y + h * cy - h * .035, x + w * cx + h * .035, y + h * cy + h * .035), fill=(226, 178, 84, 255))

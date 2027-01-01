@@ -5,7 +5,7 @@ ROWS = [
     (128, [("c_post", 512, "FELDPOSTAMT", "k", "y"), ("c_bar", 512, "ZUR LETZTEN KOKOSNUSS", "y", "o"), ("c_menu", 256, "@menu", None, None), ("c_horn", 256, "@horn", None, None),
            ("c_stamp", 128, "@stamp", None, None), ("c_eyes", 128, "@eyes", None, None), ("c_poster", 128, "@poster", None, None), ("c_sked", 128, "@sked", None, None)]),
     (64, [("c_taube", 512, "LUFTPOST · NICHT FÜTTERN", "k", "y"), ("c_seife", 512, "SEIFE IST AUS", "b", "w"), ("c_kopf", 512, "KOPF EINZIEHEN", "k", "y"), ("c_einwurf", 256, "EINWURF", "k", None), ("c_kalt", 128, "KALT", "b", "w"), ("c_kaelter", 128, "KÄLTER", "b", "w")]),
-    (64, [("c_stube", 256, "STUBE 4", "w", "o"), ("c_schlaf", 512, "MITTAGSRUHE BIS 17 UHR", "k", "y"), ("c_welle", 512, "RADIO TORMENTA · WELLE 3", "w", "o"), ("c_anschreiben", 512, "ANSCHREIBEN VERBOTEN", "r", "w"), ("c_pegel", 256, "FAST VOLL", "w", None)]),
+    (64, [("c_stube", 256, "STUBE 4", "w", "o"), ("c_schlaf", 512, "MITTAGSRUHE BIS 17 UHR", "k", "y"), ("c_welle", 512, "RADIO TORMENTA · WELLE 3", "w", "o"), ("c_trink", 512, "TRINKWASSER", "w", "b"), ("c_pegel", 256, "FAST VOLL", "w", None)]),
 ]
 INK, PAPER, CHALK = (30, 28, 24, 255), (222, 214, 188, 255), (222, 222, 210, 255)
 
@@ -26,15 +26,25 @@ def draw(d, name, x, y, w, h, font):
         d.rectangle((x, y, x + w - 1, y + h - 1), fill=(32, 40, 36, 255))
         lines(d, font, x + w * .06, y + h * .05, w * .88, h * .9, ["HEUTE", "KOKOSMILCH  2,-", "KOKOSMILCH WARM  3,-", "WASSER: REGEN ABWARTEN"], CHALK)
         d.line((x + w * .3, y + h * .26, x + w * .7, y + h * .25), fill=CHALK, width=4)
-    elif name == "horn":                                        # post horn with two tassels
-        k, lw = h / 100, int(h * .09)
-        d.ellipse((cx - 30 * k, cy - 34 * k, cx + 30 * k, cy + 22 * k), outline=INK, width=lw)
-        d.polygon([(cx - 4 * k, cy + 14 * k), (cx + 52 * k, cy + 4 * k), (cx + 78 * k, cy - 16 * k), (cx + 78 * k, cy + 40 * k), (cx + 52 * k, cy + 24 * k), (cx - 4 * k, cy + 22 * k)], fill=INK)
-        d.line((cx - 2 * k, cy + 18 * k, cx - 74 * k, cy + 18 * k), fill=INK, width=lw)
-        d.polygon([(cx - 84 * k, cy + 8 * k), (cx - 72 * k, cy + 14 * k), (cx - 72 * k, cy + 22 * k), (cx - 84 * k, cy + 28 * k)], fill=INK)
-        for s in (-14, 10):
-            d.line((cx + s * k, cy + 22 * k, cx + (s - 4) * k, cy + 42 * k), fill=INK, width=lw // 3)
-            d.ellipse((cx + (s - 9) * k, cy + 38 * k, cx + (s + 1) * k, cy + 48 * k), fill=INK)
+    elif name == "horn":                                        # post horn: mouthpiece, one round turn, flared bell, cord with two tassels
+        k, P = h / 100, []
+        for i in range(301):
+            f = i / 300
+            if f < .22:
+                p = (-88 + 88 * f / .22, -30 - 10 * (1 - f / .22) ** 2)
+            elif f < .78:
+                q = math.radians(-90 + 360 * (f - .22) / .56)
+                p = ((31 - 3 * (f - .22)) * math.cos(q), 1 + (31 - 12 * (f - .22)) * math.sin(q))
+            else:
+                g = (f - .78) / .22
+                p = (84 * g, -23.4 - 1.5 * g + 9 * g * g)
+            r = 2.3 + 2.6 * f + max(0, (f - .86) / .14) ** 2.2 * 15
+            P.append((p[0] - 2, p[1] + 6, r if f > .012 else 5))
+        for X, Y, r in P:
+            d.ellipse((cx + (X - min(r, 5)) * k, cy + (Y - r) * k, cx + (X + min(r, 5)) * k, cy + (Y + r) * k), fill=INK)
+        for s in (-1, 1):
+            d.line([(cx, cy + 36 * k), (cx + s * 12 * k, cy + 30 * k), (cx + s * 20 * k, cy + 38 * k)], fill=INK, width=int(2.4 * k))
+            d.polygon([(cx + (s * 20 - 3) * k, cy + 36 * k), (cx + (s * 20 + 3) * k, cy + 36 * k), (cx + (s * 20 + 6) * k, cy + 49 * k), (cx + (s * 20 - 6) * k, cy + 49 * k)], fill=INK)
     elif name == "stamp":
         n, m = 9, w * .04
         d.rectangle((x + m, y + m, x + w - m, y + h - m), fill=PAPER)

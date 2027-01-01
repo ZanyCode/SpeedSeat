@@ -16,7 +16,7 @@ OUT = os.path.join(HERE, "..", "out", "tormenta", "tex")
 S = 1024
 # name, metres covered by one tile
 SLICES = [("paint", 1.6), ("steel", 1.2), ("rust", 1.5), ("rubber", 0.6), ("canvas", 0.9), ("corr", 1.824), ("concrete", 3.0), ("plaster", 3.0), ("wood", 1.6),
-          ("painted_wood", 1.6), ("burlap", 0.4), ("plywood", 2.4), ("earth", 2.0), ("tread", 0.6), ("block", 1.6), ("plastic", 1.0)]
+          ("painted_wood", 1.6), ("burlap", 0.4), ("plywood", 2.4), ("earth", 2.0), ("tread", 0.6), ("block", 1.6), ("plastic", 1.0), ("brick", 1.5)]
 INDEX = {s[0]: i for i, s in enumerate(SLICES)}
 TILE = {s[0]: s[1] for s in SLICES}
 CAMO_M = 9.0                                           # metres of one tile of the camouflage
@@ -314,13 +314,13 @@ def main(only=None):
         rim = step(.728, .744, mid * .60 + fine * .22 + big * .26) - chip
         sc = blur(scratches(5, 120, .10), .5) * step(.45, .62, big)
         run = blur(np.repeat(noise(70, 6)[:1], S, 0), 2) * .6 + noise(10, 7, S, .3) * .4
-        lum = .90 + (big - .5) * .20 + (mid - .5) * .10 - .10 * step(.52, .8, run)
+        lum = .90 + (big - .5) * .12 + (mid - .5) * .06 - .04 * step(.52, .8, run)
         c = lum[..., None] * col(1, 1, .985)
         c = mixc(c, col(.085, .050, .034), np.clip(rim, 0, 1) * .8)
         c = mixc(c, col(.050, .040, .034) * (.6 + .8 * fine)[..., None], chip)
         c = mixc(c, c * 1.35 + .03, sc * .5)
-        h = -chip * .00035 - sc * .00012 + (fine - .5) * .00012 + (big - .5) * .006 + (mid - .5) * .0007
-        return c, 1 - np.maximum(chip, rim * .8), h, .58 + (mid - .5) * .25 + .15 * step(.5, .8, run) - .12 * chip - .1 * sc, 1 - .3 * chip
+        h = -chip * .00035 - sc * .00012 + (fine - .5) * .00008 + (big - .5) * .0009 + (mid - .5) * .00012
+        return c, 1 - np.maximum(chip, rim * .8), h, .55 + (mid - .5) * .22 + .05 * step(.5, .8, run) - .12 * chip - .1 * sc, 1 - .3 * chip
 
     def steel(m):
         a, f = fbm(5, 11), fbm(40, 12)
@@ -343,22 +343,22 @@ def main(only=None):
         f, b = fbm(130, 31, 2), fbm(6, 32)
         dust = step(.45, .8, b * .6 + f * .4)
         c = (.034 + .016 * f)[..., None] * col(1, .97, .93)
-        c = mixc(c, col(.15, .115, .078), dust * .45)
+        c = mixc(c, col(.12, .098, .072), dust * .28)
         return c * 1, np.zeros((S, S)), (f - .5) * .0006, .82 + .1 * dust, np.ones((S, S))
 
     def canvas(m):
-        n = 150
+        n = 200
         u, v = X * n, Y * n
         w1, w2 = np.abs(np.sin(math.pi * u)), np.abs(np.sin(math.pi * v))
         over = ((u.astype(int) + v.astype(int)) % 2).astype(np.float32)
         weave = np.where(over > 0, w1, w2)
         a, f = fbm(3, 41), fbm(14, 42)
         wr = 1 - np.abs(fbm(5, 43, 3) * 2 - 1) ** .7    # folds
-        lum = .80 * (.80 + .20 * weave) * (1 + (a - .5) * .35 + (f - .5) * .16) * (.93 + .12 * wr)
+        lum = .80 * (.80 + .20 * weave) * (1 + (a - .5) * .22 + (f - .5) * .08) * (.96 + .07 * wr)
         stain = step(.62, .74, a * .5 + f * .5)
         c = lum[..., None] * col(1, .985, .94)
-        c = mixc(c, c * col(.62, .56, .48), stain * .6)
-        return c, np.ones((S, S)), weave * .00022 + blur(wr, 3) * .004 + (f - .5) * .004, .88 + (f - .5) * .1, .8 + .2 * weave
+        c = mixc(c, c * col(.62, .56, .48), stain * .28)
+        return c, np.ones((S, S)), weave * .00020 + blur(wr, 3) * .0012 + (f - .5) * .0008, .88 + (f - .5) * .1, .8 + .2 * weave
 
     def corr(m):
         ribs = 24                                       # 76 mm
@@ -368,8 +368,8 @@ def main(only=None):
         side, under = np.exp(-lapx / .006), np.exp(-lapy / .012)
         a, f = fbm(5, 51), fbm(70, 52, 3)
         run = blur(np.repeat(noise(ribs * 5, 53)[:1], S, 0), 1) * .5 + noise(12, 54, S, .25) * .5
-        r = step(.60, .80, run * .62 + f * .22 + .34 * np.exp(-lapy / .30))
-        tone = np.array([.88, .76])[sheet]
+        r = step(.64, .92, run * .50 + f * .30 + .30 * np.exp(-np.minimum(lapy, (1 - lapy) * 2.5) / .22) * (.55 + .9 * a))
+        tone = np.array([.86, .81])[sheet]
         head = np.zeros((S, S), np.float32)
         for q in range(4):
             for k in range(0, ribs, 3):
@@ -391,10 +391,10 @@ def main(only=None):
         grain = noise(8, 62, S, 32)
         seam = np.exp(-np.minimum(fy, 1 - fy) / .035)
         a, f, sp = fbm(3, 63), fbm(60, 64, 3), fbm(200, 65, 1)
-        hole = step(.80, .84, sp * .8 + f * .2)
+        hole = step(.84, .88, sp * .75 + f * .1 + a * .16)
         run = blur(np.repeat(noise(34, 66)[:1], S, 0), 4) * .55 + noise(7, 67, S, .5) * .45
         dark = step(.50, .78, run)
-        lum = .52 * (1 + (tone - .5) * .16 + (grain - .5) * .14 + (a - .5) * .45 + (f - .5) * .18) * (1 - .18 * seam) * (1 - .30 * dark) * (1 - .45 * hole)
+        lum = .52 * (1 + (tone - .5) * .16 + (grain - .5) * .14 + (a - .5) * .30 + (f - .5) * .18) * (1 - .18 * seam) * (1 - .20 * dark) * (1 - .45 * hole)
         c = lum[..., None] * col(1, .97, .91)
         c = mixc(c, col(.20, .20, .13), step(.58, .75, a * .7 + f * .3) * dark * .45)
         return c * 1.45, np.ones((S, S)) * .85, (lift - .5) * .004 - seam * .0025 + (grain - .5) * .0015 - hole * .004 + (f - .5) * .0015, .84 + (f - .5) * .15, 1 - .4 * hole - .25 * seam
@@ -471,7 +471,7 @@ def main(only=None):
         im = Image.new("F", (S, S), 0)
         d = ImageDraw.Draw(im)
         for _ in range(900):
-            x, y, r = g.random() * S, g.random() * S, 2 + 13 * g.random() ** 5
+            x, y, r = g.random() * S, g.random() * S, 2 + 11 * g.random() ** 6
             q = [(x + r * g.uniform(.7, 1.1) * math.cos(k * 1.05), y + r * g.uniform(.6, 1) * math.sin(k * 1.05)) for k in range(6)]
             v = float(g.uniform(.4, 1))
             for ox in (-S, 0, S):
@@ -480,7 +480,7 @@ def main(only=None):
                         d.polygon([(p[0] + ox, p[1] + oy) for p in q], fill=v)
         pts = np.asarray(im)
         st = blur((pts > 0).astype(np.float32), .8)
-        c = mixc(np.ones((S, S, 1)) * col(.30, .215, .135), col(.39, .30, .20), step(.3, .7, a))
+        c = mixc(np.ones((S, S, 1)) * col(.30, .215, .135), col(.39, .30, .20), step(.3, .7, a * .35 + b * .65))
         c = c * (.62 + .55 * f + .25 * (b - .5))[..., None]
         c = mixc(c, (.20 + .24 * pts)[..., None] * col(1, .93, .82), st)
         return c, np.zeros((S, S)), blur(np.minimum(pts * .012, .010), 1.5) + (b - .5) * .03 + (f - .5) * .008, np.full((S, S), .94), .75 + .25 * f
@@ -511,6 +511,24 @@ def main(only=None):
         c = (.66 * (.85 + .28 * g) * (.78 + .44 * f) * (1 + (a - .5) * .4))[..., None] * col(1, .98, .94)
         c = mixc(c, col(.40, .375, .33) * (.8 + .4 * f)[..., None], joint)
         return c * 1.2, 1 - joint * .6, -joint * .008 + (f - .5) * .005, .90 + (f - .5) * .1, 1 - .35 * joint
+
+    def brick(m):
+        rows, cols = 20, 6                              # 25 x 7.5 cm, bond of stretchers
+        r = (Y * rows).astype(int)
+        u = (X * cols + .5 * (r % 2)) % cols
+        w = (fbm(60, 181, 2) - .5) * .05
+        fx, fy = u % 1, (Y * rows) % 1
+        e = np.minimum(np.minimum(fx, 1 - fx) * 3.3, np.minimum(fy, 1 - fy)) + w
+        joint = 1 - step(.055, .10, e)
+        g = np.random.default_rng(182)
+        t, q = g.random((rows, cols))[r, u.astype(int)], g.random((rows, cols))[r, u.astype(int)]
+        a, f = fbm(3, 183), fbm(140, 184, 3)
+        c = mixc(np.ones((S, S, 1)) * col(.33, .115, .060), col(.42, .175, .085), t)
+        c = mixc(c, col(.135, .070, .055), step(.86, .90, q) * .8)          # burnt ones
+        c = c * (.72 + .56 * f)[..., None] * (1 + (a - .5) * .35)[..., None]
+        c = mixc(c, col(.40, .37, .31) * (.75 + .5 * f)[..., None], joint)
+        c = mixc(c, col(.55, .52, .46), step(.60, .78, a * .7 + f * .3) * .30)      # salt
+        return c, np.zeros((S, S)), -joint * .007 + (f - .5) * .003 + (t - .5) * .002, .88 + (f - .5) * .1, 1 - .4 * joint
 
     def plastic(m):
         a, f = fbm(5, 161), fbm(200, 162, 1)

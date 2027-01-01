@@ -84,11 +84,20 @@ def surface(i, name):
     look = g.sep(g.uv("UVSlice"))[1]
     h, edge = g.sep(g.uv("UVWear"))[:2]
     sq = g.mix(1.0, vc.outputs[0], vc.outputs[0], "MULTIPLY")
-    camo = g.mix(K[0], sq, (*kit.CAMO_COLS[0], 1))
-    camo = g.mix(K[1], camo, (*kit.CAMO_COLS[1], 1))
+    brush = M("MULTIPLY", M("SUBTRACT", Kf[1], .5), .9)                # the rims of the camouflage are brushed, not blurred
+    rim = lambda k: M("ADD", M("MULTIPLY", M("ADD", M("SUBTRACT", k, .5), brush), 5), .5, clamp=True)      # noqa: E731
+    camo = g.mix(rim(K[0]), sq, (*kit.CAMO_COLS[0], 1))
+    camo = g.mix(rim(K[1]), camo, (*kit.CAMO_COLS[1], 1))
     is_camo = M("COMPARE", look, 1, .1)
     paint = g.mix(is_camo, sq, camo)
-    c = g.mix(1.0, C[0], g.mix(M("MULTIPLY", C[1], 2.5, clamp=True), (1, 1, 1, 1), paint), "MULTIPLY")
+    bare = M("SUBTRACT", 1, M("MULTIPLY", C[1], 2.5, clamp=True))
+    c = g.mix(1.0, C[0], g.mix(bare, paint, (1, 1, 1, 1)), "MULTIPLY")
+    if name == "paint":                                                # chips only in some places and along the edges
+        calm = M("SUBTRACT", 1, M("MAXIMUM", g.step(.50, .60, M("ADD", M("MULTIPLY", K[2], .7), M("MULTIPLY", Kf[1], .3))), M("MULTIPLY", edge, 2, clamp=True)))
+        c = g.mix(M("MULTIPLY", bare, calm), c, g.mix(1.0, paint, (.86, .86, .85, 1), "MULTIPLY"))
+    if name == "corr":                                                 # old roofs: brown clouds over some of the sheets
+        c = g.mix(M("MULTIPLY", g.step(.48, .66, M("ADD", M("MULTIPLY", K[2], .7), M("MULTIPLY", Kf[1], .3))), .6), c, g.mix(1.0, c, (.62, .36, .20, 1), "MULTIPLY"))
+    c = g.mix(1.0, c, g.grey(M("ADD", .70, M("MULTIPLY", K[2], .60))), "MULTIPLY")      # large patches, lighter and darker
     worn = M("MULTIPLY", g.step(.46, .60, M("ADD", M("MULTIPLY", Kf[1], .65), M("MULTIPLY", K[2], .35))), M("MULTIPLY", edge, 1.4), clamp=True)
     c = g.mix(worn, c, (.150, .140, .122, 1))
     # dust: thrown up from the ground and lying on what faces up
@@ -97,8 +106,11 @@ def surface(i, name):
     big = K[2]
     low = M("MULTIPLY", g.step(1.5, 0.0, h), g.step(.2, .75, M("ADD", M("MULTIPLY", big, .7), M("MULTIPLY", Kf[1], .4))))
     lie = M("MULTIPLY", g.step(.55, 1.0, up), g.step(.30, .75, M("ADD", M("MULTIPLY", big, .8), M("MULTIPLY", Kf[1], .25))))
-    dust = M("MINIMUM", M("ADD", M("MULTIPLY", low, .60), M("MULTIPLY", lie, .34)), .7)
+    dust = M("MINIMUM", M("MULTIPLY", M("ADD", M("MULTIPLY", low, .60), M("MULTIPLY", lie, .34)), .5 if name == "rubber" else 1.0), .7)
     c = g.mix(dust, c, (.335, .245, .150, 1))
+    u2 = g.sep(g.uv("UVCamo"))
+    rib = M("ABSOLUTE", M("SUBTRACT", M("MULTIPLY", M("FRACT", M("MULTIPLY", u2[0], 50)), 2), 1))      # ribbed glass of a lamp
+    c = g.mix(M("COMPARE", look, 2, .1), c, g.mix(1.0, c, g.grey(M("ADD", .42, M("MULTIPLY", rib, .58))), "MULTIPLY"))
     shade = M("ADD", M("MULTIPLY", vc.outputs[1], .58), .42)
     c = g.mix(1.0, c, g.grey(shade), "MULTIPLY")
     pane = M("COMPARE", look, 3, .1)
