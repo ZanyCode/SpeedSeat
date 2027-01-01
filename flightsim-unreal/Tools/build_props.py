@@ -494,7 +494,7 @@ def fence_garden(k, H=5.0):
         if k.lod == 0:
             for u, v in ((1, 2), (4, 0)):
                 p, q = a[u], a[v]
-                k.poly([(0.022, p[1], p[2]), (0, p[1], p[2]), (0, q[1], q[2]), (0.022, q[1], q[2])], P)
+                k.shade_as(k.poly([(0.022, p[1], p[2]), (0, p[1], p[2]), (0, q[1], q[2]), (0.022, q[1], q[2])], P), (1, 0, 0))      # as bright as the front: flickered along the fence
     for y in [-H + 0.04 + (2 * H - 0.08) * i / round(H * 0.8) for i in range(round(H * 0.8) + 1)]:
         k.box(-0.11, -0.03, y - 0.04, y + 0.04, -0.4, 1.04, WOOD)
 

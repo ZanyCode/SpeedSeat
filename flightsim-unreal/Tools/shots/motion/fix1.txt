@@ -1,0 +1,4 @@
+# after the repairs of fence and cockpit shadow on Niedrig; the same clips as before
+dorf_fix@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze
+dorf_sonne@11, -2330, -1060, 5.65, -68, 0, 75 ; timespeed=60
+cockpit_fix@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50

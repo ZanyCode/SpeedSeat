@@ -1,0 +1,31 @@
+# the full motion round: places, times of the day and kinds of movement that the trial (trial.txt) left out; world metres
+# evening, night and morning in the village and at the harbour
+v_abend_wind@17.6, -2330, -1060, 5.65, -68, 0, 75
+v_abend_gehen@17.6, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+v_nacht_wind@21, -2330, -1060, 5.65, -68, 0, 75
+v_nacht_gehen@21, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+v_abend_luft@17.6, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0
+v_nacht_luft@21, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0
+v_wende@11, -2140, -1510, 45, 112, -8, 70 ; yaw=45
+# clouds: noon, evening, night, in between them, looking down from above
+w_mittag_hoch@12, -2600, -3900, 1900, 60, -6, 75 ; move=60,104,0
+w_drin@11, -2600, -3900, 1500, 60, 0, 75 ; move=60,104,0
+w_abend_still@17.95, -2600, -4300, 300, 265, 4, 70 ; freeze
+w_nacht_flug@21, -2600, -3900, 600, 60, 3, 75 ; move=30,52,0
+w_wende@11, -2600, -3900, 600, 60, 3, 75 ; yaw=60
+# low over forest and coast
+i_tief@11, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0
+i_tief_abend@17.6, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0
+# Isla Tormenta: camp, runway, from the air
+t_lager_wind@11, 1106, 11177, 24.6, 45, 0, 75
+t_lager_gehen@11, 1106, 11177, 24.6, 45, 0, 75 ; move=1.06,1.06,0
+t_lager_abend@17.6, 1106, 11177, 24.6, 45, 0, 75 ; move=1.06,1.06,0
+t_lager_nacht@21, 1106, 11177, 24.6, 45, 0, 75
+t_luft@11, 700, 9700, 160, 60, -10, 75 ; move=25,43,0
+t_luft_abend@17.6, 700, 9700, 160, 60, -10, 75 ; move=25,43,0
+t_tunnel@11, 2062, 11327, 62.1, -20, 0, 75 ; move=1.3,-0.4,0
+# cockpits in the evening and with the sun from the side
+cockpit_abend@17.6, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50
+cockpit_quer@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 120, 0 ; fly=50
+cockpit_gegen@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50
+cockpit_nacht@21, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50

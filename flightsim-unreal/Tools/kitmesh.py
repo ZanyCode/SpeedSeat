@@ -67,6 +67,7 @@ class K:
         self.bm = bmesh.new()
         self.uv = [self.bm.loops.layers.uv.new(n) for n in ("UVMap", "UVSlice", "UVWear")]
         self.cl = self.bm.loops.layers.float_color.new("Col")
+        self.shade, self.lit = self.bm.faces.layers.int.new("lit"), {}      # shade_as
         self.m = Matrix.Identity(4)
         self.stack = []
         self.eave = None                 # height of the eave for the shade under it
@@ -109,6 +110,12 @@ class K:
         return [s[3] for s in sorted(res, key=lambda s: -s[0])[:most]]
 
     # ---- faces
+    def shade_as(self, f, n):
+        """the light falls on this face as if it looked to n (own frame): narrow edges that would flicker far away"""
+        if f:
+            self.lit[len(self.lit) + 1] = tuple((self.m.to_3x3() @ Vector(n)).normalized())
+            f[self.shade] = len(self.lit)
+
     def poly(self, vs, st, uv=None, smooth=False, ao=None, grain=None, fall=None):
         """a flat face; vs counter-clockwise seen from outside. uv: explicit texture positions. grain: direction of the planks"""
         w = [self.m @ Vector(v) for v in vs]
@@ -963,6 +970,8 @@ class K:
         bm.free()
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.collection.objects.link(ob)
+        if self.lit:                                                     # export writes them, kit.py does not calculate new ones
+            me.normals_split_custom_set([self.lit.get(me.attributes["lit"].data[p.index].value, c.vector[:]) for p in me.polygons for c in me.corner_normals[p.loop_start:p.loop_start + p.loop_total]])
         for s in ("M_Kit", "M_KitGlass"):
             me.materials.append(bpy.data.materials.get(s) or bpy.data.materials.new(s))
         if not any(p.material_index == 1 for p in me.polygons):

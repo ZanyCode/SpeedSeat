@@ -1,0 +1,3 @@
+# the fences after their edges are lit like the fronts (Niedrig), from the old place, along the fence and close
+dorf_zaun@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze
+dorf_zaun_gehen@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
