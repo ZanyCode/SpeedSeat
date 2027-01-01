@@ -17,7 +17,7 @@ too large. Menu page **Kampagne**; each mission gives up to three bean tins (fin
 - In the game: `-campaign=<1..8 or key>` starts a mission at once (keys: `eis bohnen keller werfer kokos uboot silo finale`), console
   `campaign.skip` reaches the goal of the moment, `campaign.open` unlocks all missions. Every step and line is in the log (`Campaign: ...`).
 - `-campaigntour[=<seconds>]` shows every step of a mission (`-campaign=`, otherwise all) for 6 s, puts the player at the place of the step, writes
-  one line `Campaign tour: ...` for each into the log and ends the game. Together with `-fightpics=<folder>` there are pictures of all of it.
+  one line `Campaign tour: ...` for each into the log and ends the game. The guards get 24 s, and the jet flies behind the giant seat while it loses its spindles and falls. Together with `-fightpics=<folder>` there are pictures of all of it.
 - During a mission the reset key goes back to the last checkpoint. Any normal start or change of vehicle in the menu leaves the campaign.
 - Progress: `settings.ini`, `[campaign] done`.
 

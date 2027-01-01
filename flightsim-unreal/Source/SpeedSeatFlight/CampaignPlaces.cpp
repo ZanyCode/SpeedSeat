@@ -35,7 +35,7 @@ const FCampMap& FCampMap::Islands()
 		Fort(P::SiloButton, 760, 52.3, 101.5);                  // on the wall across from the tunnel, 50 m below
 		Fort(P::BunkerGate, 462, 330, 60);
 		Fort(P::BunkerHall, 512, 330, 60);
-		Fort(P::SecretSeat, 573, 322.5, 46.4);                  // in the middle of its hall
+		Fort(P::SecretSeat, 563, 325, 46.4);                    // at the foot of the secret stairs; the seat itself stands at 573, 322.5, 6 m all round
 		return M;
 	}();
 	return Map;
