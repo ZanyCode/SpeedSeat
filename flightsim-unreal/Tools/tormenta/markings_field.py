@@ -3,7 +3,7 @@ ROWS = [                                                       # rows below 140 
     (136, [("f_general", 136, "@general", None, None), ("f_kokos", 136, "@kokos", None, None), ("f_zahn", 136, "@zahn", None, None),
            ("f_bahn", 272, "@HINDERNISBAHN|GEJAMMERT WIRD|ERST AB NR. 4", None, None), ("f_schiess", 272, "@SCHIESSBAHN|DER FLAMINGO HAT|ANGEFANGEN", None, None),
            ("f_sperr", 272, "@SPERRGEBIET|AUSSER FREITAGS|(KARAOKE)", None, None), ("f_sirene", 245, "@SIRENE|NUR BEI KUCHEN", None, None)]),
-    (96, [("f_abwehr", 512, "KOKOSABWEHR", "k", "y"), ("f_roman", 80, "@roman", None, None), ("f_typ", 192, "@typ", None, None), ("f_tritt", 40, "@tritt", None, None)]),
+    (96, [("f_abwehr", 512, "KOKOSABWEHR", "k", "y"), ("f_roman", 80, "@roman", None, None), ("f_typ", 192, "@typ", None, None)]),
 ]
 K, W, R = (26, 25, 22, 255), (226, 224, 212, 255), (168, 30, 24, 255)
 
@@ -57,13 +57,3 @@ def draw(d, name, x, y, w, h, font):
         d.rectangle((x + 3, y + 3, x + w - 4, y + h - 4), outline=W, width=3)
         for s, b, size in (("SCHEINWERFER 90", .24, .19), ("NR. 0815   110 V", .50, .15), ("NICHT AUF ENTEN RICHTEN", .75, .13)):
             d.text((x + w / 2, y + b * h), s, font=font(int(h * size)), fill=W, anchor="mm")
-    elif name == "tritt":                                      # print of a muddy boot, toe up
-        mud = (84, 62, 40, 175)
-        for i in range(6):                                     # bars of the sole, then the heel
-            b = .03 + i * .098
-            a = (.20, .08, .03, .05, .12, .17)[i]
-            d.polygon(P((a, b + .03), (.5, b), (1 - a, b + .03), (1 - a, b + .085), (.5, b + .055), (a, b + .085)), fill=mud)
-        for b in (.69, .79, .89):
-            d.rounded_rectangle((x + .16 * w, y + b * h, x + .84 * w, y + (b + .07) * h), 4, fill=mud)
-        for a, b, r in ((.10, .64, .05), (.88, .60, .04), (.55, .645, .07)):
-            oval(a, b, r, r * .45, fill=mud)

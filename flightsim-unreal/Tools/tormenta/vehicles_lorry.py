@@ -3,7 +3,7 @@ them. Models ending in _body are without wheels: the game turns and steers lorry
 import math
 import random
 
-from mathutils import Vector
+from mathutils import Vector, noise
 
 from kit import (BLACKP, BURLAP, CAMO, CANVAS, CANVASC, DARK, DECAL, GLASS, LAMP, LAMPO, LAMPR, OLIVE, PANE, PLASTIC, PLY, RED, RUBBER, S, STEEL, TREAD, WHITE, WOOD, YELLOW, inset,
                  model, rect, soften)
@@ -472,6 +472,7 @@ def spare(t):
 WHEELS = [(x, s * 1.0) for x, _ in AX for s in (1, -1)]
 RIM = OLIVE.but(col=(.095, .098, .048))
 FINE = RUBBER.but(shade=.75, scale=.45)
+DRUM, NUT = S("cast", (.085, .068, .052), wear=0, scale=.5), S("rust", (.17, .14, .11), wear=0)                # brake drum from behind
 TOP, FLANK, WALL, GROOVE = (RUBBER.but(shade=k) for k in (.0, .06, .12, .34))      # the shade keeps the dust of the surface down; dirt stays in the grooves
 
 
@@ -480,9 +481,9 @@ def tyre(t, x, y, side=1, r=R, w=.34, lugs=17, rim=RIM, z=None, fine=False):
     near = t.lod == 0
     fine = fine and near
     h, ri, b = w / 2, r * .56, r * (.955 if near else .985)
-    d, n, m = b - ri, 40 if fine else 24 if near else 40, 40 if fine or not near else 18
+    d, n, m = b - ri, 56 if fine else 24 if near else 40, 40 if fine or not near else 18
     plain = [(0, .70), (.10, .90), (.50, 1.0), (.91, .84), (1, .50)]                    # carcass: share of its height, of half its width
-    wall = [(0, .70), (.05, .82), (.08, .94), (.12, .97), (.15, .945), (.20, .945), (.215, .975), (.245, .975), (.44, 1.0), (.60, 1.03), (.655, 1.035), (.665, 1.075), (.695, 1.075), (.71, 1.02), (.91, .84), (1, .50)] if fine else [(0, .70), (.10, .92), (.17, .94), (.21, .90), (.50, 1.0), (.72, 1.0), (.91, .84), (1, .50)] if near else plain
+    wall = [(0, .70), (.05, .84), (.13, .915), (.20, .935), (.215, .97), (.25, .985), (.36, 1.045), (.48, 1.075), (.60, 1.07), (.68, 1.035), (.76, .98), (.85, .87), (.92, .74), (.97, .60), (1, .40)] if fine else [(0, .70), (.10, .92), (.17, .94), (.21, .90), (.50, 1.0), (.72, 1.0), (.91, .84), (1, .50)] if near else plain
     with t.at(x, y, r if z is None else z, flip=side < 0):
         if t.lod == 2:                                                # few faces, but round
             t.turn([(ri, -h * .78), (ri + d * .6, -h), (b, -h * .62), (b, h * .62), (ri + d * .6, h), (ri, h * .78)], RUBBER, 44, axis="y", caps=False, smooth=45)
@@ -490,11 +491,11 @@ def tyre(t, x, y, side=1, r=R, w=.34, lugs=17, rim=RIM, z=None, fine=False):
             t.turn([(0, -h), (0, -h * .55), (ri * .68, -h * .50), (ri * .90, 0), (ri * 1.05, -h * .84)], rim, 40, axis="y", caps=False, smooth=35, sts=[DARK, DARK, DARK, rim])
             return
         C = [(ri + d * q, -h * f) for q, f in (wall if fine else plain)] + [(ri + d * q, h * f) for q, f in wall[::-1]]
-        t.turn(C, RUBBER, n, axis="y", caps=False, smooth=35 if fine else 45, sts=[(FINE if fine else GROOVE) if min(a[0], b_[0]) > ri + d * .85 else FINE if fine else WALL for a, b_ in zip(C[:-1], C[1:])])
+        t.turn(C, RUBBER, n, axis="y", caps=False, smooth=70 if fine else 45, sts=[(FINE if fine else GROOVE) if min(a[0], b_[0]) > ri + d * .85 else FINE if fine else WALL for a, b_ in zip(C[:-1], C[1:])])
         # from behind: axle stub, brake drum, back of the disc, rim with its flange (the first point only sets the direction)
         back = [(0, -h), (0, -h * .80), (ri * .15, -h * .80), (ri * .17, -h * .66), (ri * .27, -h * .64), (ri * .28, -h * .52), (ri * .66, -h * .50), (ri * .70, -h * .44), (ri * .70, -h * .34), (ri * .67, -h * .32), (ri * .67, -h * .27),
                 (ri * .70, -h * .25), (ri * .70, -h * .02), (ri * .90, -h * .02), (ri * .90, -h * .40), (ri * .965, -h * .74), (ri * 1.07, -h * .86), (ri * 1.085, -h * .78)]
-        t.turn([b_ for i, b_ in enumerate(back) if fine or i in (0, 1, 4, 6, 12, 13, 15, 17)], rim, 40 if fine else 14, axis="y", caps=False, smooth=35, sts=[DARK] * (12 if fine else 4) + [rim] * (5 if fine else 3))
+        t.turn([b_ for i, b_ in enumerate(back) if fine or i in (0, 1, 4, 6, 12, 13, 15, 17)], rim, 40 if fine else 14, axis="y", caps=False, smooth=35, sts=[DRUM if fine else DARK] * (12 if fine else 4) + [rim] * (5 if fine else 3))
         hub = [(0, h * .92), (ri * .15, h * .90), (ri * .19, h * .82), (ri * .20, h * .56), (ri * .41, h * .50), (ri * .44, h * .24)]
         hub = hub if fine else hub[:1] + hub[2:]
         edge = [(ri * .90, h * .24), (ri * .95, h * .36), (ri * .965, h * .74), (ri * 1.05, h * .87), (ri * 1.085, h * .86), (ri * 1.085, h * .76)]
@@ -511,12 +512,12 @@ def tyre(t, x, y, side=1, r=R, w=.34, lugs=17, rim=RIM, z=None, fine=False):
             for i in range(10):                                       # back of the brake drum: nuts on washers, cooling ribs between them
                 a = math.pi / 5 * i
                 with t.on((ri * .50 * math.sin(a), -h * .508, ri * .50 * math.cos(a)), (1, 0, 0), (0, 0, 1)):
-                    t.turn([(r * .042, 0), (r * .042, r * .008)], STEEL, 10, smooth=0)
-                    t.turn([(r * .030, r * .008), (r * .030, r * .034), (r * .024, r * .040)], STEEL, 6, smooth=0)
+                    t.turn([(r * .042, 0), (r * .042, r * .008)], NUT, 10, smooth=0)
+                    t.turn([(r * .030, r * .008), (r * .030, r * .034), (r * .024, r * .040)], NUT, 6, smooth=0)
                 with t.on((0, -h * .505, 0), (math.sin(a + .314), 0, math.cos(a + .314)), (math.cos(a + .314), 0, -math.sin(a + .314))):
-                    t.box(ri * .34, ri * .63, -.005, .005, -.002, .014, DARK, e=0)
+                    t.box(ri * .34, ri * .63, -.005, .005, -.002, .014, DRUM, e=0)
                 with t.on((ri * .22 * math.sin(a), -h * .645, ri * .22 * math.cos(a)), (1, 0, 0), (0, 0, 1)):
-                    t.turn([(r * .016, 0), (r * .013, r * .016)], STEEL, 6, smooth=0)
+                    t.turn([(r * .016, 0), (r * .013, r * .016)], NUT, 6, smooth=0)
         else:
             t.turn([*hub, *edge], rim, m, axis="y", caps=False, smooth=35)
         if not near:
@@ -532,7 +533,7 @@ def tyre(t, x, y, side=1, r=R, w=.34, lugs=17, rim=RIM, z=None, fine=False):
                     t.poly([(ri * .115 * math.cos(q), ri * .115 * math.sin(q), 0) for q in [math.pi / 4 * k for k in range(8)]], BLACKP.but(shade=.4))
         # lugs: bars of even section that follow the carcass from the middle over the shoulder and run out on the sidewall.
         # Places: share of the height and half width of the carcass, height of the lug, slant, share of its width
-        path = [(1, -.14, .027, 1.26, 1), (1, .10, .027, .88, 1), (1, .34, .027, .54, 1), (1, .50, .027, .36, 1), (.955, .72, .029, .10, 1), (.90, .855, .028, -.04, 1), (.82, .945, .018, -.12, .95), (.72, 1.01, .002, -.18, .72)] if fine else [(1, .03, .026, 1.0, 1), (1, .26, .026, .66, 1), (1, .50, .027, .36, 1), (.955, .72, .029, .10, 1), (.90, .855, .027, -.04, 1), (.82, .945, .016, -.12, .92), (.72, 1.0, .002, -.17, .6)]
+        path = [(1, .03, .001, 1.10, .50), (1, .065, .019, 1.02, .86), (1, .13, .026, .90, 1), (1, .36, .027, .50, 1), (.985, .52, .027, .27, 1), (.95, .68, .027, .10, 1), (.89, .82, .026, -.03, 1), (.82, .92, .021, -.11, .97), (.75, .99, .011, -.16, .88), (.69, 1.035, .001, -.19, .66)] if fine else [(1, .03, .026, 1.0, 1), (1, .26, .026, .66, 1), (1, .50, .027, .36, 1), (.955, .72, .029, .10, 1), (.90, .855, .027, -.04, 1), (.82, .945, .016, -.12, .92), (.72, 1.0, .002, -.17, .6)]
         path = path if fine else [path[i] for i in (0, 2, 4, 6)]
         P = [(h * f, ri + d * q) for q, f, *_ in path]
         N = [(0, 1)]
@@ -540,7 +541,7 @@ def tyre(t, x, y, side=1, r=R, w=.34, lugs=17, rim=RIM, z=None, fine=False):
             a, c = P[i - 1], P[min(i + 1, len(P) - 1)]
             k = math.hypot(c[0] - a[0], c[1] - a[1])
             N.append(((a[1] - c[1]) / k, (c[0] - a[0]) / k))
-        cross = [(-1.20, 0), (-1.05, .10), (-.97, .92), (-.89, 1), (.89, 1), (.97, .92), (1.05, .10), (1.20, 0)] if fine else [(-1.2, 0), (-.88, 1), (.88, 1), (1.2, 0)]
+        cross = [(-1.44, 0), (-1.15, .15), (-1.0, .76), (-.83, 1), (.83, 1), (1.0, .76), (1.15, .15), (1.44, 0)] if fine else [(-1.2, 0), (-.88, 1), (.88, 1), (1.2, 0)]
         m = len(cross)
         for i in range(lugs):
             for s in (-1, 1):
@@ -548,14 +549,14 @@ def tyre(t, x, y, side=1, r=R, w=.34, lugs=17, rim=RIM, z=None, fine=False):
                 for (y_, r_), (ny, nr), (_, _, H, sk, k) in zip(P, N, path):
                     row = []
                     for e, q in cross:
-                        g, c = H * q * r / R - (0 if q else .010), a + sk * math.pi / lugs + e * da * k
+                        g, c = H * q * r / R * (1 - .5 * max(0, noise.noise((i * 1.7 + e * 1.3, s * 9 + y_ * 30, 4)) - .05) if fine else 1) - (0 if q else .003 if fine else .010), a + sk * math.pi / lugs + e * da * k
                         row.append(((r_ + nr * g) * math.sin(c), s * (y_ + ny * g), (r_ + nr * g) * math.cos(c)))
                     rows.append(row)
                 t.begin()
                 for A, B in zip(rows[:-1], rows[1:]):
                     for j in range(m - 1):
                         f = [A[j], A[j + 1], B[j + 1], B[j]]
-                        t.poly(f if s > 0 else f[::-1], FINE if fine else FLANK if j in (0, m - 2) else TOP, smooth=30)
+                        t.poly(f if s > 0 else f[::-1], FINE if fine else FLANK if j in (0, m - 2) else TOP, smooth=55 if fine else 30)
                 t.poly(rows[0][::-1] if s > 0 else rows[0], FINE if fine else FLANK)
                 t.end()
         if fine:

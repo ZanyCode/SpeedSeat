@@ -62,7 +62,8 @@ def belt(wheels, n=None, pitch=.15):
 
 def track(t, y, w, wheels, pitch=.165, rail=.07, high=.05, kind="dozer", st=LINK):
     """track of width w round wheels (as for belt(), radius without the chain), its middle at y. rail: depth of the chain inside the shoes,
-    high: height of the bars outside. kind: dozer = flat shoes with one bar, tank = cast links with guide horns"""
+    high: height of the bars outside. kind: dozer = flat shoes with one bar, tank = cast links with guide horns,
+    heavy = the same, thick, with a horn on every link"""
     W = [(q[0], q[1], q[2] + rail, *q[3:]) for q in wheels]
     if t.lod:                                              # one skin with notches instead of links
         P = belt(W, None if t.lod == 1 else 26, pitch)
@@ -92,7 +93,8 @@ def track(t, y, w, wheels, pitch=.165, rail=.07, high=.05, kind="dozer", st=LINK
                 with t.at(0, 0, .018):
                     rivets(t, [(.10 * p, yy) for yy in (-.075, .075)], .015, STEEL)
             else:
-                t.prism([(-.47 * p, -.012), (.47 * p, -.012), (.42 * p, .020), (-.42 * p, .020)], -h + .012, h - .012, st, e=0)
+                big = kind == "heavy"
+                t.prism([(-.47 * p, -.012), (.47 * p, -.012), (.42 * p, .020), (-.42 * p, .020)] if not big else [(-.47 * p, -.034), (.47 * p, -.034), (.47 * p, .006), (.40 * p, .024), (-.40 * p, .024), (-.47 * p, .006)], -h + .012, h - .012, st, e=0)
                 for s in (-1, 1):                          # two bars, set off against each other like a waffle
                     a_, b_ = sorted((s * h * .96, s * h * .12))
                     q = [[(-.30 * p, yy, .02), (.30 * p, yy, .02), (.17 * p, yy, high), (-.17 * p, yy, high)] for yy in (a_, b_)]
@@ -100,20 +102,24 @@ def track(t, y, w, wheels, pitch=.165, rail=.07, high=.05, kind="dozer", st=LINK
                     for f in ((q[0], q[1][::-1])[s < 0], [q[0][1], q[1][1], q[1][2], q[0][2]], [q[1][0], q[0][0], q[0][3], q[1][3]], [q[0][3], q[0][2], q[1][2], q[1][3]]):
                         t.poly(f, st)
                     t.end()
-                    t.box(-.60 * p, -.40 * p, s * (h - .016) - .016, s * (h - .016) + .016, -.022, .024, tip, e=0, skip="bx-x+")
-                if i % 2:
+                    if big and s > 0:                      # the connectors on the side of the hull are never seen
+                        continue
+                    t.box(-.60 * p, -.40 * p, s * (h - .016) - .016, s * (h - .016) + .016, -.040 if big else -.022, .030 if big else .024, tip, e=0, skip="bx-x+")
+                if big:
+                    t.prism([(-.36 * p, -.03), (-.13 * p, -rail - .075), (.13 * p, -rail - .075), (.36 * p, -.03)], -.018, .018, st, e=0)
+                elif i % 2:
                     t.prism([(-.30 * p, -.01), (-.10 * p, -rail - .045), (.10 * p, -rail - .045), (.30 * p, -.01)], -.016, .016, st, e=0)
 
 
-def disc(t, x, y, z, r, w, st, tyre=0, holes=0, bolts=6, rim=None):
+def disc(t, x, y, z, r, w, st, tyre=0, holes=0, bolts=6, rim=None, sides=18):
     """road wheel, its face towards +y: dished disc with hub, rubber tyre of thickness tyre, holes as dark insets, rim: another colour for its rim"""
     h, q = w / 2, r - tyre
     with t.at(x, y, z):
         if tyre:
-            t.turn([(r, -h * .8), (r, h * .7), (r * .97, h), (q * .91, h * .86)], RUBBER, 18, axis="y", caps=False, smooth=40)
+            t.turn([(r, -h * .8), (r, h * .7), (r * .97, h), (q * .91, h * .86)], RUBBER, sides, axis="y", caps=False, smooth=40)
         k = q
-        t.turn([(k, -h * .9), (k * .92, h * .96), (k * .84, h * .30), (k * .44, h * .52), (k * .38, h * .95), (k * .24, h * 1.05), (k * .20, h * 1.45), (0, h * 1.5)], st, 16, axis="y", caps=False, smooth=32, sts=[st] + [rim or st] * 2 + [st] * 5)
-        b, n = (-h * .8, 18) if tyre else (-h * .9, 16)     # flat back, shared by wheel and tyre
+        t.turn([(k, -h * .9), (k * .92, h * .96), (k * .84, h * .30), (k * .44, h * .52), (k * .38, h * .95), (k * .24, h * 1.05), (k * .20, h * 1.45), (0, h * 1.5)], st, sides - 2, axis="y", caps=False, smooth=32, sts=[st] + [rim or st] * 2 + [st] * 5)
+        b, n = (-h * .8, sides) if tyre else (-h * .9, sides - 2)     # flat back, shared by wheel and tyre
         m = t.seg(n)
         t.poly([(r * math.sin(2 * math.pi * i / m), b, r * math.cos(2 * math.pi * i / m)) for i in range(m)][::-1], st)
         if t.lod == 0:
@@ -638,21 +644,6 @@ def bunch(t, n, spread, h, r=.05, cols=PETAL):
     t.end()
 
 
-def flowerbox(t, L):
-    """window box, L long, hung up at its back (y = 0), its rim at z = 0"""
-    t.begin()
-    o = [(.02, 0), (.20, 0), (.17, -.17), (.04, -.17)]
-    with t.on((-L / 2, 0, 0), (0, 1, 0), (0, 0, 1)):
-        t.plate(o, L, WOOD, e=.008)
-    t.box(-L / 2 + .02, L / 2 - .02, .04, .18, -.03, .004, EARTH, e=0)
-    t.box(-L / 2 - .012, L / 2 + .012, .19, .212, -.045, .012, WOOD, e=.005)
-    t.end()
-    k = max(3, round(L / .17))
-    for i in range(k):
-        with t.at(-L / 2 + L * (i + .5) / k, .11, 0, roll=-12 + 10 * (i % 2)):
-            bunch(t, 3, .12, .26 + .04 * (i % 3), .045)
-
-
 def nest(t):
     """nest of twigs around the point 0 with a gull that does not intend to move"""
     twig = S("wood", (1, 1, 1), wear=0)
@@ -734,7 +725,7 @@ def turret(t, st, up, nested=True, name="erna"):
         tip = t.m @ V((G - .02, 0, 0))
         if nested:
             with t.on((G - .16, 0, .0), (0, 1, 0), (0, 0, 1)):
-                bunch(t, 12, .15, .40, .046)
+                bunch(t, 9, .15, .40, .052)
     for s in (-1, 1):                                      # periscopes at the cheeks
         with t.at(.445, s * .685, .32, yaw=s * 60):
             t.box(-.06, .055, -.10, .10, -.05, .055, st, e=.018)
@@ -846,6 +837,34 @@ def gear(t, st, y=.985, w=.33, rim=None):
     t.solid([(x, yy, z) for x in (-2.15, 2.1) for yy in (y - w / 2, y + w / 2) for z in (.05, 1.0)])
 
 
+def heavy_gear(t, st, y=.985, w=.35):
+    """running gear of the tank on the side +y: large road wheels close together, a thick track that hangs between its two return rollers"""
+    low = [(-1.34 + .67 * i, .412, .320) for i in range(5)]
+    top = [(.66, .852, .07), (-.70, .846, .07)]
+    drive, idler = (1.95, .665, .235), (-1.99, .605, .250)
+    track(t, y, w, [low[0], low[-1], (*drive, .035), (*top[0], .085), (*top[1], .045), idler], .188, .052, .050, "heavy")
+    t.keep = True                                          # the wheels also of the far models
+    for x, z, r in low:
+        disc(t, x, y + .088, z, r, .125, st, tyre=.050, holes=5, bolts=0, sides=24)
+        with t.at(x, y - .088, z):                         # twin wheel, the guide horns run between the two
+            t.turn([(r * .5, -.06), (r, -.06), (r, .06), (r * .8, .06)], RUBBER, 16, axis="y", caps=False, sts=[st, RUBBER, RUBBER])
+        t.rod((x, .78, z), (x, y, z), .055, DARK, 7, caps=False)
+    for x, z, r in low:                                    # swing arms on round housings
+        t.rod((x + .30, .775, .60), (x + .30, .835, .60), .095, st, 9)
+        t.tube([(x + .30, .84, .60), (x + .15, .85, .53), (x, .85, z)], [.055, .045, .055], st, 5)
+    for x, z, r in top:
+        t.rod((x, .78, z), (x, y + .12, z), .030, DARK, 8)
+        t.prism([(x - .09, .70), (x + .09, .70), (x + .04, z + .05), (x - .04, z + .05)], .775, .825, st, e=.008)
+        for s in (-.088, .088):
+            t.rod((x, y + s - .045, z), (x, y + s + .045, z), r, st, 16)
+    sprocket(t, drive[0], y, drive[1], drive[2] + .035, st, 15, gap=.19, th=.030, hub=.55, deep=.045)
+    t.rod((1.95, .70, .665), (1.95, y - .11, .665), .19, st, 14, e=.03)
+    disc(t, idler[0], y + .02, idler[1], idler[2], .22, st, tyre=.03, holes=6, sides=24)
+    t.keep = False
+    t.rod((idler[0], .76, idler[1]), (idler[0], y, idler[1]), .05, DARK, 9)
+    t.solid([(x, yy, z) for x in (-2.15, 2.1) for yy in (y - w / 2, y + w / 2) for z in (.05, 1.0)])
+
+
 def daub(t, x, y, a, b, st, lim, seed=1):
     """patch of paint with a brushed rim on the plane z = 0 of the frame, clipped to lim = (x0, x1, y0, y1)"""
     n = (22, 14, 8)[t.lod]
@@ -864,19 +883,32 @@ def tank_hull(t, st, lived=True):
     o = soften(o, [.05, .05, .2, .2, .16, .12, .05, .04, .05, .05], 4)
     nh = len(t.F)
     t.prism(o, -.78, .78, st, e=.014, smooth=30)
+    if lived:                                              # the nose is one rough casting
+        rough = lambda f: all((t.m.inverted() @ p).x > 1.66 and (t.m.inverted() @ p).z < 1.06 for p in f[0])      # noqa: E731
+        for i in range(nh, len(t.F)):
+            f = t.F[i]
+            if f[2].sl == "paint" and rough(f):
+                t.F[i] = (f[0], [(q[0] * 2.5, q[1] * 2.5) for q in f[1]], f[2].but(sl="cast"), *f[3:])
     nose = [(p, q) for p, q in zip(o, inset(o, -.034)) if p[0] > 1.70 and p[1] < 1.045]                          # the cast nose is bolted together from three parts
     for y in (-.27, .27):
         t.prism([q for _, q in nose] + [(1.68, 1.02), (1.68, .48)], y - .030, y + .030, st, e=.006, smooth=40)
         for i, (p, q) in enumerate(nose[::2] if t.lod == 0 else ()):
             m = (V((*p, 0)) + V((*q, 0))) / 2
-            t.rod((m.x, y - .046, m.y), (m.x, y + .046, m.y), .013, STEEL, 6)
+            t.rod((m.x, y - (.056 if lived else .046), m.y), (m.x, y + (.056 if lived else .046), m.y), .019 if lived else .013, IRON if lived else STEEL, 6)
     if t.lod == 0:                                         # mud thrown up at the nose, the sloped plate worn by boots
         F = t.F[nh:]
         stamp(t, F, (2.22, 0, .74), (0, 1, 0), (0, 0, 1), 1.5, .55, "m_dreck", lo=.1)
-        for y, w in ((-.50, .42), (.02, .44), (.52, .42)):
+        for y, w in () if lived else ((-.50, .42), (.02, .44), (.52, .42)):
             stamp(t, F, (2.15, y, .97), (0, -1, 0), (.8, 0, -1), w, .12, "v_chips", lo=.1)
         stamp(t, F, (1.62, 0, 1.21), (0, 1, 0), (-.76, 0, .38), 1.5, .62, "v_dust")
-        if not lived:
+        if lived:                                          # oil filler and two inspection covers, rust from their bolts
+            for y, z, r in ((0, .80, .115), (-.52, .84, .075), (.52, .84, .075)):
+                with t.on((2.238, y, z), (0, 1, 0), (-.06, 0, 1)):
+                    t.turn([(r, -.01), (r, .014), (r * .93, .022), (r * .42, .022), (r * .38, .034), (0, .036)], cast(st), 26, smooth=35)
+                    with t.at(0, 0, .020):
+                        t.bolts([(r * .72 * math.cos(a), r * .72 * math.sin(a)) for a in [i * 1.0472 for i in range(6)]], .013, IRON)
+                stamp(t, F, (2.23, y, z - r - .08), (0, 1, 0), (0, 0, 1), r * 1.5, .22, "run_rust", lo=.1)
+        else:
             stamp(t, F, (2.24, .04, .82), (0, 1, 0), (0, 0, 1), .34, .40, "splat2", lo=.1)
             for y in (-.60, -.30, .30, .58):
                 stamp(t, F, (2.22, y, .74), (0, 1, 0), (0, 0, 1), .22 if abs(y) < .5 else .30, .46, "run_rust" if abs(y) > .5 else "m_nass", lo=.1)
@@ -1003,17 +1035,13 @@ def tank_hull(t, st, lived=True):
         disc(t, 0, 0, 0, .205, .09, st, tyre=.035, holes=5, bolts=0)
         t.rod((0, .0, 0), (0, .085, 0), .022, STEEL, 8)
     t.tube([(2.40, .55, .58), (2.37, .40, .56), (2.33, .15, .50), (2.31, -.10, .49), (2.35, -.38, .55), (2.40, -.55, .58)], .018, IRON, 7)                      # tow rope between the shackles
-    with t.at(-1.15, 1.13, 1.27):
-        flowerbox(t, 1.25)
-    for x in (-1.65, -.65):
-        t.tube([(x, 1.0, 1.32), (x, 1.15, 1.30), (x, 1.17, 1.11), (x, 1.30, 1.11), (x, 1.33, 1.17)], .008, DARK, 5)
 
 
 @model(5.6)
 def tank(t):
     """small old tank in retirement: flowers in the muzzle, washing on a line from the gun, a gull's nest in the hatch, 5 m; camp, beside the barracks"""
     for s in t.sides():
-        gear(t, CAMO)
+        heavy_gear(t, CAMO)
     tank_hull(t, CAMO.but(wear=1))                         # rolled plates, the turret is cast
     with t.at(.02, 0, 1.45, yaw=52):
         tip = turret(t, CAMO.but(sl="cast", scale=.6, wear=1), 7)
@@ -1023,7 +1051,7 @@ def tank(t):
     t.keep = False
     t.rod((x - .05, y - .30, 2.56), (x - .05, y + .30, 2.56), .020, WOOD, 7)
     t.box(x - .07, x + .07, y - .07, y + .07, 1.045, 1.13, DARK, e=.01)
-    washing(t, tip + V((0, 0, .11)), (x - .05, y + .24, 2.58))
+    washing(t, tip + V((0, 0, .11)), (x - .05, y + .24, 2.58), what=("johns", "sock", "sock", "towel"))
 
 
 def letters(t, text, h, deep, st):

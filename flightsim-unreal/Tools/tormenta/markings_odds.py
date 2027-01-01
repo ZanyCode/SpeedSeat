@@ -25,7 +25,7 @@ def draw(d, name, x, y, w, h, font):
             v = v0 + (v1 - v0) * i / max(1, n - 1)
             d.line(P((.1, v), (.9 - .13 * (i * 7 % 3), v)), fill=ink, width=3)
     if name == "draht":                                          # chicken wire, 4 x 4 meshes, fits to itself on all sides
-        n, a, wire = 4, .30, (168, 170, 166, 255)
+        n, a, wire = 4, .30, (118, 117, 110, 255)
         for j in range(n):
             for i in range(-1, n + 1):
                 u = i + (.25 if j % 2 else .75)
@@ -33,7 +33,7 @@ def draw(d, name, x, y, w, h, font):
                     if max(p, r) < 0 or min(p, r) > n:
                         continue
                     e = [(min(max(c, 0), n), q + (s - q) * ((min(max(c, 0), n) - p) / (r - p) if r != p else e_)) for c, e_ in ((p, 0), (r, 1))]
-                    d.line(P(*[(c / n, v / n) for c, v in e]), fill=wire, width=3 if p == r else 2)
+                    d.line(P(*[(c / n, v / n) for c, v in e]), fill=wire, width=2 if p == r else 1)
         return
     paper = {"tanz": (222, 140, 40, 255), "socke": (232, 204, 92, 255), "urlaub": (120, 176, 190, 255), "punkte": (34, 44, 38, 255)}.get(name, CREAM)
     d.rectangle((x, y, x + w - 1, y + h - 1), fill=paper)
