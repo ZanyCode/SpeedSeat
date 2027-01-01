@@ -10,10 +10,19 @@ namespace
 
 void FFortArmoury::Refill()
 {
-	Missiles = FullMissiles;
+	Missiles = MostMissiles;
+	Rockets = FullRockets;
 	Rounds = FullRounds;
 	Flares = FullFlares;
 	MissileTime = FlareTime = 0.f;
+}
+
+void FFortArmoury::Fit(bool bHeli)
+{
+	const int32 Most = bHeli ? HeliMissiles : FullMissiles;
+	if (Most == MostMissiles) return;
+	MostMissiles = Most;
+	Refill();
 }
 
 void FFortArmoury::Clear()
@@ -28,18 +37,20 @@ void FFortArmoury::Clear()
 
 void FFortArmoury::Rest(float Dt)
 {
-	MissileTime = Missiles < FullMissiles ? MissileTime + Dt : 0.f;
+	MissileTime = Missiles < MostMissiles ? MissileTime + Dt : 0.f;
 	if (MissileTime >= MissileRefill) { MissileTime = 0.f; ++Missiles; }
 	FlareTime = Flares < FullFlares ? FlareTime + Dt : 0.f;
 	if (FlareTime >= FlareRefill) { FlareTime = 0.f; ++Flares; }
 	SinceShot += Dt;
+	SinceRocket += Dt;
+	if (SinceRocket > 2.f) Rockets = FMath::Min(Rockets + RocketsRefill * Dt, float(FullRockets));
 	if (SinceShot > RoundsPause) Rounds = FMath::Min(Rounds + RoundsRefill * Dt, float(FullRounds));
 }
 
 float FFortArmoury::Coming(int32 Site) const
 {
 	float D = 0.f;
-	for (const FMissile& M : Flying) if (M.Site == Site) D += MissileDamage;
+	for (const FMissile& M : Flying) if (Site && M.Site == Site) D += MissileDamage;
 	return D;
 }
 
@@ -103,14 +114,47 @@ void FFortArmoury::Cannon(float Dt, const FFortPlayer& P, const TArray<FFortSite
 	}
 }
 
+void FFortArmoury::Fire(const FMissile& M, TArray<FFortEvent>& Events)
+{
+	Flying.Add(M);
+	FFortEvent E{ FFortEvent::Launch, M.Pos * 100.0 };
+	E.Site = M.Site;
+	E.Threat.Id = M.Id;
+	E.Threat.Pos = M.Pos * 100.0;
+	E.Threat.Vel = M.Vel * 100.0;
+	E.Threat.bAtPlayer = false;
+	E.Threat.Site = M.Site;
+	Events.Add(E);
+}
+
+/** One of the small rockets, left and right in turn: flies to what the gun is aimed at. */
+void FFortArmoury::Rocket(const FFortPlayer& P, uint32& NextId, TArray<FFortEvent>& Events)
+{
+	Rockets -= 1.f;
+	SinceRocket = 0.f;
+	Side = -Side;
+	FVector At = P.Pos + P.Fwd * RocketRange;
+	if (!Aim.IsZero()) At = Aim;
+	else if (FVector G; GroundAt && GroundAt(P.Pos, At, G)) At = G;
+	const float Spread = 2.f + 0.012f * float(FVector::Dist(P.Pos, At));
+	FMissile M;
+	M.Id = NextId++;
+	M.Site = 0;
+	M.Pos = P.Pos + P.Right * (2.4 * Side) - FVector(0, 0, 0.8);
+	M.Vel = P.Vel + P.Fwd * 90.0;
+	M.At = At + FVector(Dice.FRandRange(-Spread, Spread), Dice.FRandRange(-Spread, Spread), 0);
+	Fire(M, Events);
+}
+
 void FFortArmoury::Step(float Dt, const FFortPlayer& P, const TArray<FFortSite>& Sites, bool bUsable, uint32& NextId, TArray<FFortEvent>& Events, const TFunctionRef<void(int32, float)>& Hurt)
 {
 	Rest(Dt);
 	SinceMissile += Dt;
-	bUsable &= P.bJet && P.bTarget;
+	bUsable &= P.HasArms() && P.bTarget;
 	if (bUsable) Seek(Dt, P, Sites);
 	else { Target = 0; Lock = 0.f; bInRange = false; }
 
+	if (!P.bFireHeld) bSalvo = false;
 	if (bUsable && P.bFireMissile && SinceMissile > 0.3f)
 	{
 		if (Missiles > 0 && Lock >= 1.f && bInRange)
@@ -123,17 +167,16 @@ void FFortArmoury::Step(float Dt, const FFortPlayer& P, const TArray<FFortSite>&
 			M.Site = Target;
 			M.Pos = P.Pos + P.Right * (3.0 * Side) - FVector(0, 0, 1.0);
 			M.Vel = P.Vel + P.Fwd * 30.0;
-			Flying.Add(M);
-			FFortEvent E{ FFortEvent::Launch, M.Pos * 100.0 };
-			E.Site = M.Site;
-			E.Threat.Id = M.Id;
-			E.Threat.Pos = M.Pos * 100.0;
-			E.Threat.Vel = M.Vel * 100.0;
-			E.Threat.bAtPlayer = false;
-			E.Threat.Site = M.Site;
-			Events.Add(E);
+			Fire(M, Events);
 		}
+		else if (P.bHeli) bSalvo = true;      // nothing to lock on to: the small rockets, for as long as the key is held
 		else if (Missiles <= 0) Events.Add({ FFortEvent::OutOfAmmo, P.Pos * 100.0 });
+	}
+
+	if (bUsable && bSalvo && SinceRocket > RocketEvery)
+	{
+		if (Rockets >= 1.f) Rocket(P, NextId, Events);
+		else { bSalvo = false; Events.Add({ FFortEvent::OutOfAmmo, P.Pos * 100.0 }); }
 	}
 
 	for (int32 i = Flying.Num() - 1; i >= 0; --i)
@@ -141,7 +184,7 @@ void FFortArmoury::Step(float Dt, const FFortPlayer& P, const TArray<FFortSite>&
 		FMissile& M = Flying[i];
 		const FFortSite* S = Find(Sites, M.Site);
 		M.Age += Dt;
-		const FVector To = (S ? Middle(*S) : M.Pos) - M.Pos;
+		const FVector To = (S ? Middle(*S) : M.Site ? M.Pos : M.At) - M.Pos;
 		const float Dist = float(To.Size());
 		// it was fired with a lock, so it arrives: turns quickly, and near its target as quickly as it needs to
 		float Speed = FMath::Min(float(M.Vel.Size()) + 160.f * Dt, 480.f);
@@ -154,10 +197,11 @@ void FFortArmoury::Step(float Dt, const FFortPlayer& P, const TArray<FFortSite>&
 		const FVector At = M.Pos + To;
 		const int32 Site = M.Site;
 		Flying.RemoveAt(i);
-		FFortEvent E{ FFortEvent::Blast, At * 100.0, 15.f };
+		FFortEvent E{ FFortEvent::Blast, At * 100.0, Site ? 15.f : 9.f };
 		E.Site = Site;
 		Events.Add(E);
-		Hurt(Site, MissileDamage);
+		if (Site) Hurt(Site, MissileDamage);
+		else for (const FFortSite& N : Sites) if (N.bAlive && FVector::DistSquared(N.Pos * 0.01, At) < FMath::Square(RocketNear)) Hurt(N.Id, RocketDamage);
 	}
 
 	Cannon(Dt, P, Sites, bUsable, Events);

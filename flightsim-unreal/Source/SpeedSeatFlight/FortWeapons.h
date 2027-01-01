@@ -18,8 +18,10 @@ struct FFortPlayer
 	bool bOverWater = true;
 	bool bTarget = true;                 // flies an aircraft they fire at (not on the ground, on foot, in a car, crashed)
 	bool bJet = false;
+	bool bHeli = false;                  // Apache: more missiles, and rockets while the key is held without a lock
 	bool bFireMissile = false, bFlares = false;      // pressed in this frame
-	bool bCannon = false;                            // held
+	bool bCannon = false, bFireHeld = false;         // held
+	bool HasArms() const { return bJet || bHeli; }
 };
 
 struct FFortEvent
@@ -37,17 +39,19 @@ struct FFortEvent
 class FFortArmoury
 {
 public:
-	static constexpr int32 FullMissiles = 4, FullRounds = 250, FullFlares = 6;
+	static constexpr int32 FullMissiles = 4, FullRounds = 250, FullFlares = 6, HeliMissiles = 8, FullRockets = 38;
 	static constexpr float MissileDamage = 0.5f, RoundDamage = 0.022f;      // two missiles, or about 2 s of cannon
 	static constexpr float LockTime = 1.f, LockRange = 5000.f, FireRange = 4000.f, LockCone = 14.f;
 	static constexpr float CannonRange = 1800.f, CannonHelp = 6.f, RoundsPerS = 25.f, RoundSpeed = 1100.f;
 	static constexpr float MissileRefill = 7.f, FlareRefill = 12.f, RoundsRefill = 40.f, RoundsPause = 4.f;
+	static constexpr float RocketEvery = 0.14f, RocketDamage = 0.2f, RocketNear = 14.f, RocketRange = 1600.f, RocketsRefill = 5.f;      // s, -, m, m, per s
 
-	struct FMissile { uint32 Id; int32 Site; FVector Pos, Vel; float Age = 0.f; };
+	struct FMissile { uint32 Id; int32 Site; FVector Pos, Vel; float Age = 0.f; FVector At = FVector::ZeroVector; };      // Site 0: a rocket without a seeker, flies to At
 	struct FRound { float Left; FVector Pos; int32 Site; };
 
 	int32 Missiles = FullMissiles, Flares = FullFlares;
-	float Rounds = FullRounds;
+	float Rounds = FullRounds, Rockets = FullRockets;      // Rockets: only the Apache has them
+	int32 MostMissiles = FullMissiles;
 	int32 Target = 0;
 	float Lock = 0.f;
 	bool bInRange = false, bCannonOn = false;
@@ -62,6 +66,8 @@ public:
 	TFunction<bool(const FVector&, const FVector&, FVector&)> GroundAt;
 
 	void Refill();
+	/** Another aircraft: its own load, full. */
+	void Fit(bool bHeli);
 	/** Time passes without a fight: what was used comes back. */
 	void Rest(float Dt);
 	/** Hurt(site id, damage) is called for every hit. bUsable = false: only what is already in the air goes on. */
@@ -69,11 +75,13 @@ public:
 	void Clear();
 
 private:
-	float MissileTime = 0.f, FlareTime = 0.f, SinceShot = 100.f, RoundTime = 0.f, SightTime = 0.f, SinceMissile = 10.f;
-	bool bTargetSeen = true;
+	float MissileTime = 0.f, FlareTime = 0.f, SinceShot = 100.f, RoundTime = 0.f, SightTime = 0.f, SinceMissile = 10.f, SinceRocket = 10.f;
+	bool bTargetSeen = true, bSalvo = false;
 	int32 Side = 1;
 	FRandomStream Dice = FRandomStream(31);
 	void Seek(float Dt, const FFortPlayer& P, const TArray<FFortSite>& Sites);
 	void Cannon(float Dt, const FFortPlayer& P, const TArray<FFortSite>& Sites, bool bUsable, TArray<FFortEvent>& Events);
+	void Rocket(const FFortPlayer& P, uint32& NextId, TArray<FFortEvent>& Events);
+	void Fire(const FMissile& M, TArray<FFortEvent>& Events);
 	float Coming(int32 Site) const;
 };

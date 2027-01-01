@@ -363,7 +363,7 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 	// half the width in metres: the way of about half a minute, and more from high up, where one sees further
 	const float V = float(P->Model.VelBody.Size()), Up = FMath::Max(P->AltitudeAglM, 0.f);
 	const float Want = P->IsWalker() ? 220.f : P->IsJeep() ? FMath::Clamp(340.f + 22.f * V, 340.f, 900.f) : P->IsToy() ? FMath::Clamp(200.f + 14.f * V + 2.f * Up, 200.f, 700.f)
-		: P->IsJet() ? FMath::Clamp(1400.f + 14.f * V + 2.2f * Up, 1400.f, 8000.f) : FMath::Clamp(1000.f + 20.f * V + 2.5f * Up, 1000.f, 5000.f);
+		: P->IsHeli() ? FMath::Clamp(700.f + 22.f * V + 2.5f * Up, 700.f, 4000.f) : P->IsJet() ? FMath::Clamp(1400.f + 14.f * V + 2.2f * Up, 1400.f, 8000.f) : FMath::Clamp(1000.f + 20.f * V + 2.5f * Up, 1000.f, 5000.f);
 	const float Dt = GetWorld()->GetDeltaSeconds();
 	MapRange = MapRange <= 0.f || MapRange > Want * 4.f || MapRange < Want * 0.25f ? Want : MapRange * FMath::Pow(Want / MapRange, 1.f - FMath::Exp(-Dt * 0.9f));
 
@@ -642,7 +642,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	Caption(TEXT("Zeichen"));
 	Line(TEXT("Du"), [&](const FVector2D& O) { Arrow(Pen, O, FVector2D(0, -1), 10.f * Scale, White); });
 	if (P->Net && P->Net->GetPeers().Num()) Line(TEXT("Mitspieler"), [&](const FVector2D& O) { Arrow(Pen, O, FVector2D(0, -1), 10.f * Scale, Good); });
-	if (const FPlayerModel* Mine = P->ParkedVehicle()) Line(Mine->IsJeep() ? TEXT("Dein Jeep") : TEXT("Dein Flugzeug"), [&](const FVector2D& O) { ParkedSign(Pen, O, FVector2D(0, -1), 9.f * Scale, Mine->IsJeep()); });
+	if (const FPlayerModel* Mine = P->ParkedVehicle()) Line(Mine->IsJeep() ? TEXT("Dein Jeep") : Mine->IsHeli() ? TEXT("Dein Apache") : TEXT("Dein Flugzeug"), [&](const FVector2D& O) { ParkedSign(Pen, O, FVector2D(0, -1), 9.f * Scale, Mine->IsJeep()); });
 	Line(TEXT("Landebahn"), [&](const FVector2D& O)
 	{
 		const FVector2D D(11.0 * Scale, 0.0);
@@ -703,7 +703,7 @@ void AFlightHUD::DrawFortHint(ACessnaPawn* P)
 	const float Alpha = FMath::Clamp(FMath::Min(FortHint, (FortHintTime - FortHint) * 2.f + 0.05f), 0.f, 1.f);
 	FortHint -= GetWorld()->GetDeltaSeconds();
 	const TCHAR* Title = TEXT("Isla Tormenta");
-	const FString Sub = bHostile ? (P->IsJet() ? TEXT("Die Garnison verteidigt sich mit sechs Werfern. Schalte sie aus, dann darfst du landen.") : TEXT("Die Garnison verteidigt sich mit sechs Werfern. Flieg nicht näher heran, oder ganz tief übers Wasser."))
+	const FString Sub = bHostile ? (P->IsJet() || P->IsHeli() ? TEXT("Die Garnison verteidigt sich mit sechs Werfern. Schalte sie aus, dann darfst du landen.") : TEXT("Die Garnison verteidigt sich mit sechs Werfern. Flieg nicht näher heran, oder ganz tief übers Wasser."))
 		: P->IsToy() ? TEXT("Hier langweilt sich eine Garnison. Flieg ruhig näher, sie freut sich über Besuch.")
 		: P->IsJeep() || P->IsWalker() ? TEXT("Hier langweilt sich eine Garnison. Sie freut sich über Besuch: Sieh dich überall um.")
 		: TEXT("Hier langweilt sich eine Garnison und freut sich über Besuch. Lande und sieh dich um.");

@@ -1,4 +1,5 @@
 #include "FlightAudio.h"
+#include "HeliSound.h"
 #include "JetSound.h"
 #include "RcSound.h"
 #include "ToySound.h"
@@ -1362,23 +1363,25 @@ bool UAircraftSynth::Init(int32& SampleRate)
 	JetGen = MakeShared<FJetSoundGen>(float(SampleRate));
 	ToyGen = MakeShared<FToySoundGen>(float(SampleRate));
 	RcGen = MakeShared<FRcSoundGen>(float(SampleRate));
+	HeliGen = MakeShared<FHeliSoundGen>(float(SampleRate));
 	return true;
 }
 
 int32 UAircraftSynth::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 {
-	if (!Gen || !JetGen || !ToyGen || !RcGen) { FMemory::Memzero(OutAudio, NumSamples * sizeof(float)); return NumSamples; }
+	if (!Gen || !JetGen || !ToyGen || !RcGen || !HeliGen) { FMemory::Memzero(OutAudio, NumSamples * sizeof(float)); return NumSamples; }
 	bool bJet = false;
 	ESmallSound Small;
 	{
 		FScopeLock L(&Lock);
-		Gen->P = JetGen->P = ToyGen->P = RcGen->P = Pending;
+		Gen->P = JetGen->P = ToyGen->P = RcGen->P = HeliGen->P = Pending;
 		Small = PendingSmall;
 		if (PendingJet) JetGen->J = *PendingJet;
 		bJet = bPendingJet;
 	}
 	if (Small == ESmallSound::Plane) { ToyGen->Render(OutAudio, NumSamples / 2); return NumSamples; }   // changed in the menu, where it is silent
 	if (Small == ESmallSound::Car) { RcGen->Render(OutAudio, NumSamples / 2); return NumSamples; }
+	if (Small == ESmallSound::Heli) { HeliGen->Render(OutAudio, NumSamples / 2); return NumSamples; }
 	const float Want = bJet ? 1.f : 0.f;
 	if (JetMix == Want)
 	{

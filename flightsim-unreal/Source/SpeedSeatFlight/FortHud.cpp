@@ -76,7 +76,7 @@ void AFlightHUD::UpdateFight(ACessnaPawn* P)
 	const double Dist = FVector::Dist2D(P->GetActorLocation(), UFortState::Centre);
 	const bool bUp = F && F->bHostile && !P->Model.bCrashed;
 	Now.bZone = F && F->bHostile && F->Alert != EFortAlert::Disarmed && F->Sites.Num() > 0;
-	Now.bArms = bUp && Now.bZone && P->IsJet() && F->Arms.bShown && Dist < ArmsNear;
+	Now.bArms = P->IsHeli() ? F && !P->Model.bCrashed && F->Arms.bShown : bUp && Now.bZone && P->IsJet() && F->Arms.bShown && Dist < ArmsNear;      // the Apache may shoot everywhere
 	Now.bTarget = Now.bArms && F->Arms.Target != 0;
 	if (!F) return;
 
@@ -137,8 +137,8 @@ void AFlightHUD::UpdateFight(ACessnaPawn* P)
 	if (F->Alert != EFortAlert::Disarmed || !F->bHostile || (P->Model.bOnGround && Dist < 300000.0)) Now.bGoal = false;      // landed: there
 	Now.Alive = Alive; Now.Alert = F->Alert; Now.bKnown = true;
 	// ammunition that comes back lights up for a moment
-	const int32 Load[3] = { F->Arms.Missiles, F->Arms.Rounds, F->Arms.Flares };
-	for (int32 i = 0; i < 3; ++i)
+	const int32 Load[4] = { F->Arms.Missiles, F->Arms.Rounds, F->Arms.Flares, F->Arms.Rockets };
+	for (int32 i = 0; i < 4; ++i)
 	{
 		Now.Refill[i] = Load[i] > Now.Load[i] ? 1.f : Now.Refill[i] - Dt;
 		Now.Load[i] = Load[i];
@@ -374,7 +374,7 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 	}
 	else if (Now.Level > 0) Point(Now.From, Now.Level == 2 ? Accent : Seen, 24.f, Now.Level == 2 && !(Now.bArms && F->Arms.Target == Now.SiteId));
 
-	// ---- Eurofighter: launchers, the one the seeker looks at, where the cannon hits
+	// ---- Eurofighter and Apache: launchers, the one the seeker looks at, where the cannon hits
 	if (Now.bArms && P->bHudVisible)
 	{
 		const FFortArms& A = F->Arms;
@@ -462,23 +462,30 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 		Y -= H;
 		Pen.Flush(Canvas);
 		Panel(Margin, Y, PanelW, H, 0.74f);
-		struct FKind { const TCHAR* Name; FName Action; int32 Has, Full; };
-		const FKind Kinds[3] = { { TEXT("Raketen"), "fire_missile", A.Missiles, A.MissilesFull }, { TEXT("Kanone"), "fire_cannon", A.Rounds, A.RoundsFull }, { TEXT("Fackeln"), "flares", A.Flares, A.FlaresFull } };
-		for (int32 i = 0; i < 3; ++i)
+		struct FKind { int32 Icon; const TCHAR* Name; FName Action; int32 Has, Full; };      // Icon: also the place in Now.Load
+		TArray<FKind, TInlineAllocator<4>> Kinds;
+		const bool bRockets = A.RocketsFull > 0;      // the Apache: one key for both, with a target it is a guided one
+		Kinds.Add({ 0, bRockets ? TEXT("Gelenkt") : TEXT("Raketen"), "fire_missile", A.Missiles, A.MissilesFull });
+		if (bRockets) Kinds.Add({ 3, TEXT("Raketen"), "fire_missile", A.Rockets, A.RocketsFull });
+		Kinds.Add({ 1, TEXT("Kanone"), "fire_cannon", A.Rounds, A.RoundsFull });
+		Kinds.Add({ 2, TEXT("Fackeln"), "flares", A.Flares, A.FlaresFull });
+		const float Tight = bRockets ? 0.8f : 1.f;
+		for (int32 n = 0; n < Kinds.Num(); ++n)
 		{
-			const FKind& K = Kinds[i];
-			const float W = PanelW / 3.f, X = Margin + i * W, Cx = X + W * 0.5f;
+			const FKind& K = Kinds[n];
+			const int32 i = K.Icon;
+			const float W = PanelW / Kinds.Num(), X = Margin + n * W, Cx = X + W * 0.5f;
 			const bool bEmpty = K.Has <= 0;
 			const FLinearColor C = Now.Refill[i] > 0.f ? FMath::Lerp(White, Good, FMath::Min(Now.Refill[i] * 2.f, 1.f)) : bEmpty ? FLinearColor(1.f, 0.30f, 0.24f) : White;
-			const FVector2D Io = FVector2D(X + 32.f, Y + 26.f) * Scale;
-			if (i == 0) Rocket(Pen, Io, FVector2D(0, -1), 15.f * Scale, bEmpty ? Dim : Soft); else if (i == 1) Round(Pen, Io, 13.f * Scale, bEmpty ? Dim : Soft); else Flare(Pen, Io, 14.f * Scale, bEmpty ? Dim : Soft);
-			if (i > 0) Pen.Line(FVector2D(X, Y + 14.f) * Scale, FVector2D(X, Y + H - 14.f) * Scale, Fade(Edge, 0.22f), FMath::Max(1.f, Scale));
-			HudText::DrawNumber(Canvas, FString::FromInt(FMath::Max(K.Has, 0)), (X + 58.f) * Scale, (Y + 26.f) * Scale, 32.f * Scale, C, EWeight::SemiBold);
+			const FVector2D Io = FVector2D(X + 32.f * Tight * Tight, Y + 26.f) * Scale;
+			if (i == 0 || i == 3) Rocket(Pen, Io, FVector2D(0, -1), (i == 3 ? 10.f : 15.f) * Scale, bEmpty ? Dim : Soft); else if (i == 1) Round(Pen, Io, 13.f * Scale, bEmpty ? Dim : Soft); else Flare(Pen, Io, 14.f * Scale, bEmpty ? Dim : Soft);
+			if (n > 0) Pen.Line(FVector2D(X, Y + 14.f) * Scale, FVector2D(X, Y + H - 14.f) * Scale, Fade(Edge, 0.22f), FMath::Max(1.f, Scale));
+			HudText::DrawNumber(Canvas, FString::FromInt(FMath::Max(K.Has, 0)), (X + 58.f * Tight * Tight) * Scale, (Y + 26.f) * Scale, 32.f * Tight * Scale, C, EWeight::SemiBold);
 			// how much of the full load is left, and that it comes back by itself
 			const float Bw = W - 32.f, Part = K.Full > 0 ? FMath::Clamp(float(K.Has) / K.Full, 0.f, 1.f) : 0.f;
 			Pen.RoundBox((X + 16.f) * Scale, (Y + 47.f) * Scale, Bw * Scale, 5.f * Scale, 2.5f * Scale, Fade(Edge, 0.25f));
 			if (Part > 0.03f) Pen.RoundBox((X + 16.f) * Scale, (Y + 47.f) * Scale, Bw * Part * Scale, 5.f * Scale, 2.5f * Scale, Now.Refill[i] > 0.f ? Good : Blue);
-			if (bEmpty) { Fit(TEXT("lädt nach …"), Cx, Y + 82.f, W - 16.f, 18.f, White, true, 0.5f); continue; }
+			if (bEmpty) { Fit(TEXT("lädt nach …"), Cx, Y + 82.f, W - 10.f, 18.f, White, true, 0.5f); continue; }
 			const FString Key = ActionKey(P, K.Action);
 			Label(K.Name, Cx, Y + (Key.IsEmpty() ? 82.f : 68.f), 17.f, Soft, true, 0.5f);
 			if (!Key.IsEmpty()) KeyCap(Key, Cx - 0.5f * FMath::Max(TextWidth(Key, 15.f, true) + 15.f, 24.f), Y + 97.f, 15.f);

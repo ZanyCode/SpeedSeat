@@ -33,7 +33,8 @@ public:
 		P.Right = Flip(M.Attitude.RotateVector(FVector(0, 1, 0)));
 		P.Height = float(P.Pos.Z);
 		P.bJet = M.bJet;
-		P.bTarget = !M.bOnGround && !M.bCrashed && (M.bJet || M.Craft == ECraft::Cessna);
+		P.bHeli = M.IsHeli();
+		P.bTarget = !M.bOnGround && !M.bCrashed && (M.bJet || P.bHeli || M.Craft == ECraft::Cessna);
 		return P;
 	}
 
@@ -70,7 +71,8 @@ public:
 			To = Attack(M, F, Dt, P, Near, Keys, WantHeight, bRun);
 			break;
 		}
-		if (M.bJet) FlyJet(M, To, WantHeight, HardBank, bRun, Dt);
+		if (M.IsHeli()) FlyHeli(M, F, To, WantHeight, Dt);
+		else if (M.bJet) FlyJet(M, To, WantHeight, HardBank, bRun, Dt);
 		else FlyCessna(M, To, WantHeight, HardBank, Dt);
 	}
 
@@ -105,10 +107,19 @@ private:
 		}
 		Keys.bFlares = Near < 3.f && (FlareWait -= Dt) <= 0.f;
 		if (Keys.bFlares) FlareWait = 2.f;
-		Height = 450.f;
+		Height = M.IsHeli() ? 150.f : 450.f;
 		if (!S) return UFortState::Centre * 0.01 + FVector(0, 9000, 0) - P;      // done: off it goes
 		const FVector At = S->Pos * 0.01, To = At + FVector(0, 0, 3.0) - P;
 		const float Dist = float(To.Size());
+		if (M.IsHeli())      // it need not fly past: FlyHeli keeps the distance
+		{
+			bOut = false;
+			Height = float(At.Z) + 140.f + 12.f * Blind;
+			Keys.bFireMissile = F.Arms.Lock >= 1.f && F.Arms.bInRange && (Pause -= Dt) <= 0.f;
+			if (Keys.bFireMissile) Pause = 1.f;
+			Keys.bCannon = F.Arms.AimSite != 0;
+			return To;
+		}
 		// in until 900 m, then out to 3.5 km and round again
 		if (bOut && Dist > 4200.f) bOut = false;
 		if (!bOut && (Dist < 900.f || (Dist < 1800.f && float(To.GetSafeNormal() | V.GetSafeNormal()) < 0.8f))) bOut = true;
@@ -120,7 +131,28 @@ private:
 		Keys.bCannon = F.Arms.AimSite != 0;
 		return To;
 	}
-	float FlareWait = 0.f, Pause = 0.f;
+	float FlareWait = 0.f, Pause = 0.f, Blind = 0.f;
+
+	/** Apache: comes to 2 km, turns its nose to the launcher and goes round it slowly; higher as long as something is in the way. */
+	void FlyHeli(FPlayerModel& M, const FFortFight& F, const FVector& To, float WantHeight, float Dt)
+	{
+		float Roll, Pitch, Heading;
+		M.GetEulerDeg(Roll, Pitch, Heading);
+		const float Err = Wrap(FMath::RadiansToDegrees(float(FMath::Atan2(To.Y, To.X))) - Heading);
+		const float Dist = float(To.Size2D());
+		const bool bFight = (How == EHow::Attack || How == EHow::Guns) && Goal != 0;
+		float WantSpeed = FMath::Abs(Err) > 60.f ? 20.f : 60.f;
+		if (bFight) WantSpeed = FMath::Min(WantSpeed, FMath::Clamp((Dist - 2000.f) * 0.05f, -10.f, 60.f));
+		const bool bNearby = bFight && Dist < 2600.f;
+		Blind = bNearby && F.Arms.Lock < 0.2f ? FMath::Min(Blind + Dt, 25.f) : FMath::Max(Blind - Dt, 0.f);
+		M.Controls.Aileron = FMath::Clamp(Err / 30.f, -0.9f, 0.9f);
+		M.Controls.Elevator = FMath::Clamp((float(M.VelBody.X) - WantSpeed) * 0.05f, -0.8f, 0.8f);
+		M.Controls.Rudder = bNearby ? 0.7f : 0.f;
+		const float Climb = WantHeight + float(M.PosNed.Z);
+		M.Controls.Throttle = FMath::Clamp(Climb * 0.05f, 0.f, 1.f);
+		M.Controls.Brake = FMath::Clamp(-Climb * 0.03f, 0.f, 0.5f);
+		M.Controls.Trim = 0.f;
+	}
 
 	void FlyCessna(FPlayerModel& M, const FVector& To, float WantHeight, float HardBank, float Dt)
 	{

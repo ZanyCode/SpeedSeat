@@ -315,8 +315,8 @@ private:
 	int32 RoleV = 0;
 };
 
-/** The two small models have their own sound instead of an aircraft's. */
-enum class ESmallSound : uint8 { None, Plane, Car };
+/** The two small models and the Apache have their own sound instead of an aircraft's. */
+enum class ESmallSound : uint8 { None, Plane, Car, Heli };
 
 /** The aircraft's own sound (non-spatial; distance, pan and Doppler are computed in the generator). */
 UCLASS()
@@ -336,6 +336,7 @@ private:
 	TSharedPtr<class FJetSoundGen> JetGen;
 	TSharedPtr<class FToySoundGen> ToyGen;   // model plane
 	TSharedPtr<class FRcSoundGen> RcGen;     // radio-controlled car
+	TSharedPtr<class FHeliSoundGen> HeliGen; // Apache
 	ESmallSound PendingSmall = ESmallSound::None;
 	TSharedPtr<struct FJetSoundParams> PendingJet;
 	bool bPendingJet = false;

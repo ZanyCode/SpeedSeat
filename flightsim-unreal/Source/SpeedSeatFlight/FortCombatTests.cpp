@@ -348,6 +348,115 @@ bool FFightRulesTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightHeliPilotTest, "SpeedSeat.Fort.Fight.ApachePilot", FightFlags)
+bool FFightHeliPilotTest::RunTest(const FString&)
+{
+	for (int32 B = 0; B < 360; B += 120)
+	{
+		FBout R(ECraft::Heli, FFortPilot::EHow::Attack, float(B), 150.f);
+		R.F.Arms.Fit(true);
+		float Far = 0.f;
+		for (int32 i = 0; i < 60 * 600 && !R.M.bCrashed && R.DoneAt < 0.f; ++i)
+		{
+			R.Step(1.f / 60.f);
+			Far = FMath::Max(Far, float((FFortPilot::Pos(R.M) - UFortState::Centre * 0.01).Size2D()));
+		}
+		AddInfo(FString::Printf(TEXT("%3d: all out after %.0f s, %d missiles, %d rockets, %d hits, never more than %.0f m away"), B, R.DoneAt, R.Missiles, R.Launched, R.HitCount, Far));
+		TestTrue(FString::Printf(TEXT("%d: does not fly away"), B), Far < 6600.f);
+		TestTrue(FString::Printf(TEXT("%d: it puts out launchers"), B), R.Destroyed >= 3);
+	}
+	return true;
+}
+
+// ------------------------------------------------------------------- the Apache: rockets without a target, guided ones with one, free fire
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightHeliTest, "SpeedSeat.Fort.Fight.Apache", FightFlags)
+bool FFightHeliTest::RunTest(const FString&)
+{
+	constexpr float Dt = 1.f / 60.f;
+	TArray<FFortSite> Sites;
+	FFortSite S;
+	S.Id = 2;
+	S.Pos = FVector(100000, 0, 0);
+	Sites.Add(S);
+	FFortPlayer P;
+	P.bHeli = true;
+	P.Pos = FVector(0, 0, 60);
+	P.Vel = FVector(30, 0, 0);
+	P.Height = 60.f;
+	FFortArmoury A;
+	A.GroundAt = [](const FVector& From, const FVector& To, FVector& At) { if (To.Z >= 0.0 || From.Z <= 0.0) return false; At = From + (To - From) * (From.Z / (From.Z - To.Z)); return true; };
+	A.Fit(true);
+	TestEqual(TEXT("eight guided missiles"), A.Missiles, FFortArmoury::HeliMissiles);
+	uint32 Id = 1;
+	TArray<FFortEvent> Ev;
+	float Done = 0.f;
+	int32 Launched = 0, Blasts = 0;
+	auto Run = [&](float For, bool bPress, bool bHold)
+	{
+		for (float T = 0.f; T < For; T += Dt)
+		{
+			Ev.Reset();
+			P.bFireMissile = bPress && T == 0.f;
+			P.bFireHeld = bHold;
+			A.Step(Dt, P, Sites, true, Id, Ev, [&](int32, float D) { Done += D; });
+			for (const FFortEvent& E : Ev) { Launched += E.Kind == FFortEvent::Launch; Blasts += E.Kind == FFortEvent::Blast; }
+		}
+	};
+	// away from the launcher: the key held gives a salvo of the small ones, and they come down where the gun points
+	P.Fwd = FVector(0, 1, -0.1).GetSafeNormal();
+	Run(1.f, true, true);
+	TestTrue(TEXT("a salvo"), Launched >= 6 && Launched <= 8 && A.Missiles == FFortArmoury::HeliMissiles);
+	const FFortArmoury::FMissile Last = A.Flying.Last();
+	TestTrue(TEXT("to the place the gun points at"), FMath::Abs(Last.At.Y - 600.0) < 40.0 && FMath::Abs(Last.At.Z) < 1.0);
+	const int32 Was = Launched;
+	Run(6.f, false, false);
+	TestEqual(TEXT("released: no more"), Launched, Was);
+	TestTrue(TEXT("all came down, nobody was hurt"), Blasts == Launched && Done == 0.f && A.Flying.Num() == 0);
+	Run(6.f, false, true);
+	TestEqual(TEXT("held without a press: nothing"), Launched, Was);
+	// empty and full again
+	Run(8.f, true, true);
+	TestTrue(TEXT("until they are gone"), Launched - Was == FFortArmoury::FullRockets && A.Rockets < 20.f);
+	Run(10.f, false, false);
+	TestTrue(TEXT("they come back quickly"), A.Rockets >= FFortArmoury::FullRockets);
+	// at the launcher: one press is one guided missile, holding on does not add rockets
+	P.Fwd = (FVector(1000, 0, 2.5) - P.Pos).GetSafeNormal();
+	Run(1.5f, false, false);
+	TestTrue(TEXT("locked"), A.Lock >= 1.f && A.Target == 2);
+	const int32 Before = Launched;
+	Run(3.f, true, true);
+	TestTrue(TEXT("one guided missile"), Launched == Before + 1 && A.Missiles == FFortArmoury::HeliMissiles - 1);
+	Run(4.f, false, false);
+	TestTrue(TEXT("it hit"), FMath::Abs(Done - FFortArmoury::MissileDamage) < 0.01f);
+	// small rockets hurt what stands next to them: not locked on because it is out of sight of the seeker
+	Done = 0.f;
+	A.InSight = [](const FVector&, const FVector&) { return false; };
+	P.Fwd = (FVector(1000, 0, 0) - P.Pos).GetSafeNormal();
+	Run(1.f, false, false);
+	Run(2.f, true, true);
+	Run(4.f, false, false);
+	TestTrue(TEXT("rockets hurt the launcher"), Done > 0.5f);
+	A.Fit(false);
+	TestTrue(TEXT("the jet has its own load"), A.Missiles == FFortArmoury::FullMissiles);
+
+	// far away or at peace: the same weapons, nobody answers
+	FFortFight F;
+	F.Arms.Fit(true);
+	F.Arms.GroundAt = A.GroundAt;
+	P.Fwd = FVector(0, 1, -0.1).GetSafeNormal();
+	P.bCannon = P.bFireMissile = P.bFireHeld = true;
+	int32 Rounds = 0, Rockets = 0;
+	for (float T = 0.f; T < 3.f; T += Dt)
+	{
+		F.FreeFire(Dt, P);
+		P.bFireMissile = false;
+		for (const FFortEvent& E : F.Events) { Rounds += E.Kind == FFortEvent::Round; Rockets += E.Kind == FFortEvent::Launch; }
+	}
+	TestTrue(TEXT("free fire: gun and rockets"), Rounds > 40 && Rockets > 15 && F.Rockets.Num() == 0 && F.Warning == 0 && F.Left() == 6 && F.Alert == EFortAlert::Calm);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightSeatTest, "SpeedSeat.Fort.Fight.Seat", FightFlags)
 bool FFightSeatTest::RunTest(const FString&)
 {

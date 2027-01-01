@@ -4060,6 +4060,72 @@ def import_rccar(mats):
         log(f"rccar: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, box {mesh.get_bounding_box().max}")
 
 
+APACHE_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
+    "Airframe": ((0.45, 0.40), (0.15, 0.15), (0.05, 0.05)), "Cockpit": ((0.30, 0.45), (0.08, 0.18), (0.015, 0.08)), "Glass": ((0.40, 0.20),),
+    "PilotRear": ((0.35, 0.16), (0.08, 0.07), (0.02, 0.03)), "PilotFront": ((0.35, 0.16), (0.08, 0.07), (0.02, 0.03)), "Stick": ((0.20, 0.10),), "Collective": ((0.20, 0.10),), "PilotLap": ((0.35, 0.16),), "HandStick": ((0.35, 0.16),), "HandLever": ((0.35, 0.16),), "Hub": ((0.40, 0.10), (0.12, 0.04)), "Radome": ((0.35, 0.10), (0.12, 0.04)),
+    "TailRotor": ((0.35, 0.12), (0.12, 0.05)), "Sight": ((0.35, 0.10), (0.10, 0.04)), "MainWheel": ((0.35, 0.08), (0.10, 0.03)), "TailWheel": ((0.35, 0.08), (0.10, 0.03)),
+    "Missile": ((0.35, 0.08), (0.08, 0.03)),
+}
+
+
+def import_apache(mats):
+    """The helicopter (Tools/build_apache.py): one atlas for everything outside, one for cockpit and crew. Does not touch the level."""
+    src, dest = os.path.join(TOOLS_OUT, "apache"), "/Game/Flight/Apache"
+    if not os.path.isdir(src):
+        log("apache: Tools/out/apache is missing, skipped (the game then shows a helicopter made of boxes)")
+        return
+    pic = lambda n, **k: tex(os.path.join(src, n + ".png"), dest, **k)      # noqa: E731
+    pictures = [pic("T_Apache_D"), pic("T_Apache_N", normal=True), pic("T_Apache_ORM", srgb=False), pic("T_Apache_Blur"), pic("T_Apache_Screen")]
+    pictures += [pic("T_ApachePit_D"), pic("T_ApachePit_N", normal=True), pic("T_ApachePit_ORM", srgb=False)]
+    by_slot = {
+        "M_Apache": cessna_surface(f"{mats}/M_Apache", *pictures[:3], spec=0.4),
+        "M_ApacheGlass": cessna_glass(f"{mats}/M_ApacheGlass", 0.03, 0.30, 0.32),
+        "M_ApacheBlur": cessna_prop_blur(f"{mats}/M_ApacheBlur", pictures[3], 1.0),
+        "M_ApacheScreen": screen_material(f"{mats}/M_ApacheScreen", pictures[4], version=3),
+        "M_ApachePit": cessna_surface(f"{mats}/M_ApachePit", *pictures[5:8], spec=0.4, glow=2.0),      # red of the last one: letters that shine
+    }
+    sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    held = list(pictures)
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        d = o.static_mesh_import_data
+        d.combine_meshes = True
+        d.generate_lightmap_u_vs = d.auto_generate_collision = False
+        d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"apache: {name} was not imported")
+            continue
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name).split(".")[0]
+            if key in by_slot:
+                mesh.set_material(i, by_slot[key])
+            else:
+                log(f"apache: {name} has no material for slot {key}")
+        steps = APACHE_LODS.get(name.replace("SM_Apache_", ""))
+        if steps:
+            r = unreal.StaticMeshReductionOptions()
+            r.auto_compute_lod_screen_size = False
+            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0)] + [unreal.StaticMeshReductionSettings(p, s) for p, s in steps]
+            sme.set_lods(mesh, r)
+        held.append(mesh)
+        log(f"apache: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, box {mesh.get_bounding_box().min} {mesh.get_bounding_box().max}")
+    import saving
+    held = saving.save(*held)
+    log("apache imported" + ("; NOT SAVED, held by another program: " + ", ".join(a.get_name() for a in held) if held else ""))
+
+
 def import_modelplane(mats):
     """The 30 cm model plane (Tools/make_modelplane_textures.py, build_modelplane.py). Does not touch the level."""
     src = os.path.join(TOOLS_OUT, "modelplane")
@@ -4603,6 +4669,10 @@ def stage_rccar(G):
     import_rccar(G["mats"])
 
 
+def stage_apache(G):
+    import_apache(G["mats"])
+
+
 def stage_vegetation(G):
     """import the plants and rocks and the close-up ground cover; no map needed"""
     t, mats = G["t"], G["mats"]
@@ -5006,7 +5076,7 @@ def stage_scatter(G):
         tree_shade_texture()
 
 
-ASSET_STAGES = {"cessna": stage_cessna, "eurofighter": stage_eurofighter, "modelplane": stage_modelplane, "rccar": stage_rccar, "vegetation": stage_vegetation}
+ASSET_STAGES = {"cessna": stage_cessna, "eurofighter": stage_eurofighter, "modelplane": stage_modelplane, "rccar": stage_rccar, "apache": stage_apache, "vegetation": stage_vegetation}
 LEVEL_STAGES = {"landscape": stage_landscape, "ocean": stage_ocean, "sky": stage_sky, "airstrip": stage_airstrip, "lake": stage_lake,
                 "places": stage_places, "rocks": stage_rocks, "scatter": stage_scatter, "landmaterial": stage_landmaterial}
 
@@ -5031,8 +5101,8 @@ def main():
     for n in names:
         if n not in ASSET_STAGES and n not in LEVEL_STAGES:
             raise SystemExit(f"unknown stage {n}: " + ", ".join(list(ASSET_STAGES) + list(LEVEL_STAGES)))
-    # the radio-controlled car needs none of the shared textures, so it can be imported in a clone that has only its own Tools/out
-    G = {"mats": "/Game/Flight/Materials"} if names == ["rccar"] else load_shared()
+    # the radio-controlled car and the helicopter need none of the shared textures, so they can be imported in a clone that has only their own Tools/out
+    G = {"mats": "/Game/Flight/Materials"} if set(names) <= {"rccar", "apache"} else load_shared()
     level = [n for n in names if n in LEVEL_STAGES]
     for n in names:
         if n in ASSET_STAGES:
