@@ -46,7 +46,7 @@ Nothing may hide the next enemy: effects are bright and gone in under half a sec
 Hooks elsewhere are small: `CessnaPawn.cpp` (view, keys), `WalkPawn.cpp` (`WalkEye`, `StandAt`, `TurnWalk`), `FlightHUD.cpp`, `FortEffects.cpp` (sprites), `FortLife.cpp`
 (the peaceful crowd is indoors meanwhile), `FortSound.*` (`PlayFoot`), `ControlRows.h`.
 
-Tests: `-aircraft=zufuss -footfight` starts at the camp, `-footpilot` also plays; `-footpics=<dir> -footevery=<s> -footfor=<s>`. Always with `-telemetryport=20999`.
+Tests: `-aircraft=zufuss -footfight` starts at the camp, `-footpilot` also plays; `-footpics=<dir> -footevery=<s> -footfor=<s>`. Always with `-telemetryport=20999`. `-aircraft=cessna -landcheck -footpilot` plays the whole visit (land, get out, be knocked out, wake up beside the aircraft, win, fly off), `-footcost` shows what soldiers and hands cost.
 After new clips: `blender -b -P Tools/build_fort_people.py -- --bones` (all figures, 10 minutes), then `import_fort_people.py`; `Tools/out/fort_people` must be complete before.
 
 ## Open
