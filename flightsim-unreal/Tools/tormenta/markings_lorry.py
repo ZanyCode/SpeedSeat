@@ -11,9 +11,9 @@ def draw(d, name, x, y, w, h, font):
     """chalk board of the kitchen; raised letters of the tyre; lettering of the barrel; draught marks on the bow"""
     if name == "menu":
         d.rectangle((x, y, x + w - 1, y + h - 1), fill=(38, 44, 40, 255))
-        f = font(int(h * .155))
+        f = font(int(h * .178))
         for i, s in enumerate(("HEUTE: GULASCH", "MORGEN: GULASCH", "SONNTAG: BEIDES")):
-            d.text((x + w / 2, y + h * (.22 + .28 * i)), s, font=f, anchor="mm", fill=(222, 222, 208, 255))
+            d.text((x + w / 2, y + h * (.24 + .265 * i)), s, font=f, anchor="mm", fill=(232, 232, 220, 255))
     elif name == "reifen":
         f = font(int(h * .74))
         for k, c in ((3, (12, 12, 11, 255)), (0, (92, 90, 82, 255))):

@@ -3,6 +3,8 @@ import math
 
 import textures as TX
 from kit import BLACKP, DECAL, LAMP, LAMPO, LAMPR, RED, RUBBER, S, STEEL, V, WHITE, inset, model, rect, soften
+from vehicles_landing import spline
+from vehicles_lorry import scuff
 
 ALU = S("steel", (.95, .96, .97), wear=0)
 IRON = S("plastic", (.10, .105, .11), wear=.8)            # enamel: smooth, worn at the edges only
@@ -105,18 +107,27 @@ def stripes(t, r, z0, z1, n, reps=2):
 def coil(t, r, z0, z1, pitch, st, core):
     """trapezoidal thread, really wound"""
     if t.lod == 2:
-        t.turn([(r * .92, z0), (r * .92, z1)], st, 10)
+        t.turn([(r * .92, z0), (r * .92, z1)], st.but(scale=8), 26)
         return
-    m = t.seg(28)
+    m = t.seg(36)
     n = round((z1 - z0) / pitch) * m
     at = lambda i, q, f: V((q * math.cos(2 * math.pi * i / m), q * math.sin(2 * math.pi * i / m), min(z1, max(z0, z0 + pitch * (i / m + f - 1)))))      # noqa: E731
-    prof = [(r * .74, 0), (r, .17), (r, .50), (r * .74, .67), (r * .74, 1)]
+    side = st.but(col=tuple(c * .80 for c in st.col))
+    wave = lambda i, a: a * (math.sin(2 * math.pi * i / m * 2.27) + .6 * math.sin(2 * math.pi * i / m * 5.13 + 1))      # noqa: E731
+    k = 2 * math.pi * r / m                        # streaks of the steel run along the thread
+
+    def prof(i):
+        """grease lies thick in the groove, its edge creeps up the flanks; the upper flank carries the load and is rubbed bright"""
+        g, h = .815 + wave(i, .018), .80 + wave(i + 9, .016)
+        return [(r * g, .17 * (g - .74) / .26), (r * .975, .155), (r, .185), (r, .485), (r * .975, .515), (r * h, .50 + .17 * (1 - h) / .26), (r * (.775 + wave(i + 4, .006)), .84), (r * g, 1 + .17 * (g - .74) / .26)]
+    sts = (side, st, st, st, side, core, core)
     t.begin()
     for i in range(n + m):
-        for (q0, f0), (q1, f1) in zip(prof[:-1], prof[1:]):
-            q = [at(i, q0, f0), at(i + 1, q0, f0), at(i + 1, q1, f1), at(i, q1, f1)]
+        A, B = prof(i), prof(i + 1)
+        for j, s in enumerate(sts):
+            q = [at(i, *A[j]), at(i + 1, *B[j]), at(i + 1, *B[j + 1]), at(i, *A[j + 1])]
             if (q[0] - q[3]).length + (q[1] - q[2]).length > 1e-4:
-                t.poly(q, st if q0 == q1 == r else core, smooth=50)
+                t.poly(q, s, smooth=50, uv=[(a * k / (TX.TILE[s.sl] * 5), b * .05 + .11 * j) for a, b in ((i, 0), (i + 1, 0), (i + 1, 1), (i, 1))])
     t.end()
 
 
@@ -544,7 +555,35 @@ def motor(t, n):
     """upright motor on the +x side of the foot: fins, fan cover with grille, terminal box; its cable goes into the foot"""
     enamel = S("plastic", (.085, .15, .18), wear=.8)
     t.plate(soften([(.60, -.30), (1.34, -.30), (1.56, -.12), (1.56, .12), (1.34, .30), (.60, .30)], .08), .05, SUN, e=.012)
-    t.plate(soften([(.30, -.34), (1.16, -.26), (1.16, .26), (.30, .34)], .05), .22, SUN, e=.03, z=.27)
+    # gear case between motor and spindle: two cast halves, bolted together round their flange
+    def case(o):
+        a = [math.radians(-100 + 200 * i / 14) for i in range(15)]
+        return [(.34, -.47 - o)] + [(1.16 + (.40 + o) * math.cos(q), (.40 + o) * math.sin(q)) for q in a] + [(.34, .47 + o)]
+    CAST_ = S("paint", (.052, .066, .070), wear=.8)
+    t.plate(case(.0), .17, CAST_, e=.020, z=.235)
+    t.plate(case(.045), .040, CAST_.dark(1.25), e=.008, z=.325)
+    t.plate(case(-.005), .13, CAST_, e=.030, z=.365)
+    for i in range(0 if t.lod else 17):
+        q = case(.018)[i]
+        if q[0] > .64:
+            bolt(t, (q[0], q[1], .365), (0, 0, 1), .018)
+    for s in (-1, 1):
+        for x in (.72, .90):
+            bolt(t, (x, s * (.455 - .11 * (x - .34)), .365), (0, 0, 1), .018)
+            with t.on((x + .09, s * (.455 - .11 * (x - .25)), .30), (0, s, 0), (0, 0, 1)):      # ribs below the flange
+                t.plate([(-.03, -.06), (.02, -.06), (.05, .024), (-.03, .024)], .022, CAST_, z=-.011, e=.004)
+    with t.on((.745, 0, .494), (0, 1, 0), (-1, 0, 0)):                # window on the gear wheels: bright brass behind a bolted ring
+        t.turn([(.128, 0), (.128, .016), (.116, .022), (.096, .022), (.092, .004)], STEEL, 32, caps=False)
+        t.turn([(.094, .003), (0, .003)], GREASE, 24, caps=False)
+        for x, r, n_ in ((-.030, .060, 14), (.062, .030, 8)):
+            o = [(x + r * (1.16 if i % 4 in (1, 2) else .92) * math.cos(2 * math.pi * (i + .5) / (4 * n_)), r * (1.16 if i % 4 in (1, 2) else .92) * math.sin(2 * math.pi * (i + .5) / (4 * n_))) for i in range(4 * n_)]
+            t.plate(o, .010, BRASS, z=.004, e=.002, back=False)
+            with t.at(x, 0, .014):
+                t.turn([(r * .35, 0), (r * .35, .006), (0, .007)], STEEL, 12, caps=False)
+        for a in range(6 if t.lod == 0 else 0):
+            bolt(t, (.106 * math.cos(a * 1.047), .106 * math.sin(a * 1.047), .021), (0, 0, 1), .008)
+    for s in (-1, 1):
+        t.decal("run_oil", (1.02, s * .46, .27), (-s, 0, 0), (0, 0, 1), .22, .14, bend=True)
     with t.at(1.16, 0, 0):
         for a in (-.9, .9):
             bolt(t, (.34 * math.cos(a), .34 * math.sin(a), .05), (0, 0, 1), .032)
@@ -553,11 +592,11 @@ def motor(t, n):
         else:
             t.turn([(.27, .04), (.33, .05), (.345, .08), (.345, .20), (.32, .24), (.315, .27)], enamel, 40, caps=False)
             t.turn([(.31, .20), (.31, 1.0)], enamel.dark(.6), 32, caps=False)
-        t.turn([(.36, .25), (.415, .255), (.425, .27), (.425, .49), (.415, .505), (.36, .51)], SUN, 40, caps=False, smooth=30)        # clamp of the arm
+        t.turn([(.36, .49), (.395, .492), (.405, .50), (.405, .535), (.395, .545), (.36, .547)], SUN, 40, caps=False, smooth=30)        # clamp of the arm
         for i in range(36 if t.lod == 0 else 0):
             a = 2 * math.pi * i / 36
             with t.on((0, 0, 0), (math.cos(a), math.sin(a), 0), (-math.sin(a), math.cos(a), 0)):
-                t.box(.30, .392, -.009, .009, .53, .985, enamel, e=0, skip=("x-",))
+                t.box(.30, .392, -.009, .009, .547, .985, enamel, e=0, skip=("x-",))
         t.turn([(.36, .97), (.395, .975), (.405, .99), (.405, 1.09), (.395, 1.13), (.37, 1.163), (.335, 1.18), (.30, 1.18), (.29, 1.165), (.29, 1.12), (0, 1.12)], enamel, 40, caps=False, smooth=50, sts=[enamel] * 8 + [BLACKP] * 2)
         t.turn([(.406, 1.03), (.410, 1.035), (.410, 1.065), (.406, 1.07)], RED, 40, caps=False)
         for r in (.10, .16, .22, .28) if t.lod == 0 else ():     # grille of the fan
@@ -605,20 +644,60 @@ def camp_spindle(t):
                 t.turn([(.055, .03), (.045, .075), (0, .08)], BRASS, 6, caps=False, smooth=0)
             t.decal("s_oel", (-.20, .59, .68), (-1, -.3, 0), (0, -.5, 1), .22, bend=True, lift=.01)
         motor(t, n)
-        coil(t, .262, .94, 3.62, .235, POLISH, GREASE)
-        t.turn([(.27, .95), (.36, .955), (.38, .98), (.38, 1.03), (.35, 1.06), (.27, 1.07)], RUBBER, 28, smooth=40)        # wiper at the foot
-        t.turn([(.27, 2.93), (.40, 2.93), (.445, 2.96), (.445, 3.07), (.40, 3.10), (.27, 3.10)], BRASS, 6 if t.lod < 2 else 15, smooth=0)      # six-sided brass nut
-        # nut: red wiper ring, barrel, flange that is screwed to the seat
-        t.turn([(.27, 3.10), (.34, 3.11), (.35, 3.13), (.35, 3.22), (.34, 3.25), (.27, 3.25)], RED, 28, smooth=40)
-        nut = [(.30, 3.24), (.42, 3.24), (.45, 3.28), (.45, 3.66), (.58, 3.69), (.605, 3.72), (.605, 3.85), (.58, 3.88), (.44, 3.90), (.40, 3.93), (.40, 3.985), (.385, 4.0), (.31, 4.0), (.295, 3.985), (.295, 3.93), (0, 3.93)]
-        t.turn(nut if t.lod < 2 else [(.45, 3.24), (.45, 3.66), (.605, 3.72), (.605, 3.85), (.40, 4.0)], SUN, 26, smooth=35)
+        coil(t, .262, .94, 3.62, .235, POLISH.but(scale=1), GREASE)
+        t.turn([(.27, .95), (.36, .955), (.38, .98), (.38, 1.03), (.35, 1.06), (.27, 1.07)], RUBBER, 36, smooth=40)        # wiper at the foot
+        m = (48, 20, 8)[t.lod]                              # what it wiped off: a roll of old grease that runs down over the foot
+        blobs = lambda a, k: 1 + k * (math.sin(3 * a + 1) + .7 * math.sin(7 * a) + .5 * math.sin(13 * a + 2))      # noqa: E731
+        t.loft([[(q * blobs(a, k) * math.cos(a), q * blobs(a, k) * math.sin(a), z + dz * math.sin(5 * a)) for a in [2 * math.pi * i / m for i in range(m)]]
+                for q, k, z, dz in ((.345, .015, 1.050, 0), (.335, .02, 1.085, .006), (.300, .02, 1.112, .010), (.240, .01, 1.118, .010), (.195, 0, 1.10, 0))], GREASE, smooth=80, caps=(False, False))
+        slope = [(.345, 1.075), (.386, 1.03), (.392, .965), (.392, .895), (.43, .868), (.485, .848), (.525, .80), (.565, .755), (.592, .655), (.624, .565)]
+        for i, (a, e) in enumerate(((31, 8), (52, 5), (112, 6), (163, 8), (181, 4), (232, 9), (296, 5), (325, 7))):      # drips, thick at the end
+            p = [((q + .002) * math.cos(math.radians(a + 1.5 * math.sin(j + i))), (q + .002) * math.sin(math.radians(a + 1.5 * math.sin(j + i))), z) for j, (q, z) in enumerate(slope[:e])]
+            w = .008 + .004 * (i % 3)
+            t.tube(spline(p, 2), [w * (2.2 if j == 0 else .9 + .1 * math.sin(j) if j < 2 * e - 4 else (1.15, 1.35, .7)[j - 2 * e + 4]) for j in range(2 * e - 1)], GREASE, 9)
+        # lock nut of brass: six flats, corners turned off above and below
+        flats = [(.455 * math.cos(math.pi / 3 * i), .455 * math.sin(math.pi / 3 * i)) for i in range(6)]
+        if t.lod < 2:
+            hexa = soften(flats, .05, 4)
+            t.loft([[(x * f, y * f, z) for x, y in hexa] for z, f in ((2.90, .80), (2.925, .965), (2.945, 1), (3.075, 1), (3.095, .965), (3.115, .80))], BRASS, smooth=32)
+            for i in range(6):
+                a = math.pi / 3 * (i + .5)
+                with t.on((.394 * math.cos(a), .394 * math.sin(a), 3.01), (-math.sin(a), math.cos(a), 0), (0, 0, 1)):
+                    t.decal("m_scuff", (0, 0, .002), (1, 0, 0), (0, 1, 0), .38, .12)
+        else:
+            t.turn([(.27, 2.93), (.445, 2.95), (.445, 3.07), (.27, 3.10)], BRASS, 15)
+        # head: wiper, cast barrel with ribs up to the flange that is screwed to the seat
+        n0 = len(t.F)
+        t.turn([(.27, 3.10), (.34, 3.11), (.35, 3.13), (.35, 3.20), (.34, 3.23), (.27, 3.23)], RED, 36, smooth=40)
+        nut = [(.30, 3.20), (.385, 3.20), (.410, 3.215), (.418, 3.245), (.410, 3.275), (.40, 3.29), (.425, 3.66), (.455, 3.700), (.58, 3.715), (.605, 3.735), (.605, 3.85), (.58, 3.875), (.44, 3.885), (.40, 3.90), (.40, 3.985), (.385, 4.0), (.31, 4.0), (.295, 3.985), (.295, 3.93), (0, 3.93)]
+        t.turn(nut if t.lod < 2 else [(.41, 3.22), (.42, 3.66), (.605, 3.72), (.605, 3.85), (.40, 4.0)], SUN, 40, smooth=35)
         t.turn([(.262, 3.92), (.262, 3.96), (.235, 3.985), (.05, 3.985), (.03, 3.965), (0, 3.965)], POLISH, 28, caps=False, smooth=40)      # upper end of the spindle
-        for i in range(6):
-            a = math.pi / 3 * i + .5
-            bolt(t, (.515 * math.cos(a), .515 * math.sin(a), 3.69), (0, 0, -1), .045)
-            with t.on((.45 * math.cos(a), .45 * math.sin(a), 3.47), (-math.sin(a), math.cos(a), 0), (0, 0, 1)):
-                t.box(-.05, .05, -.13, .13, -.02, .035, SUN, e=.015)        # claws for the giant spanner
-        t.rod((.44, 0, 3.36), (.53, 0, 3.36), .03, STEEL, 8)                # grease nipple
+        for i in range(9):
+            a = 2 * math.pi * (i + .5) / 9
+            if i % 3 == 1:                                  # every third one gives way to the name plate
+                P = lambda u, z: ((.462 + .012 * (z - 3.47)) * math.cos(u), (.462 + .012 * (z - 3.47)) * math.sin(u), z)      # noqa: E731
+                w = .62
+                with t.at(0, 0, 0, yaw=math.degrees(a)):
+                    t.turn([(.40, 3.325), (.452, 3.330), (.460, 3.340), (.460, 3.600), (.452, 3.610), (.40, 3.615)], BLACKP, 24, caps=False, arc=(-math.degrees(w) - 3, math.degrees(w) + 3))
+                    for u in (-w - .05, w + .05):           # its thick ends with a screw each
+                        with t.at(0, 0, 0, yaw=math.degrees(u)):
+                            t.box(.40, .470, -.030, .030, 3.33, 3.61, SUN, e=.010)
+                            for z in (3.38, 3.56):
+                                bolt(t, (.470, 0, z), (1, 0, 0), .014)
+                band(t, "c_speedseat", lambda u, z: P(u, z), a - w, a + w, 3.335, 3.605, 14)
+                continue
+            with t.on((0, 0, 0), (math.cos(a), math.sin(a), 0), (0, 0, 1)):
+                t.plate(soften([(.38, 3.28), (.440, 3.28), (.455, 3.42), (.50, 3.60), (.585, 3.69), (.585, 3.74), (.38, 3.74)], .03, 2), .046, SUN, z=-.023, e=.012)
+        scuff(t, n0, .05)
+        for i in range(12):                                 # screws of the flange, with their nuts above
+            a = math.pi / 6 * i + .087
+            if t.lod == 0:
+                with t.at(.535 * math.cos(a), .535 * math.sin(a), 0):
+                    t.turn([(.046, 3.712), (.046, 3.700), (.032, 3.700), (.032, 3.668), (.026, 3.662), (0, 3.662)], STEEL, 6, caps=False, smooth=0)
+                    t.turn([(.040, 3.872), (.040, 3.886), (.030, 3.886), (.030, 3.912), (.016, 3.914), (.016, 3.930), (0, 3.932)], STEEL, 6, caps=False, smooth=0)
+        c, q = math.cos(.35), math.sin(.35)
+        t.rod((.40 * c, .40 * q, 3.245), (.475 * c, .475 * q, 3.245), .020, BRASS, 10)      # grease nipple
+        t.ball((.487 * c, .487 * q, 3.245), .020, BRASS, 10)
         t.solid([(x, y, z) for x in (-.5, .5) for y in (-.5, .5) for z in (0, 4)])
 
 

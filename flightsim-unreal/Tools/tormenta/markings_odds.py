@@ -4,9 +4,9 @@ import math
 INK, CREAM = (30, 28, 25, 255), (226, 220, 198, 255)
 PAPERS = ("gesucht", "dienst", "tanz", "speise", "entlaufen", "befehl", "urlaub", "socke")
 ROWS = [
-    (128, [(f"p_{n}", 96, f"@{n}", None, None) for n in PAPERS] + [("o_punkte", 192, "@punkte", None, None), ("o_schwimm", 512, "SCHWIMMEN NUR AUF BEFEHL", "w", "b"), ("o_brett", 384, "SCHWARZES BRETT", "w", "o"), ("dn800", 192, "DN 800", "k", None)]),
+    (128, [(f"p_{n}", 96, f"@{n}", None, None) for n in PAPERS] + [("o_punkte", 192, "@punkte", None, None), ("o_schwimm", 384, "SCHWIMMEN NUR AUF BEFEHL", "w", "b"), ("o_draht", 128, "@draht", None, None), ("o_brett", 384, "SCHWARZES BRETT", "w", "o"), ("dn800", 192, "DN 800", "k", None)]),
     (64, [("o_beton", 512, "FRISCHER BETON · NICHT HÜPFEN", "k", "y"), ("o_sand", 512, "LÖSCHSAND · KEIN KATZENKLO", "w", "r"), ("o_grill", 512, "GRILLMEISTER VOM DIENST", "k", "y"), ("o_zwerge", 512, "1. ZWERGENKOMPANIE", "w", "o")]),
-    (64, [("o_belegt", 256, "BELEGT", "r", "w"), ("o_frei", 256, "FREI", "w", "o"), ("o_general", 256, "GENERAL", "k", "y"), ("o_nicht", 256, "NICHT BETRETEN", "k", "y"), ("o_beet", 384, "BLUMEN SIND ZU GRÜSSEN", "w", "o"), ("o_trink", 384, "TRINKWASSER (MEISTENS)", "w", "b"), ("o_zement", 256, "ZEMENT 25 kg", "b", None)]),
+    (64, [("o_belegt", 256, "BELEGT", "r", "w"), ("o_frei", 256, "FREI", "w", "o"), ("o_general", 256, "GENERAL", "k", "y"), ("o_zement", 256, "ZEMENT 25 kg", "b", None), ("o_beet", 384, "BLUMEN SIND ZU GRÜSSEN", "w", "o"), ("o_trink", 384, "TRINKWASSER (MEISTENS)", "w", "b"), ("o_nicht", 256, "NICHT BETRETEN", "k", "y")]),
 ]
 
 
@@ -24,6 +24,17 @@ def draw(d, name, x, y, w, h, font):
         for i in range(n):
             v = v0 + (v1 - v0) * i / max(1, n - 1)
             d.line(P((.1, v), (.9 - .13 * (i * 7 % 3), v)), fill=ink, width=3)
+    if name == "draht":                                          # chicken wire, 4 x 4 meshes, fits to itself on all sides
+        n, a, wire = 4, .30, (168, 170, 166, 255)
+        for j in range(n):
+            for i in range(-1, n + 1):
+                u = i + (.25 if j % 2 else .75)
+                for (p, q), (r, s) in (((u, j + a), (u, j + 1)), ((u, j + a), (u - .5, j)), ((u, j + a), (u + .5, j))):
+                    if max(p, r) < 0 or min(p, r) > n:
+                        continue
+                    e = [(min(max(c, 0), n), q + (s - q) * ((min(max(c, 0), n) - p) / (r - p) if r != p else e_)) for c, e_ in ((p, 0), (r, 1))]
+                    d.line(P(*[(c / n, v / n) for c, v in e]), fill=wire, width=3 if p == r else 2)
+        return
     paper = {"tanz": (222, 140, 40, 255), "socke": (232, 204, 92, 255), "urlaub": (120, 176, 190, 255), "punkte": (34, 44, 38, 255)}.get(name, CREAM)
     d.rectangle((x, y, x + w - 1, y + h - 1), fill=paper)
     if name == "gesucht":

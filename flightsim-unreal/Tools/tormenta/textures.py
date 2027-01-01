@@ -514,14 +514,19 @@ def main(only=None):
         return c * 1.2, 1 - joint * .6, -joint * .008 + (f - .5) * .005, .90 + (f - .5) * .1, 1 - .35 * joint
 
     def cast(m):                                        # smooth precast concrete: no boards, pores, a few broken spots with gravel
-        a, b, f, p = fbm(3, 191), fbm(14, 192), fbm(150, 193, 3), fbm(95, 194, 2)
-        pore = step(.735, .76, p * .82 + a * .18)
-        chip = step(.700, .712, b * .80 + f * .20)
-        gravel = step(.50, .58, fbm(70, 195, 2))
-        lum = .58 * (1 + (a - .5) * .42 + (b - .5) * .22 + (f - .5) * .20) * (1 - .40 * pore)
-        c = lum[..., None] * col(1, .975, .92)
-        c = mixc(c, mixc(np.ones((S, S, 1)) * col(.30, .275, .235), col(.50, .47, .42), gravel), chip)
-        return c * 1.45, np.ones((S, S)) * .85, (f - .5) * .0016 + (b - .5) * .0015 - pore * .003 - chip * (.004 - .003 * gravel), .86 + (f - .5) * .12, 1 - .45 * pore - .15 * chip
+        a, b, f = fbm(3, 191), fbm(14, 192), fbm(150, 193, 3)
+        pore, g = np.zeros((S, S), np.float32), np.random.default_rng(194)
+        for k in range(260):                            # small round air holes, some larger
+            x, y, r = g.random(), g.random(), .7 + 2.3 * g.random() ** 4
+            n = int(r * 3) + 2
+            ix, iy = np.arange(int(x * S) - n, int(x * S) + n + 1) % S, np.arange(int(y * S) - n, int(y * S) + n + 1) % S
+            d = np.hypot(np.arange(-n, n + 1)[None, :], np.arange(-n, n + 1)[:, None] * 1.15)
+            pore[np.ix_(iy, ix)] = np.maximum(pore[np.ix_(iy, ix)], np.clip(r + .6 - d, 0, 1))
+        run = step(.52, .80, noise(26, 195, S, .22) * .6 + noise(5, 196, S, .5) * .4)             # water from above
+        cloud = step(.50, .74, a * .7 + b * .3)
+        lum = .60 * (1 + (a - .5) * .34 + (b - .5) * .16 + (f - .5) * .13) * (1 - .50 * pore) * (1 - .17 * run) * (1 - .13 * cloud)
+        c = mixc(lum[..., None] * col(1, .975, .92), lum[..., None] * col(.94, .90, .76), cloud * .7)
+        return c * 1.45, np.ones((S, S)) * .85, (f - .5) * .0009 + (b - .5) * .0012 - pore * .0022, .84 + (f - .5) * .12, 1 - .45 * pore
 
     def log(m):                                         # peeled round wood, x along, y round; same colours as wood
         a, f = fbm(3, 201), fbm(120, 202, 2)
@@ -541,7 +546,7 @@ def main(only=None):
             dx = ((X - x0) % 1) / L
             dy = (Y - y0 + (noise(5, 220 + k, S, .2) - .5) * .05 + .5) % 1 - .5
             crack = np.maximum(crack, np.where(dx < 1, np.exp(-(np.abs(dy) * S / (.6 + 2.6 * np.sin(math.pi * np.clip(dx, 0, 1)))) ** 2), 0))
-        bark = step(.625, .645, fbm(5, 208) * .72 + fib * .28)
+        bark = step(.660, .680, fbm(5, 208) * .72 + fib * .28) * .8
         base = mixc(np.ones((S, S, 1)) * col(.33, .225, .135), col(.37, .325, .26), step(.35, .65, a))
         c = base * ((.84 + .18 * rings) * (.74 + .52 * fib) * (1 - .72 * crack) * (1 - .55 * knot))[..., None]
         c = mixc(c, col(.155, .105, .070) * (.55 + .9 * f)[..., None], bark * .9)
@@ -558,7 +563,7 @@ def main(only=None):
             d = np.abs((w - q - .04 * np.sin(r * 22) + math.pi) % (2 * math.pi) - math.pi) * r * S
             crack = np.maximum(crack, np.exp(-(d / (.8 + b * r / .47)) ** 2) * (r < L) * (r > .01))
         rim = step(.435, .465, np.hypot(X - .5, Y - .5))
-        c = mixc(np.ones((S, S, 1)) * col(.40, .30, .19), col(.30, .215, .13), rings * .7 + .3 * step(.25, .05, r))
+        c = mixc(np.ones((S, S, 1)) * col(.40, .30, .19), col(.22, .145, .08), rings * .75 + .25 * step(.25, .05, r))
         c = c * ((.75 + .5 * f) * (1 - .75 * crack) * (1 - .55 * rim))[..., None]
         return c, np.zeros((S, S)), (f - .5) * .0015 + rings * .0006 - crack * .006, .86 + 0 * f, 1 - .5 * crack
 

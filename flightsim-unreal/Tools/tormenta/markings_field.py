@@ -1,9 +1,9 @@
 """Own markings of the training ground and the defences (textures.py puts them into T_Decals)."""
 ROWS = [
-    (160, [("f_general", 160, "@general", None, None), ("f_kokos", 160, "@kokos", None, None), ("f_roman", 128, "@roman", None, None), ("f_zahn", 160, "@zahn", None, None), ("f_tempo5", 128, "@tempo5", None, None),
+    (160, [("f_general", 160, "@general", None, None), ("f_kokos", 160, "@kokos", None, None), ("f_zahn", 160, "@zahn", None, None),
            ("f_bahn", 320, "@HINDERNISBAHN|GEJAMMERT WIRD|ERST AB NR. 4", None, None), ("f_schiess", 320, "@SCHIESSBAHN|DER FLAMINGO HAT|ANGEFANGEN", None, None),
-           ("f_sperr", 320, "@SPERRGEBIET|AUSSER FREITAGS|(KARAOKE)", None, None), ("f_schlamm", 320, "@SCHLAMMBAD|KURTAXE ENTFÄLLT", None, None)]),
-    (96, [("f_abwehr", 512, "KOKOSABWEHR", "k", "y"), ("f_sirene", 512, "SIRENE: NUR BEI KUCHEN", "w", "r"), ("f_schritt", 512, "SCHRITTTEMPO · SCHILDKRÖTEN", "k", "y"), ("f_seife", 512, "SEIFENLAUGE", "k", "w")]),
+           ("f_sperr", 320, "@SPERRGEBIET|AUSSER FREITAGS|(KARAOKE)", None, None), ("f_schlamm", 320, "@SCHLAMMBAD|KURTAXE ENTFÄLLT", None, None), ("f_sirene", 288, "@SIRENE|NUR BEI KUCHEN", None, None)]),
+    (96, [("f_abwehr", 512, "KOKOSABWEHR", "k", "y"), ("f_roman", 80, "@roman", None, None), ("f_seife", 512, "SEIFENLAUGE", "k", "w")]),
 ]
 K, W, R = (26, 25, 22, 255), (226, 224, 212, 255), (168, 30, 24, 255)
 
@@ -52,9 +52,3 @@ def draw(d, name, x, y, w, h, font):
         d.arc((x + .08 * w, y - .30 * h, x + .92 * w, y + .72 * h), 15, 165, fill=K, width=24)
         for s in (-1, 1):
             oval(.5 + s * .18, .22, .085, .13, fill=K)
-    elif name == "tempo5":                                      # speed limit: 5, with a tortoise below
-        d.text((x + .5 * w, y + .36 * h), "5", font=font(int(h * .62)), fill=K, anchor="mm")
-        d.chord((x + .24 * w, y + .66 * h, x + .70 * w, y + 1.06 * h), 180, 360, fill=K)
-        oval(.77, .80, .07, .055, fill=K)
-        for a in (.34, .58):
-            d.rectangle((x + a * w, y + .84 * h, x + (a + .07) * w, y + .92 * h), fill=K)
