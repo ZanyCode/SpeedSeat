@@ -338,7 +338,7 @@ FCampOrders FCampaign::TakeOrders()
 
 FVector FCampaign::PlacePos(ECampPlace P, const FCampMap& Map) const
 {
-	return P == ECampPlace::Boss ? Seat.Pos : Map[P];
+	return P == ECampPlace::Boss ? Seat.Middle() : Map[P];
 }
 
 namespace
@@ -522,10 +522,10 @@ int32 FFlyingSeat::Left() const
 
 FVector FFlyingSeat::SpindlePos(int32 I) const
 {
-	// Pos = middle of its base; the spindles stand 3 m from there
+	// Pos = middle of its base; the spindles stand 3 m from there, times its size
 	static const FVector Body[Spindles] = { FVector(3, -3, 0), FVector(3, 3, 0), FVector(-3, 0, 0) };
 	const FQuat Q = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(HeadingDeg)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(PitchDeg)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(RollDeg));
-	return Pos + Q.RotateVector(Body[I]);
+	return Pos + Q.RotateVector(Body[I] * double(Size));
 }
 
 int32 FFlyingSeat::Tick(float Dt, const FVector& Player, const FVector& PlayerVel)
@@ -552,24 +552,25 @@ int32 FFlyingSeat::Tick(float Dt, const FVector& Player, const FVector& PlayerVe
 	RollDeg = FMath::FInterpTo(RollDeg, 20.f * (Fr - Fl) + 4.f * FMath::Sin(Time * 0.9f) + Wob, Dt, 3.f);
 
 	// tins, thrown to where the player will be if it flies straight on
-	const float Dist = float((Player - Pos).Size());
+	const FVector From = Middle();
+	const float Dist = float((Player - From).Size());
 	Warning = 0.f;
-	if (N > 0 && Tumble <= 0.f && Dist < 1800.f)
+	if (N > 0 && Tumble <= 0.f && Dist < ThrowsWithin)
 	{
 		Reload -= Dt;
 		Warning = FMath::Clamp(1.f - Reload / 1.5f, 0.f, 1.f);
 		if (Reload <= 0.f)
 		{
 			Reload = N == 3 ? 7.f : N == 2 ? 5.5f : 4.5f;
-			// time to meet: |Player + V t - Pos| = TinSpeed t, in a few steps; not if the player flies away too fast
+			// time to meet: |Player + V t - From| = TinSpeed t, in a few steps; not if the player flies away too fast
 			float T = Dist / TinSpeed;
-			for (int32 i = 0; i < 8; ++i) T = FMath::Min(float((Player + PlayerVel * T - Pos).Size()) / TinSpeed, TinLife);
-			const FVector Aim = (Player + PlayerVel * T - Pos).GetSafeNormal();
+			for (int32 i = 0; i < 8; ++i) T = FMath::Min(float((Player + PlayerVel * T - From).Size()) / TinSpeed, TinLife);
+			const FVector Aim = (Player + PlayerVel * T - From).GetSafeNormal();
 			FVector Side = FVector::CrossProduct(Aim, FVector(0, 0, 1)).GetSafeNormal();
 			for (int32 i = -(4 - N) / 2; i <= (4 - N) / 2; ++i)      // one, then three beside each other
 			{
 				const FVector Dir = (Aim + Side * (0.07 * i)).GetSafeNormal();
-				Tins.Add({ Pos, Dir * TinSpeed, 0.f });
+				Tins.Add({ From, Dir * TinSpeed, 0.f });
 			}
 		}
 	}

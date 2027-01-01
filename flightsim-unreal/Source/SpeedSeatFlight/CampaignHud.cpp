@@ -136,7 +136,7 @@ void AFlightHUD::DrawCampaign(ACessnaPawn* P)
 		const FCampStep& T = G.Step();
 		// ---- where it goes: rings in the air for what has to be flown through, an arrow for everything else
 		const APlayerCameraManager* Cam = GetOwningPlayerController() ? GetOwningPlayerController()->PlayerCameraManager : nullptr;
-		if (G.bMarker && Cam)
+		if (G.bMarker && Cam && !(D->IsTitle() && T.Goal == ECampGoal::Boss))      // first the name of the mission, then the one of the target
 		{
 			const bool bRing = T.Goal == ECampGoal::Route, bBoss = T.Goal == ECampGoal::Boss;
 			const FVector At = D->MarkerUe() + FVector(0, 0, bRing || bBoss ? 0.0 : 250.0);
@@ -208,7 +208,7 @@ void AFlightHUD::DrawCampaign(ACessnaPawn* P)
 		if (bSeen) Bar(TEXT("Das Radar sieht dich: tiefer!"), G.Seen, Warn);
 
 		// ---- the name of the mission at its beginning
-		if (G.StepIndex == 0 && G.Tries == 1 && G.Time < 5.f)
+		if (D->IsTitle())
 		{
 			const float A = FMath::Clamp(FMath::Min(G.Time * 2.f, 5.f - G.Time), 0.f, 1.f);
 			Label(FString::Printf(TEXT("Mission %d"), G.Mission + 1), Cx, FullH * 0.24f, 26.f, Fade(Accent, A), true, 0.5f, 1.f);
