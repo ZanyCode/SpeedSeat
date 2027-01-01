@@ -2,6 +2,7 @@
 #include "CessnaPawn.h"
 #include "FlightDayNight.h"
 #include "FlightHUD.h"
+#include "FlightObstacles.h"
 #include "FootState.h"
 #include "FootRules.h"
 #include "FortCombat.h"
@@ -206,10 +207,21 @@ void UCampaignDirector::Tick(float Dt)
 	FCampSense Now = Sense(*P);
 	if (Tour > 0.f) TourSense(Now);
 	const int32 TinsHit = Game.HitsTaken;
+	const bool bFought = Game.Seat.bActive;
 	Game.Tick(Dt, Now, FCampMap::Islands());
 	if (bHunt && Game.Seat.bActive && Game.HitsTaken > TinsHit) { P->HitByRocket(false); Sound(TEXT("clank")); Sound(TEXT("hurt"), 0.6f); }
 	if (Props && (Game.StepIndex != StepBefore || Game.Phase == ECampPhase::Won)) Props->Press(Before);
 	RunHunt(Dt, *P);
+	if (bFought && !Game.Seat.bActive && Game.Seat.Left() == 0)
+	{
+		Falling = Game.Seat;
+		Falling.bActive = true;
+		Falling.Tins.Reset();
+	}
+	if (Falling.bActive) Fall(Dt);
+	// the jeep stands on a slope when he is to get out: it does not roll away under him
+	if (Game.Phase == ECampPhase::Playing && Game.Step().Goal == ECampGoal::GetOut && P->IsJeep())
+		P->Model.Controls.bParkingBrake = P->Model.VelBody.Size() < 3.0 && P->Model.Controls.Throttle < 0.1f;
 
 	// what it has just said or decided
 	if (Game.Phase != LastPhase)
@@ -262,6 +274,7 @@ void UCampaignDirector::Obey(const FCampOrders& O, ACessnaPawn& P)
 		UFortCombat::Rearm(this);
 		if (HourBefore >= 0.f) AFlightDayNight::SetHour(HourBefore);
 		HourBefore = -1.f;
+		Falling.bActive = false;
 		if (Props) { Props->Destroy(); Props = nullptr; }
 		LastPhase = ECampPhase::Off;
 		LastStep = -1;
@@ -276,6 +289,7 @@ void UCampaignDirector::Obey(const FCampOrders& O, ACessnaPawn& P)
 	if (O.bPlace)
 	{
 		EndHunt();
+		if (Falling.bActive) { Falling.bActive = false; if (Props) Props->Show(Falling); }
 		Goal = O.Start;
 		Move = EMove::Darken;
 		MoveFor = 0.f;
@@ -333,8 +347,18 @@ bool UCampaignDirector::Arrive(ACessnaPawn& P)
 
 // ------------------------------------------------------------------ -campaigntour ---
 
-void UCampaignDirector::TourPlace(const ACessnaPawn& P)
+/** The jet behind the seat, on the same course. */
+void UCampaignDirector::TourBehind(const FFlyingSeat& S, float Far, float Lower, ACessnaPawn& P) const
 {
+	const FVector Along = FVector(S.Vel.X, S.Vel.Y, 0).GetSafeNormal();
+	const float Heading = FMath::RadiansToDegrees(float(FMath::Atan2(Along.Y, Along.X)));
+	P.PlaceForCampaign(ECraft::Jet, S.Pos - Along * Far + FVector(0, 0, Lower), Heading, true);
+}
+
+void UCampaignDirector::TourPlace(ACessnaPawn& P)
+{
+	TourPart = -1;
+	if (Game.Phase == ECampPhase::Playing && Falling.bActive) { TourBehind(Falling, 500.f, 120.f, P); return; }
 	if (Game.Phase != ECampPhase::Playing) return;
 	const FCampStep& T = Game.Step();
 	if (T.Start.bSet && !T.Start.bOnlyAgain) return;      // goes there anyway
@@ -343,6 +367,7 @@ void UCampaignDirector::TourPlace(const ACessnaPawn& P)
 	{
 		To.Craft = P.Craft();
 		To.Place = T.Place;
+		To.HeadingDeg = 90.f;      // along the runway
 		// who is to get out has landed before
 		if (T.Goal == ECampGoal::GetOut && Game.StepIndex > 0) To.Place = Game.Current().Steps[Game.StepIndex - 1].Place;
 		if (To.Place == ECampPlace::None || To.Place == ECampPlace::Boss || T.Goal == ECampGoal::Leave || To.Craft == ECraft::Toy) return;
@@ -378,7 +403,27 @@ bool UCampaignDirector::TourOn(float Dt, ACessnaPawn& P)
 	if (Game.Phase == ECampPhase::Playing && Move == EMove::None)
 	{
 		if (P.IsWalker()) P.TurnWalk(Dt * 360.f / Tour, 0.f);      // once all the way round
-		if (StepFor < Tour) return false;
+		const ECampGoal Now = Game.Step().Goal;
+		if (Now == ECampGoal::Boss)
+		{
+			// whole, with two spindles, with one; then the last one breaks and it falls
+			const int32 Part = FMath::FloorToInt32(StepFor / Tour);
+			if (Part == TourPart || !Game.Seat.bActive) return false;
+			TourPart = Part;
+			if (Part > 0 && Game.Seat.Left() > 0)
+			{
+				const int32 I = FFlyingSeat::Spindles - Game.Seat.Left();
+				Game.Seat.Tumble = 0.f;
+				const FVector At = Game.Seat.SpindlePos(I);
+				Game.Seat.Hit(At, FFlyingSeat::SpindleHealth);
+				if (UFortState* S = UFortState::Get(this)) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(At), 30.f);
+			}
+			UE_LOG(LogTemp, Display, TEXT("Campaign tour: %s/%s %d spindles left"), Game.Current().Key, Game.Step().Key, Game.Seat.Left());
+			if (Game.Seat.Left() > 0) TourBehind(Game.Seat, 450.f, 15.f, P);
+			return false;
+		}
+		// the soldiers first have to run there from their doors; a fall from 600 m takes its time as well
+		if (StepFor < Tour * (Now == ECampGoal::Soldiers ? 4.f : Falling.bActive ? 3.f : 1.f)) return false;
 		const FVector At = P.Model.PosNed - FCampMap::Islands()[ECampPlace::Island];
 		UE_LOG(LogTemp, Display, TEXT("Campaign tour: %s/%s %s at %.0f north, %.0f east, %.1f m, %.1f m above the ground%s%s"), Game.Current().Key, Game.Step().Key, CraftInfo(P.Craft()).Key,
 			At.X, At.Y, -At.Z, P.AltitudeAglM, P.Model.bOnGround ? TEXT(", stands") : TEXT(""), P.Model.bCrashed ? TEXT(", CRASHED") : TEXT(""));
@@ -413,11 +458,10 @@ void UCampaignDirector::RunHunt(float Dt, ACessnaPawn& P)
 		bHunt = true;
 		Hunt.Start();
 		SitesBefore = S->Sites;
-		S->bPosed = true;
-		S->bHostile = true;
 		S->Warning = 0;
 		S->Threats.Reset();
 	}
+	S->bPosed = S->bHostile = true;      // every frame: the scene behind the menu changes them too
 	FFortPlayer Q = FFortPilot::Player(P.Model);
 	Q.Height = P.AltitudeAglM;
 	Q.bFireMissile = P.Input.WasPressed("fire_missile");
@@ -459,6 +503,30 @@ void UCampaignDirector::RunHunt(float Dt, ACessnaPawn& P)
 	S->Arms.bCannonOn = A.bCannonOn;
 	S->Arms.Aim = A.Aim * 100.0;
 	if (Props) Props->Show(Game.Seat);
+}
+
+/** Without spindles it is only an armchair: it tumbles down, smoking, and ends with a great bang. */
+void UCampaignDirector::Fall(float Dt)
+{
+	UFortState* S = UFortState::Get(this);
+	const FVector From = Falling.Pos;
+	Falling.Vel.Z += 7.0 * Dt;
+	Falling.Pos += Falling.Vel * Dt;
+	Falling.PitchDeg += 55.f * Dt;
+	Falling.RollDeg += 80.f * Dt;
+	if ((Puff -= Dt) <= 0.f)
+	{
+		Puff = 0.35f;
+		if (S) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(Falling.Pos), 6.f);
+	}
+	FHitResult Hit;
+	const bool bGround = GetWorld()->LineTraceSingleByObjectType(Hit, ACessnaPawn::NedToUe(From), ACessnaPawn::NedToUe(Falling.Pos), FFlightObstacles::Solid(), FCollisionQueryParams(SCENE_QUERY_STAT(CampaignFall), false, Pawn()));
+	if (bGround || Falling.Pos.Z >= 0.0)
+	{
+		if (S) S->OnBlast.Broadcast(bGround ? FVector(Hit.ImpactPoint) : ACessnaPawn::NedToUe(Falling.Pos), 45.f);
+		Falling.bActive = false;
+	}
+	if (Props) Props->Show(Falling);
 }
 
 void UCampaignDirector::EndHunt()
@@ -619,7 +687,7 @@ void ACampaignProps::Press(ECampPlace Which)
 void ACampaignProps::Show(const FFlyingSeat& S)
 {
 	if (!bBuilt) return;
-	const bool bOn = S.bActive && S.Left() > 0;
+	const bool bOn = S.bActive;
 	if (Seat->IsVisible() != bOn) Seat->SetVisibility(bOn, true);
 	if (bOn)
 	{
@@ -627,7 +695,7 @@ void ACampaignProps::Show(const FFlyingSeat& S)
 		Seat->SetWorldLocationAndRotation(ACessnaPawn::NedToUe(S.Pos), FRotator(S.PitchDeg, S.HeadingDeg, S.RollDeg));
 		for (int32 i = 0; i < Spindles.Num(); ++i) if (Spindles[i]->IsVisible() != (S.Health[i] > 0.f)) Spindles[i]->SetVisibility(S.Health[i] > 0.f, true);
 		const float T = float(GetWorld()->GetTimeSeconds());
-		for (int32 i = 0; i < Flames.Num(); ++i) Flames[i]->SetRelativeScale3D(FVector(1.0, 1.0, 2.6 + 0.7 * FMath::Sin(T * 31.f + i * 1.7f)));
+		for (int32 i = 0; i < Flames.Num(); ++i) Flames[i]->SetRelativeScale3D(FVector(1.0, 1.0, 2.6 + 0.7 * FMath::Sin(T * 31.f + i * 1.7f)) * (S.Left() > 0 ? 1.0 : 0.01));      // falling: the jets are out
 	}
 	for (int32 i = 0; i < Tins.Num(); ++i)
 	{

@@ -134,7 +134,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 			.Ends(Pauli, TEXT("Leutnant? Da fährt ein Auto. Ein ganz kleines."))
 			.Ends(Blitz, TEXT("Pauli, Sie haben seit neunzehn Stunden Dienst. Legen Sie sich hin."))
 			.Hint(Oma, TEXT("Immer dem Tunnel nach. Große Leute schauen nie nach unten."));
-		M.Step(TEXT("keller"), TEXT("Finde den Heizungskeller")).To(G::Touch, P::SecretSeat, 11.f)
+		M.Step(TEXT("keller"), TEXT("Finde den Heizungskeller")).To(G::Touch, P::SecretSeat, 5.f)
 			.Says(Oma, TEXT("Heizungskeller, ganz langweilig, kein Zutritt. Auf einer warmen Insel. Wer heizt denn hier?"))
 			.Ends(Oma, TEXT("Ach du meine Güte. Da steht er. Neun Meter vierzig. Der hat ja eine Leiter!"))
 			.Ends(Oma, TEXT("Und daneben, der Kleine … nein, das ist nur das Modell. Wo ist mein echter Stuhl?"))

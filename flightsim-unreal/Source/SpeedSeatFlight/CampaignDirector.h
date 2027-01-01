@@ -97,6 +97,7 @@ private:
 	float MoveFor = 0.f;
 	FSeatHunt Hunt;
 	bool bHunt = false;
+	FFlyingSeat Falling;                     // after its last spindle, until it hits the sea or the ground
 	TArray<FFortSite> SitesBefore;
 	int32 Hits = 0, Out = 0;
 	float HourBefore = -1.f, Puff = 0.f;
@@ -106,6 +107,7 @@ private:
 	FString StartWith;
 	float Tour = 0.f;                        // s for each step, 0 = no tour
 	bool bTourAll = false;
+	int32 TourPart = -1;                     // of the last fight: whole, one spindle less, two less
 	UPROPERTY() TObjectPtr<ACampaignProps> Props;
 
 	ACessnaPawn* Pawn() const;
@@ -115,8 +117,10 @@ private:
 	void SetMood(ECampMood M);
 	void RunHunt(float Dt, ACessnaPawn& P);
 	void EndHunt();
+	void Fall(float Dt);
+	void TourBehind(const FFlyingSeat& S, float Far, float Lower, ACessnaPawn& P) const;
 	/** -campaigntour: to the place of the new step, and on to the next one. True = over, the director does nothing more in this frame. */
-	void TourPlace(const ACessnaPawn& P);
+	void TourPlace(ACessnaPawn& P);
 	void TourSense(FCampSense& S) const;
 	bool TourOn(float Dt, ACessnaPawn& P);
 	void Load();
