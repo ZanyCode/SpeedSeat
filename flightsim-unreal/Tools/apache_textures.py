@@ -1,0 +1,586 @@
+"""Unwraps, bakes and paints the Apache, exports the FBX files and takes pictures. Called by build_apache.py.
+
+One atlas for everything outside. Blender bakes where each texel lies on the machine, which way it faces, what it is made of and how
+much sky it sees; the paint is then computed from these places, so that panel lines and dirt run on across the seams of the atlas.
+T_Apache_N is in DirectX style (green down), T_Apache_ORM = occlusion, roughness, metal.
+"""
+import math
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SIZE = 1024 if "--small" in sys.argv else 2048 if "--mid" in sys.argv else 4096
+# parts that would throw shade on others while the sky is baked are lifted away from them
+AWAY = {"Blade": (0, 30, 0), "TailRotor": (0, 20, 0), "Missile": (0, 40, 0), "Rocket": (0, 44, 0), "MainWheel": (0, 24, 0), "TailWheel": (0, 26, 0), "Hub": (0, 0, 0), "Radome": (0, 0, 0)}
+
+
+def principled(mat):
+    return next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+
+
+def new_mat(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    return m
+
+
+def unwrap(obs):
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o in obs)
+    bpy.context.view_layer.objects.active = obs[0]
+    for o in obs:
+        o.data.uv_layers.active_index = 0
+        o.data.uv_layers[0].active_render = True
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.2, scale_to_bounds=False)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=0.0010, shape_method="AABB")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    area = 0.0
+    for o in obs:
+        uv = np.empty(len(o.data.loops) * 2)
+        o.data.uv_layers[0].data.foreach_get("uv", uv)
+        uv = uv.reshape(-1, 2)
+        for p in o.data.polygons:
+            q = uv[list(p.loop_indices)]
+            x, y = q[:, 0], q[:, 1]
+            area += abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
+    print("atlas used: %.0f %%" % (area * 100))
+
+
+def bake(obs, what, size, samples=1):
+    img = bpy.data.images.new("bake_" + what, size, size, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    img.generated_color = (0, 0, 0, 0)
+    m = new_mat("bake_" + what)
+    nt = m.node_tree
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    if what != "AO":
+        em = nt.nodes.new("ShaderNodeEmission")
+        if what != "Normal":
+            src = nt.nodes.new("ShaderNodeVertexColor")
+            src.layer_name = what
+            nt.links.new(src.outputs[0], em.inputs[0])
+        else:
+            src = nt.nodes.new("ShaderNodeNewGeometry")
+            nt.links.new(src.outputs[what], em.inputs[0])
+        nt.links.new(em.outputs[0], out.inputs[0])
+    nt.nodes.active = tex
+    for o in obs:
+        o.data.materials.clear()
+        o.data.materials.append(m)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = samples
+    sc.cycles.use_denoising = False
+    sc.render.bake.margin = 0
+    bpy.ops.object.bake(type="AO" if what == "AO" else "EMIT", use_clear=False)
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    bpy.data.images.remove(img)
+    return a.reshape(size, size, 4)[::-1]      # row 0 = top
+
+
+def spread(mask, arrays, n):
+    """islands grow by n texels into the gaps"""
+    for _ in range(n):
+        if mask.all():
+            break
+        for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            m = np.roll(mask, d, ax)
+            new = m & ~mask
+            for a in arrays:
+                a[new] = np.roll(a, d, ax)[new]
+            mask = mask | new
+    return mask
+
+
+# ------------------------------------------------------------------ paint
+def smooth(x, a, b):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+class Noise:
+    def __init__(self, seed):
+        self.g = np.random.default_rng(seed).random((32, 32, 32), np.float32)
+
+    def __call__(self, x, y, z, f):
+        out = 0
+        q = [np.asarray(v * f, np.float32) for v in (x, y, z)]
+        i = [np.floor(v).astype(np.int32) for v in q]
+        t = [v - k for v, k in zip(q, i)]
+        t = [v * v * (3 - 2 * v) for v in t]
+        for a in (0, 1):
+            for b in (0, 1):
+                for c in (0, 1):
+                    w = (t[0] if a else 1 - t[0]) * (t[1] if b else 1 - t[1]) * (t[2] if c else 1 - t[2])
+                    out = out + w * self.g[(i[0] + a) & 31, (i[1] + b) & 31, (i[2] + c) & 31]
+        return out
+
+    def fbm(self, x, y, z, f, n=4):
+        s, w, t = 0, 0.5, 0
+        for k in range(n):
+            s = s + w * self(x + 3.1 * k, y + 7.7 * k, z + 1.3 * k, f * 2 ** k)
+            t += w
+            w /= 2
+        return s / t
+
+
+def words(text, size_px, font):
+    from PIL import Image, ImageDraw, ImageFont
+    f = ImageFont.truetype(font, size_px)
+    l, t, r, b = f.getbbox(text)
+    im = Image.new("L", (r - l + 8, b - t + 8), 0)
+    ImageDraw.Draw(im).text((4 - l, 4 - t), text, 255, font=f)
+    return np.asarray(im, np.float32) / 255
+
+
+def paint(P, N, kind, ao, KINDS, part_of):
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    nx, ny, nz = N[:, 0], N[:, 1], N[:, 2]
+    K = {k: kind == i for i, k in enumerate(KINDS)}
+    n1, n2 = Noise(3), Noise(8)
+    big, mid, fine = n1.fbm(x, y, z, 0.7, 4), n2.fbm(x, y, z, 4.0, 4), n1.fbm(x, y, z, 40.0, 3)
+    streak = n2.fbm(x * 1.0, y * 9, z * 9, 2.2, 4)      # drawn out along the machine by the wind
+    drip = n1.fbm(x * 9, y * 9, z * 0.9, 1.6, 4)
+    n = len(x)
+    col, rough, metal, hgt = np.zeros((n, 3), np.float32), np.full(n, 0.6, np.float32), np.zeros(n, np.float32), np.zeros(n, np.float32)
+
+    def put(k, c, r, m=0.0):
+        q = K[k]
+        col[q], rough[q], metal[q] = c, r, m
+    put("Paint", (0.098, 0.104, 0.062), 0.62)
+    put("Pod", (0.088, 0.096, 0.056), 0.58)
+    put("Walk", (0.030, 0.031, 0.027), 0.92)
+    put("Metal", (0.30, 0.29, 0.275), 0.42, 0.9)
+    put("Rubber", (0.020, 0.0195, 0.019), 0.88)
+    put("Black", (0.021, 0.0215, 0.022), 0.55)
+    put("Missile", (0.052, 0.058, 0.030), 0.50)
+    put("Seeker", (0.020, 0.021, 0.024), 0.16)
+    put("Lens", (0.012, 0.030, 0.040), 0.05)
+    put("Hot", (0.070, 0.060, 0.050), 0.78, 0.2)
+    put("Red", (0.62, 0.012, 0.010), 0.12)
+    put("Green", (0.010, 0.42, 0.10), 0.12)
+    put("White", (0.46, 0.46, 0.42), 0.45)
+    put("Blade", (0.019, 0.020, 0.0195), 0.66)
+    put("Hole", (0.0035, 0.0035, 0.0035), 0.95)
+    air = part_of == 0
+    skin = (K["Paint"] | K["Walk"] | K["Pod"])
+    # ---- panels of the airframe: joints at fixed places along the machine, and stringers between them
+    line = np.zeros(n, np.float32)
+    shade = np.zeros(n, np.float32)
+    W = 0.0055
+    up, side = np.abs(nz) > 0.72, np.abs(ny) > 0.45
+    rows = [4.30, 3.72, 3.18, 2.70, 2.05, 1.50, 0.98, 0.42, -0.20, -0.85, -1.45, -2.05, -2.62, -3.25, -4.05, -4.95, -5.90, -6.80, -7.62, -8.30]
+    wing_ = air & (np.abs(y) > 1.0) & (x > -1.5) & (x < 0.7) & (z > -0.62) & (z < -0.15)
+    fus = air & ~wing_ & (np.abs(y) < 1.4) & skin
+    cell = np.zeros(n, np.int32)
+    for i, r in enumerate(rows):
+        d = np.abs(x - r)
+        line = np.maximum(line, np.where(fus & (z < 2.2) & (np.abs(nx) < 0.9), smooth(d, W, W * 0.45), 0))
+        cell += (x > r).astype(np.int32)
+    def along(z0, x0, x1, tilt=0.0):
+        nonlocal line, cell
+        q = fus & side & (x > x0) & (x < x1)
+        at = z0 + tilt * (x - x0)
+        line = np.maximum(line, np.where(q, smooth(np.abs(z - at), W, W * 0.45), 0))
+        cell += np.where(fus & side & (z > at), 37, 0)
+    along(0.05, -3.2, 1.5)
+    along(-0.48, -2.6, 4.2)
+    along(0.62, -1.9, 0.5)
+    along(0.94, -1.2, 1.2)
+    along(-0.06, -8.2, -3.2, -0.055)
+    for s, r0 in ((1, 0.0), (-1, 0.0)):
+        q = wing_ & up & skin
+        for yy in (1.02, 1.42, 1.98, 2.45):
+            line = np.maximum(line, np.where(q, smooth(np.abs(np.abs(y) - yy), W, W * 0.45), 0))
+        for xx in (0.10, -0.55):
+            line = np.maximum(line, np.where(q, smooth(np.abs(x - xx), W, W * 0.45), 0))
+    fin = air & (x < -7.6) & (np.abs(ny) > 0.75) & (z > 0.55) & skin
+    for zz in (0.70, 1.15, 1.60, 2.05):
+        line = np.maximum(line, np.where(fin, smooth(np.abs(z - zz), W, W * 0.45), 0))
+    line = np.maximum(line, np.where(fin, smooth(np.abs(x - (-9.15 - 0.28 * (z - 0.6))), W, W * 0.45), 0))      # hinge of the trailing edge
+    # ---- doors and covers: rounded rectangles seen from the side or from above
+    def door(a0, a1, b0, b1, r, where, u, v, screws=0.11, sink=0.0):
+        nonlocal line, hgt
+        du, dv = np.abs(u - (a0 + a1) / 2) - (a1 - a0) / 2 + r, np.abs(v - (b0 + b1) / 2) - (b1 - b0) / 2 + r
+        d = np.hypot(np.maximum(du, 0), np.maximum(dv, 0)) + np.minimum(np.maximum(du, dv), 0) - r
+        line = np.maximum(line, np.where(where, smooth(np.abs(d), W * 0.9, W * 0.35), 0))
+        shade[:] = np.where(where & (d < 0), shade + 0.035 * math.sin(a0 * 91 + b0 * 37), shade)
+        if screws:
+            g = np.abs(d + 0.022)
+            per = np.where(du > dv, v, u)
+            k = np.abs((per / screws) % 1 - 0.5) * screws
+            dot = np.hypot(g, k)
+            rivet[:] = np.maximum(rivet, np.where(where, smooth(dot, 0.0075, 0.0045), 0))
+    rivet = np.zeros(n, np.float32)
+    sd = fus & side
+    for a in ((3.80, 4.20, -0.70, -0.42), (2.85, 3.55, -0.78, -0.40), (1.75, 2.60, -0.78, -0.40), (0.60, 1.35, -0.74, -0.42), (-0.70, -0.25, -0.40, -0.10), (-1.35, -0.95, -0.55, -0.15), (-2.45, -1.75, -0.30, 0.22),
+              (-3.85, -3.45, -0.22, 0.22), (-4.75, -4.25, -0.02, 0.28), (-7.35, -6.95, 0.14, 0.36)):
+        door(*a, 0.045, sd, x, z)
+    for a in ((-0.55, 0.30, 0.50, 0.92), (-1.35, -0.70, 0.50, 0.92)):
+        door(*a, 0.05, sd & (np.abs(y) > 1.0), x, z, 0.09)
+    for a in ((0.10, 0.80, 0.76, 1.12), (-0.75, -0.15, 0.74, 1.08), (-1.95, -1.25, 0.62, 0.94)):
+        door(*a, 0.05, sd & (np.abs(y) < 0.56), x, z, 0.09)
+    top = fus & (nz > 0.6)
+    for a in ((-1.30, -0.50, 0.66, 1.18), (-0.40, 0.25, 0.66, 1.18)):
+        door(*a, 0.05, top & (z > 0.9), x, np.abs(y))
+    low = fus & (nz < -0.7)
+    for a in ((0.2, 0.9, -0.28, 0.28), (-1.3, -0.6, -0.26, 0.26), (3.45, 4.0, -0.2, 0.2), (-2.4, -1.8, -0.18, 0.18)):
+        door(*a, 0.05, low, x, y)
+    door(-0.9, -0.3, 1.5, 1.95, 0.04, wing_ & (nz < -0.6), x, np.abs(y))
+    # ---- rivets along the joints
+    for r in rows:
+        for off in (0.028, -0.028):
+            dot = np.hypot(x - r - off, (np.abs(np.where(side, z, y)) / 0.055 % 1 - 0.5) * 0.055)
+            rivet = np.maximum(rivet, np.where(fus & (np.abs(nx) < 0.85), smooth(dot, 0.0062, 0.0036), 0))
+    for zz in (0.70, 1.15, 1.60, 2.05):
+        dot = np.hypot(z - zz - 0.025, ((x / 0.055) % 1 - 0.5) * 0.055)
+        rivet = np.maximum(rivet, np.where(fin, smooth(dot, 0.0062, 0.0036), 0))
+    # ---- paint that has been outside for a while
+    pan = (((cell * 7919) % 97) / 97.0 - 0.5).astype(np.float32)
+    v = 1 + 0.10 * pan + shade * 1.6 + 0.34 * (big - 0.5) + 0.22 * (mid - 0.5) + 0.10 * (fine - 0.5)
+    q = skin | K["Missile"]
+    col[q] *= v[q, None]
+    fade = np.clip(nz, 0, 1) * 0.25 * smooth(big, 0.35, 0.7)      # bleached by the sun from above
+    col[q] = col[q] * (1 - fade[q, None]) + np.float32([0.135, 0.130, 0.090]) * fade[q, None]
+    grime = smooth(streak, 0.50, 0.78) * 0.45 * skin + smooth(drip, 0.56, 0.80) * 0.35 * (skin & (np.abs(nz) < 0.5))
+    nearline = np.zeros(n, np.float32)
+    for r in rows:
+        nearline = np.maximum(nearline, np.where(fus, np.exp(-np.maximum(r - x, 0) / 0.10) * (x <= r + 0.004), 0))      # dirt blown out of the joints
+    grime += nearline * 0.38 * smooth(mid, 0.38, 0.72) * (nz < 0.9)
+    shut = 1 - ao
+    grime += smooth(shut, 0.25, 0.9) * 0.55 * (skin | K["Metal"] | K["Black"] | K["White"])
+    grime = np.clip(grime, 0, 0.85)
+    col[:] = col * (1 - grime[:, None]) + np.float32([0.030, 0.027, 0.021]) * grime[:, None]
+    # soot of the engines on the tail boom, dust on the belly and the legs
+    soot = np.exp(-((z - 0.62) / 0.38) ** 2) * smooth(x, -2.2, -3.2) * smooth(x, -8.2, -4.4) * smooth(mid + 0.5 * streak, 0.45, 0.95) * 0.75 * air
+    soot += K["Hot"] * smooth(mid, 0.3, 0.7) * 0.5
+    soot += np.exp(-((x + 1.95) / 0.30) ** 2) * (np.abs(y) > 0.62) * (z > 0.3) * 0.6 * air
+    soot = np.clip(soot, 0, 0.9)
+    col[:] = col * (1 - soot[:, None]) + np.float32([0.014, 0.013, 0.012]) * soot[:, None]
+    dust = smooth(z, -0.55, -1.7) * 0.55 * smooth(mid + 0.3 * (1 - np.abs(nz)), 0.25, 0.85) * air + K["Rubber"] * 0.35 * smooth(mid, 0.3, 0.7)
+    col[:] = col * (1 - dust[:, None]) + np.float32([0.205, 0.168, 0.115]) * dust[:, None]
+    rough += 0.18 * dust + 0.10 * (mid - 0.5) + 0.10 * soot + 0.08 * (fine - 0.5)
+    # chipped edges where people climb and at the front
+    chips = smooth(fine * 0.65 + mid * 0.6, 0.80, 0.86) * (K["Walk"] * 0.9 + (skin & (nx > 0.6)) * 0.7 + wing_ * 0.55 + (air & (z < -0.9)) * 0.5)
+    chips += smooth(fine * 0.7 + mid * 0.5, 0.74, 0.80) * line * 0.6 * skin
+    chips = np.clip(chips, 0, 1)
+    col[:] = col * (1 - 0.75 * chips[:, None]) + np.float32([0.33, 0.33, 0.31]) * 0.75 * chips[:, None]
+    metal += 0.6 * chips * (1 - metal)
+    # walkway: rough coat with a thin border line
+    rough[K["Walk"]] = 0.95
+    hgt += K["Walk"] * (fine - 0.5) * 0.0011
+    # joints and rivets
+    col *= (1 - 0.62 * line)[:, None]
+    col *= (1 - 0.22 * rivet)[:, None]
+    hgt -= line * 0.0022
+    hgt += rivet * 0.0011
+    hgt += (mid - 0.5) * 0.0010 * skin      # thin sheet is never quite flat
+    occ = ao * (1 - 0.5 * line)
+    # ---- blades: bare leading edge, yellow tip; stripes of missiles and warnings
+    b = part_of == 3
+    lead = b & (y > 0.108 + 30 * 0)
+    tipy = b & (x > 7.02) & (x < 7.20)
+    col[tipy] = (0.50, 0.33, 0.020)
+    edge = b & (y - 0.0 > 0.118) & (x > 1.0) & (x < 7.0)
+    col[edge], rough[edge], metal[edge] = (0.20, 0.20, 0.19), 0.38, 0.8
+    t = part_of == 4
+    rt = np.hypot(x, z)
+    for a, c in ((1.02, (0.50, 0.46, 0.40)), (1.14, (0.48, 0.02, 0.012)), (1.26, (0.50, 0.46, 0.40))):
+        q = t & (np.abs(rt - a) < 0.06)
+        col[q] = c
+    ms = part_of == 11
+    for a, c in ((0.33, (0.50, 0.34, 0.02)), (-0.28, (0.28, 0.10, 0.03))):
+        q = ms & (np.abs(x - a) < 0.022) & K["Missile"]
+        col[q] = c
+    # ---- lettering
+    fonts = os.path.join(HERE, "..", "Content", "Data", "fonts")
+    font = next((os.path.join(fonts, f) for f in sorted(os.listdir(fonts)) if f.lower().endswith(".ttf") and "bold" in f.lower() and "semibold" not in f.lower()), None) or next(os.path.join(fonts, f) for f in sorted(os.listdir(fonts)) if f.endswith(".ttf"))
+
+    def sign(text, cx, cz, h, where, u, v, c=(0.016, 0.016, 0.014), strength=0.85, stencil=True):
+        """text centred at (u, v); u runs to the right for whoever reads it"""
+        im = words(text, 96, font)
+        H, Wd = im.shape
+        k = H / h
+        px, py = (u - cx) * k + Wd / 2, (cz - v) * k + H / 2
+        inside = where & (px >= 1) & (px < Wd - 2) & (py >= 1) & (py < H - 2)
+        ix, iy = px[inside].astype(int), py[inside].astype(int)
+        fx, fy = px[inside] - ix, py[inside] - iy
+        a = (im[iy, ix] * (1 - fx) + im[iy, ix + 1] * fx) * (1 - fy) + (im[iy + 1, ix] * (1 - fx) + im[iy + 1, ix + 1] * fx) * fy
+        a = a * strength * (1 - 0.5 * smooth(fine[inside] * 0.6 + mid[inside] * 0.5, 0.66, 0.8))
+        col[inside] = col[inside] * (1 - a[:, None]) + np.float32(c) * a[:, None]
+    for s in (1, -1):
+        w = fus & side & (ny * s > 0)
+        u = -x * s      # seen from the left the nose points left
+        sign("SPEEDSEAT", 5.55 * s, 0.215, 0.20, w & (x < -4.5), u, z)
+        sign("SS-04", 9.02 * s * 1.0, 1.78, 0.17, air & (x < -8) & (ny * s > 0.7), u, z)
+        sign("RETTUNG", -2.02 * s, 0.20, 0.050, w, u, z, (0.45, 0.30, 0.02))
+        sign("NICHT BETRETEN", 0.62 * s, 0.38, 0.040, w, u, z, (0.30, 0.30, 0.27))
+        sign("ACHTUNG HECKROTOR", 7.55 * s, 0.335, 0.055, w, u, z, (0.42, 0.03, 0.02))
+        sign("KRAFTSTOFF", 0.75 * s, -0.47, 0.035, w, u, z, (0.30, 0.30, 0.27))
+        sign("GESCHÜTZ", -3.20 * s, -0.36, 0.040, w & (np.abs(y) > 0.6), u, z, (0.45, 0.30, 0.02))
+    rough = np.clip(rough, 0.04, 1)
+    return np.clip(col, 0, 1), rough, np.clip(metal, 0, 1), hgt, occ
+
+
+def to_srgb(c):
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - 0.055)
+
+
+def save(path, a):
+    from PIL import Image
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
+
+
+def textures(g, OUT):
+    MESH, ATLAS, PLACE = g["MESH"], g["ATLAS"], g["PLACE"]
+    obs = [MESH[n] for n in ATLAS]
+    unwrap(obs)
+    for i, n in enumerate(ATLAS):      # part number in the blue of the colour, place in the part as a second colour
+        me = MESH[n].data
+        L = len(me.loops)
+        c, v, k = np.empty(L * 4, np.float32), np.empty(len(me.vertices) * 3, np.float32), np.empty(L, np.int32)
+        me.color_attributes["Col"].data.foreach_get("color", c)
+        me.vertices.foreach_get("co", v)
+        me.loops.foreach_get("vertex_index", k)
+        c = c.reshape(-1, 4)
+        c[:, 2] = (i + 0.5) / 32
+        me.color_attributes["Col"].data.foreach_set("color", c.ravel())
+        c[:, :3] = v.reshape(-1, 3)[k]
+        me.color_attributes.new("Place", "FLOAT_COLOR", "CORNER").data.foreach_set("color", c.ravel())
+    # one mesh of all parts bakes in one go; for the sky everything stands where it belongs, except what would shade others
+    copies = []
+    for n in ATLAS:
+        q = MESH[n].copy()
+        q.data = MESH[n].data.copy()
+        q.data.transform(Matrix.Translation(Vector(PLACE[n]) + Vector(AWAY.get(n, (0, 0, 0)))))
+        bpy.context.collection.objects.link(q)
+        copies.append(q)
+    with bpy.context.temp_override(active_object=copies[0], selected_editable_objects=copies, selected_objects=copies):
+        bpy.ops.object.join()
+    whole = [copies[0]]
+    for o in bpy.context.view_layer.objects:
+        o.hide_render = o is not whole[0]
+        o.select_set(o is whole[0])
+    w = bpy.data.worlds.new("bake")
+    bpy.context.scene.world = w
+    w.light_settings.distance = 1.6
+    ao = bake(whole, "AO", SIZE // 2, 24)
+    m = ao[..., 3] > 0.5
+    ao1 = ao[..., 0].copy()
+    spread(m, [ao1], 6)
+    for _ in range(2):      # the few samples leave grain
+        ao1 = (ao1 * 2 + np.roll(ao1, 1, 0) + np.roll(ao1, -1, 0) + np.roll(ao1, 1, 1) + np.roll(ao1, -1, 1)) / 6
+    AO = ao1.repeat(2, 0).repeat(2, 1)
+    k = bake(whole, "Col", SIZE)
+    mask = k[..., 3] > 0.5
+    kind = np.clip((k[..., 0] * 32).astype(np.int16), 0, len(g["KINDS"]) - 1)
+    part = (k[..., 2] * 32).astype(np.int16)
+    pos = bake(whole, "Place", SIZE)[..., :3].copy()
+    nor = bake(whole, "Normal", SIZE)[..., :3].copy()
+    bpy.data.objects.remove(whole[0], do_unlink=True)
+    mask = spread(mask, [pos, nor, kind, part], 2)
+    col = np.zeros((SIZE, SIZE, 3), np.float32)
+    rough, metal, h, occ = (np.zeros((SIZE, SIZE), np.float32) for _ in range(4))
+    idx = np.flatnonzero(mask)
+    def one(lot):
+        c, r, m, hh, oc = paint(pos.reshape(-1, 3)[lot], nor.reshape(-1, 3)[lot], kind.ravel()[lot], AO.ravel()[lot], g["KINDS"], part.ravel()[lot])
+        col.reshape(-1, 3)[lot], rough.ravel()[lot], metal.ravel()[lot], h.ravel()[lot], occ.ravel()[lot] = c, r, m, hh, oc
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(one, np.array_split(idx, max(4, len(idx) // 400000))))
+    # slope of the height in the atlas; metres per texel from the places themselves
+    dx, dy = np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, -1, 0) - np.roll(h, 1, 0)
+    lx, ly = np.linalg.norm(np.roll(pos, -1, 1) - np.roll(pos, 1, 1), axis=-1), np.linalg.norm(np.roll(pos, -1, 0) - np.roll(pos, 1, 0), axis=-1)
+    ok = mask & np.roll(mask, 1, 0) & np.roll(mask, -1, 0) & np.roll(mask, 1, 1) & np.roll(mask, -1, 1) & (lx < 0.02) & (ly < 0.02)
+    sx, sy = np.where(ok, dx / np.maximum(lx, 1e-4), 0), np.where(ok, dy / np.maximum(ly, 1e-4), 0)
+    nn = np.stack([-sx, -sy, np.ones_like(sx)], -1)      # row down = green down: DirectX
+    nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
+    spread(mask, [col, rough, metal, occ, nn], 10)
+    save(os.path.join(OUT, "T_Apache_D.png"), to_srgb(col))
+    half = lambda a: (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
+    save(os.path.join(OUT, "T_Apache_N.png"), nn * 0.5 + 0.5)
+    save(os.path.join(OUT, "T_Apache_ORM.png"), half(np.stack([np.clip(occ, 0, 1), rough, metal], -1)))
+    for n in ATLAS:      # the kinds have done their work; the game multiplies the colour by this
+        o = MESH[n]
+        o.data.color_attributes["Col"].data.foreach_set("color", np.ones(len(o.data.loops) * 4, np.float32))
+        o.data.color_attributes.remove(o.data.color_attributes["Place"])
+
+
+def vertex_shade(g):
+    """cockpit and crew: how much sky a corner sees goes into the vertex colour"""
+    obs = [g["MESH"][n] for n in ("Cockpit", "PilotRear", "PilotFront", "Stick", "Collective")]
+    for o in obs:
+        for other in bpy.context.view_layer.objects:
+            other.hide_render = other.name.endswith(("Blur", "Glass", "Blade", "Rocket", "Missile")) or (other.name.endswith("PilotFront") and o.name.endswith("Cockpit"))
+            other.select_set(other is o)
+        o.hide_render = False
+        o.location = g["PLACE"][o.name[10:]]
+        a = o.data.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
+        o.data.color_attributes.active_color = a
+        bpy.context.view_layer.objects.active = o
+        bpy.context.scene.cycles.samples = 48
+        bpy.context.scene.world.light_settings.distance = 0.5
+        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS", use_clear=False)
+        n = len(o.data.loops) * 4
+        sh, c = np.empty(n, np.float32), np.empty(n, np.float32)
+        o.data.color_attributes["AO"].data.foreach_get("color", sh)
+        o.data.color_attributes["Col"].data.foreach_get("color", c)
+        sh, c = sh.reshape(-1, 4), c.reshape(-1, 4)
+        c[:, :3] *= (0.45 + 0.55 * np.clip(sh[:, :1], 0, 1))
+        o.data.color_attributes["Col"].data.foreach_set("color", c.ravel())
+        o.data.color_attributes.remove(o.data.color_attributes["AO"])
+        o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+
+
+def materials(g, OUT):
+    m = new_mat("M_Apache")
+    nt, b = m.node_tree, principled(m)
+    uv = nt.nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "UVMap"
+    def tex(f, srgb):
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(OUT, f))
+        t.image.colorspace_settings.name = "sRGB" if srgb else "Non-Color"
+        nt.links.new(uv.outputs[0], t.inputs[0])
+        return t
+    d, o, n = tex("T_Apache_D.png", True), tex("T_Apache_ORM.png", False), tex("T_Apache_N.png", False)
+    sep, flip = nt.nodes.new("ShaderNodeSeparateColor"), nt.nodes.new("ShaderNodeSeparateColor")
+    join, inv, nm = nt.nodes.new("ShaderNodeCombineColor"), nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeNormalMap")
+    inv.operation = "SUBTRACT"
+    inv.inputs[0].default_value = 1.0
+    nt.links.new(d.outputs[0], b.inputs["Base Color"])
+    nt.links.new(o.outputs[0], sep.inputs[0])
+    nt.links.new(sep.outputs[1], b.inputs["Roughness"])
+    nt.links.new(sep.outputs[2], b.inputs["Metallic"])
+    nt.links.new(n.outputs[0], flip.inputs[0])
+    nt.links.new(flip.outputs[0], join.inputs[0])
+    nt.links.new(flip.outputs[1], inv.inputs[1])
+    nt.links.new(inv.outputs[0], join.inputs[1])
+    nt.links.new(flip.outputs[2], join.inputs[2])
+    nt.links.new(join.outputs[0], nm.inputs["Color"])
+    nm.uv_map = "UVMap"
+    nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    p = new_mat("M_MpParts")
+    nt, b = p.node_tree, principled(p)
+    vc, um, sep = nt.nodes.new("ShaderNodeVertexColor"), nt.nodes.new("ShaderNodeUVMap"), nt.nodes.new("ShaderNodeSeparateXYZ")
+    vc.layer_name, um.uv_map = "Col", "Surface"
+    nt.links.new(vc.outputs[0], b.inputs["Base Color"])
+    nt.links.new(um.outputs[0], sep.inputs[0])
+    nt.links.new(sep.outputs[0], b.inputs["Roughness"])
+    nt.links.new(sep.outputs[1], b.inputs["Metallic"])
+    gl = new_mat("M_ApacheGlass")
+    b = principled(gl)
+    b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Alpha"].default_value = (0.02, 0.03, 0.03, 1), 0.03, 0.22
+    sc = new_mat("M_ApacheScreen")
+    b = principled(sc)
+    b.inputs["Base Color"].default_value, b.inputs["Emission Color"].default_value, b.inputs["Emission Strength"].default_value = (0, 0, 0, 1), (0.02, 0.35, 0.12, 1), 0.6
+    bl = new_mat("M_ApacheBlur")
+    b = principled(bl)
+    b.inputs["Base Color"].default_value, b.inputs["Alpha"].default_value = (0.03, 0.03, 0.03, 1), 0.15
+    for n, o in g["MESH"].items():
+        o.data.materials.clear()
+        o.data.materials.append(m if n in g["ATLAS"] else gl if n == "Glass" else sc if n == "Screens" else bl if n.endswith("Blur") else p)
+
+
+def export(g, OUT):
+    for n, o in g["MESH"].items():
+        o.hide_render = False
+        o.location = (0, 0, 0)
+        for other in bpy.context.view_layer.objects:
+            other.select_set(other is o)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, o.name + ".fbx"), use_selection=True, apply_unit_scale=True, apply_scale_options="FBX_SCALE_NONE", axis_forward="X", axis_up="Z",
+                                 mesh_smooth_type="FACE", use_tspace=True, colors_type="LINEAR", bake_anim=False, add_leaf_bones=False, path_mode="STRIP")
+
+
+SHOTS = {"apache_side_front": ((13, 11, 2.5), (-1.5, 0, 0), 35), "apache_side": ((-2, 24, 0.4), (-2, 0, 0.1), 38), "apache_behind": ((-15, -9, 4), (-2, 0, 0.2), 38), "apache_nose": ((8.6, 4.3, 0.9), (2.5, 0, -0.1), 42),
+         "apache_front": ((16, 0, 0), (0, 0, 0), 50), "apache_cockpit": (None, (9, 0, -2.3), 16), "apache_close": ((1.5, 5.0, 0.6), (0.3, 0.6, -0.1), 40)}
+
+
+def preview(g, OUT, names, size=(1000, 560), samples=24):
+    MESH, PLACE = g["MESH"], g["PLACE"]
+    coll, extra = bpy.context.collection, []
+    for n, o in MESH.items():
+        o.hide_render = n in ("RotorBlur", "TailBlur", "Rocket", "Missile")
+        o.location = PLACE[n]
+    def copy(n, loc, rz=0):
+        q = MESH[n].copy()
+        coll.objects.link(q)
+        q.location, q.rotation_euler, q.hide_render = loc, (0, 0, math.radians(rz)), False
+        extra.append(q)
+    MESH["Blade"].rotation_euler = (0, 0, math.radians(40))
+    for k in (1, 2, 3):
+        copy("Blade", PLACE["Blade"], 40 + 90 * k)
+    for p in g["MISSILES"]:
+        copy("Missile", p)
+    w = PLACE["MainWheel"]
+    copy("MainWheel", (w[0], -w[1], w[2]), 180)
+    bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, -1.95))
+    gm = new_mat("ground")
+    principled(gm).inputs["Base Color"].default_value = (0.24, 0.215, 0.18, 1)
+    bpy.context.object.data.materials.append(gm)
+    sc = bpy.context.scene
+    W = bpy.data.worlds.new("sky")
+    sc.world = W
+    W.use_nodes = True
+    bg = next(n for n in W.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.42, 0.60, 0.90, 1), 1.0
+    s = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    s.data.energy, s.data.angle, s.rotation_euler = 4.5, 0.01, (0.7, 0.35, 0.5)
+    coll.objects.link(s)
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    coll.objects.link(cam)
+    cam.data.clip_start = 0.02
+    sc.camera = cam
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples, sc.cycles.use_denoising = samples, True
+    sc.render.resolution_x, sc.render.resolution_y = size
+    sc.view_settings.view_transform = "AgX"
+    for n in names:
+        at, to, lens = SHOTS[n]
+        MESH["PilotFront"].hide_render = at is None
+        cam.location = at or g["EYE"]
+        cam.rotation_euler = (Vector(to) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.data.lens = lens
+        if at is None and "--ray" in sys.argv:
+            MESH["PilotFront"].hide_viewport = True
+            bpy.context.view_layer.update()
+            f = cam.data.view_frame(scene=sc)
+            q = cam.matrix_world.to_quaternion()
+            for u, v in ((0.29, 0.93), (0.25, 0.83), (0.30, 0.98)):
+                d = q @ (f[3] + (f[0] - f[3]) * u + (f[2] - f[3]) * v)
+                print("RAY", u, v, sc.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.location, d)[1:5:3], sc.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.location, d)[4])
+        sc.render.filepath = os.path.join(OUT, n + ".png")
+        "--ray" in sys.argv or bpy.ops.render.render(write_still=True)
+
+
+def run(g):
+    OUT = g["OUT"]
+    import time
+    T0 = time.time()
+    say = lambda t: print("%5.0f s  %s" % (time.time() - T0, t), flush=True)
+    if "--notex" not in sys.argv:
+        textures(g, OUT)
+        say("painted")
+        vertex_shade(g)
+        say("cockpit shaded")
+    materials(g, OUT)
+    export(g, OUT)
+    say("exported")
+    if "--preview" in sys.argv:
+        only = [a[7:] for a in sys.argv if a.startswith("--shot=")]
+        big = "--big" in sys.argv
+        preview(g, OUT, only or list(SHOTS), (1920, 1080) if big else (1000, 560), 64 if big else 24)
