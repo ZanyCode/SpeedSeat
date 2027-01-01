@@ -88,7 +88,7 @@ All backend communication is over SignalR (not REST). Hub URLs: `/hub/manual`, `
 
 ### Flight simulator (`flightsim-unreal/`)
 
-SpeedSeat Flight: a Cessna 172 or Eurofighter over a Caribbean island. It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight" (`TelemetryComponent.gameName`). Two games of the same version in one home network find each other automatically over UDP 20790-20793 and show each other (`FlightNet.h`; off with `-nonet`). The generated assets are not in git, so it can only be packaged on a PC with Unreal and the assets, not by CI.
+SpeedSeat Flight: a Cessna 172, Eurofighter or Apache helicopter (and a model plane, jeep, radio-controlled car, or on foot; list in `Craft.h`) over a Caribbean island. It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight" (`TelemetryComponent.gameName`). Two games of the same version in one home network find each other automatically over UDP 20790-20793 and show each other (`FlightNet.h`; off with `-nonet`). The generated assets are not in git, so it can only be packaged on a PC with Unreal and the assets, not by CI.
 
 **Campaign** (`Campaign*`, `flightsim-unreal/Tools/dev/CAMPAIGN.md`): eight missions in the menu page "Kampagne". Story and dialogue are only in `CampaignStory.cpp`; the rules know no engine and are tested with `flightsim-unreal/Tools/headless/run_campaign_tests.sh`, run it after every change to them. `-campaign=<1..8>` starts a mission, console `campaign.skip` / `campaign.open`.
 

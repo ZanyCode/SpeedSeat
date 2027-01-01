@@ -40,6 +40,8 @@ public:
 	bool bSpringElevator = false;
 	/** Jeep: the paddles change the direction, the throttle keys are a pedal and the pedal is not held. */
 	bool bDriving = false;
+	/** Apache: the throttle springs back like a pedal, without it the height is held. */
+	bool bHover = false;
 	void SetKeyThrottle(float T) { KeyThrottle = T; }
 	bool bAutoRudder = false;
 

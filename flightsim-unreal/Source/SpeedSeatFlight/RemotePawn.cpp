@@ -52,6 +52,7 @@ void ACessnaPawn::FillNetState(FNetState& S) const
 	S.Gear = M.GearActual; S.Airbrake = M.AirbrakeActual; S.Spool = M.Spool; S.Afterburner = M.Afterburner;
 	S.Steer = M.SteerDeg; S.Slip = M.SlipAmount; S.Water = M.WaterDepth;
 	for (int32 i = 0; i < 4; ++i) S.WheelDrop[i] = M.WheelDrop[i];
+	if (M.IsHeli()) FillHeliState(S);
 	S.Touchdowns = uint16(M.TouchdownCount); S.TouchdownSink = M.LastTouchdownSink;
 	S.Impacts = uint16(M.ImpactCount); S.ImpactSpeed = M.LastImpactSpeed;
 	for (int32 i = 0; i < int32(EAirPart::Count); ++i)
@@ -113,6 +114,7 @@ void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 		Model.EngineRpm = 0.f;
 		Model.Spool = Model.Afterburner = 0.f;
 		Model.GearActual = 1.f;
+		Model.RotorSpeed = Model.Torque = 0.f;
 		for (float& D : Model.WheelDrop) D = 0.2f;
 		CameraMode = EFlightCamera::Cockpit;      // without the driver
 		SyncTransform();
@@ -175,6 +177,7 @@ void ACessnaPawn::ShowRemote(const FNetState& S, const FVector& Pos, const FQuat
 		M.WheelDown[i] = M.bOnGround;
 		M.WheelSpin[i] = FMath::Fmod(M.WheelSpin[i] + float(M.VelBody.X) / (M.IsRcCar() ? FRcCarModel::CarWheelR : FJeepModel::WheelR) * Dt, 2.f * PI);
 	}
+	if (M.IsHeli()) ShowHeliState(S);
 	M.TouchdownCount = S.Touchdowns; M.LastTouchdownSink = S.TouchdownSink;
 	M.ImpactCount = S.Impacts; M.LastImpactSpeed = S.ImpactSpeed;
 
@@ -272,7 +275,7 @@ bool ACessnaPawn::NetCheckCamera(FMinimalViewInfo& Out) const
 	if (!Net || !NetCheck.Contains(TEXT("look")) || Net->GetPeers().Num() == 0) return false;
 	const ACessnaPawn* O = Net->GetPeers()[0].Pawn.Get();
 	if (!O) return false;
-	const float Dist = O->IsToy() ? 70.f : O->IsRcCar() ? 120.f : O->IsWalker() ? (O->Parked ? 1200.f : 450.f) : O->IsJeep() ? 750.f : 1700.f;
+	const float Dist = O->IsToy() ? 70.f : O->IsRcCar() ? 120.f : O->IsWalker() ? (O->Parked ? 1200.f : 450.f) : O->IsJeep() ? 750.f : O->IsHeli() ? 2200.f : 1700.f;
 	const FVector Off = FRotator(-18.f, O->GetActorRotation().Yaw + 215.f, 0.f).Vector() * -Dist;
 	Out.Location = O->GetActorLocation() + Off;
 	Out.Rotation = (-Off).Rotation();

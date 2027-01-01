@@ -28,7 +28,7 @@ namespace ControlTable
 			{ nullptr, TEXT("Rennen"), TEXT(""), "throttle_up", NAME_None, NAME_None, false },      // these two: on foot
 			{ nullptr, TEXT("Springen"), TEXT(""), "jump", NAME_None, NAME_None, false },          // with the radio-controlled car: the handbrake
 			{ nullptr, TEXT("Trimmung: runter / hoch"), TEXT(""), "trim_down", "trim_up", NAME_None, true },
-			{ nullptr, TEXT("Bordkanone (bei Isla Tormenta)"), nullptr, "fire_cannon", NAME_None, NAME_None, true },      // these three: only the Eurofighter
+			{ nullptr, TEXT("Bordkanone (bei Isla Tormenta)"), nullptr, "fire_cannon", NAME_None, NAME_None, true },      // these three: only the Eurofighter and the Apache
 			{ nullptr, TEXT("Rakete abfeuern (bei Isla Tormenta)"), nullptr, "fire_missile", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Täuschfackeln (bei Isla Tormenta)"), nullptr, "flares", NAME_None, NAME_None, true },
 			{ TEXT("Gas, Bremsen, Klappen"), TEXT("Gas: weniger / mehr"), nullptr, "throttle_down", "throttle_up", "throttle", false },
@@ -71,6 +71,18 @@ namespace ControlTable
 		return L ? *L : JeepLabel(R);
 	}
 
+	/** The same for the Apache: holds its height, its speed and its balance by itself. */
+	inline const TCHAR* HeliLabel(const FControlRow& R)
+	{
+		static const TMap<FName, const TCHAR*> Other = {
+			{ "roll_left", TEXT("Drehen: links / rechts") }, { "pitch_down", TEXT("Schneller / langsamer, rückwärts") }, { "elevator_down", TEXT("Schneller / langsamer, federt zurück") },
+			{ "elevator_centre", nullptr }, { "yaw_left", TEXT("Seitwärts: links / rechts") }, { "trim_down", nullptr }, { "throttle_down", TEXT("Sinken / steigen") },
+			{ "throttle_reset", nullptr }, { "brake", TEXT("Sinken") }, { "brake_left", nullptr }, { "flaps_up", nullptr },
+			{ "fire_cannon", TEXT("Bordkanone (zielt, wohin du schaust)") }, { "fire_missile", TEXT("Raketen (halten), mit Ziel: Lenkrakete") }, { "flares", TEXT("Täuschfackeln") } };
+		const TCHAR* const* L = Other.Find(R.A);
+		return L ? *L : R.Label;
+	}
+
 	/** The same on foot. */
 	inline const TCHAR* WalkLabel(const FControlRow& R)
 	{
@@ -91,6 +103,7 @@ namespace ControlTable
 		if (Craft == ECraft::Walker) return WalkLabel(R);
 		if (R.A == FName("throttle_up") || R.A == FName("use_car") || (R.A == FName("jump") && Craft != ECraft::RcCar)) return nullptr;
 		if (Craft == ECraft::RcCar) return CarLabel(R);
+		if (Craft == ECraft::Heli) return HeliLabel(R);
 		if (!bJet && (R.A == FName("fire_cannon") || R.A == FName("fire_missile") || R.A == FName("flares"))) return nullptr;
 		if (Craft == ECraft::Jeep) return JeepLabel(R);
 		if (Craft == ECraft::Toy)
@@ -110,6 +123,7 @@ namespace ControlTable
 	inline const TCHAR* GroupLabel(const FControlRow& R, ECraft Craft)
 	{
 		if (Craft == ECraft::Walker && R.Group) return R.A == FName("roll_left") ? TEXT("Laufen, umsehen mit der Maus") : R.A == FName("throttle_down") ? nullptr : R.Group;
+		if (Craft == ECraft::Heli && R.A == FName("throttle_down")) return TEXT("Steigen und sinken");
 		if ((Craft != ECraft::Jeep && Craft != ECraft::RcCar) || !R.Group) return R.Group;
 		return R.A == FName("roll_left") ? TEXT("Fahren") : R.A == FName("throttle_down") ? TEXT("Gas und Bremsen") : R.Group;
 	}

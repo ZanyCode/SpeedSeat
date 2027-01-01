@@ -1,10 +1,10 @@
 #pragma once
 
 #include "Craft.h"
-#include "RcCarModel.h"
+#include "HeliModel.h"
 
-/** What the player flies or drives: one object that is the Cessna, the Eurofighter, the model plane, the jeep, the radio-controlled car or a person. */
-class FPlayerModel : public FRcCarModel
+/** What the player flies or drives: one object that is the Cessna, the Eurofighter, the model plane, the jeep, the radio-controlled car, the helicopter or a person. */
+class FPlayerModel : public FHeliModel
 {
 public:
 	ECraft Craft = ECraft::Cessna;
@@ -13,6 +13,7 @@ public:
 	bool IsToy() const { return Craft == ECraft::Toy; }
 	bool IsJeep() const { return Craft == ECraft::Jeep; }
 	bool IsRcCar() const { return Craft == ECraft::RcCar; }
+	bool IsHeli() const { return Craft == ECraft::Heli; }
 	bool IsDriven() const { return IsJeep() || IsRcCar(); }
 	/** The two small ones that a person can also start from where they stand. */
 	bool IsModel() const { return IsToy() || IsRcCar(); }
@@ -32,7 +33,8 @@ public:
 
 	virtual void ResetOnRunway(const FVector& P, float HeadingDeg) override
 	{
-		if (IsRcCar()) FRcCarModel::ResetOnRunway(P, HeadingDeg);
+		if (IsHeli()) FHeliModel::ResetOnRunway(P, HeadingDeg);
+		else if (IsRcCar()) FRcCarModel::ResetOnRunway(P, HeadingDeg);
 		else if (IsWalker()) FWalkModel::ResetOnRunway(P, HeadingDeg);
 		else if (IsJeep()) FJeepModel::ResetOnRunway(P, HeadingDeg);
 		else if (IsToy()) FToyModel::ResetOnRunway(P, HeadingDeg);
@@ -41,7 +43,8 @@ public:
 	}
 	virtual void ResetAirborne(const FVector& P, float HeadingDeg, float SpeedMs) override
 	{
-		if (IsRcCar()) FRcCarModel::ResetAirborne(P, HeadingDeg, SpeedMs);
+		if (IsHeli()) FHeliModel::ResetAirborne(P, HeadingDeg, SpeedMs);
+		else if (IsRcCar()) FRcCarModel::ResetAirborne(P, HeadingDeg, SpeedMs);
 		else if (IsWalker()) FWalkModel::ResetAirborne(P, HeadingDeg, SpeedMs);
 		else if (IsJeep()) FJeepModel::ResetAirborne(P, HeadingDeg, SpeedMs);
 		else if (IsToy()) FToyModel::ResetAirborne(P, HeadingDeg, SpeedMs);
@@ -52,7 +55,8 @@ public:
 protected:
 	virtual void SubStepOnce(float H) override
 	{
-		if (IsRcCar()) FRcCarModel::SubStepOnce(H);
+		if (IsHeli()) FHeliModel::SubStepOnce(H);
+		else if (IsRcCar()) FRcCarModel::SubStepOnce(H);
 		else if (IsWalker()) FWalkModel::SubStepOnce(H);
 		else if (IsJeep()) FJeepModel::SubStepOnce(H);
 		else if (IsToy()) FToyModel::SubStepOnce(H);

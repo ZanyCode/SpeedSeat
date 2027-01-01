@@ -164,8 +164,8 @@ private:
 		float Hit = 0.f, Dodged = 0.f, SiteOff = 0.f, Won = 0.f, Mended = 0.f;      // s these messages stay
 		uint32 Alive = 0;
 		EFortAlert Alert = EFortAlert(0);
-		int32 Load[3] = { 0, 0, 0 };
-		float Refill[3] = { 0.f, 0.f, 0.f };
+		int32 Load[4] = { 0, 0, 0, 0 };
+		float Refill[4] = { 0.f, 0.f, 0.f, 0.f };
 	} Fight;
 	static constexpr float WonTime = 10.f;       // s
 	TArray<FBox2D> Taken;                        // where text stands already in this frame

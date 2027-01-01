@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "HeliAim.h"
 #include "PlayerModel.h"
 #include "FlightObstacles.h"
 #include "FlightControls.h"
@@ -21,6 +22,7 @@ class UJeepRig;
 class UCessnaDamageRig;
 class UToyRig;
 class URcCarRig;
+class UHeliRig;
 class UWalkSynth;
 class UPointLightComponent;
 
@@ -95,6 +97,9 @@ public:
 	/** The radio-controlled car, 42 cm. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<URcCarRig> RcCar;
 
+	/** The Apache. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UHeliRig> Apache;
+
 	/** The Cessna's break-off parts, shown from the first damage on. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCessnaDamageRig> DamageRig;
 
@@ -157,6 +162,9 @@ public:
 	bool IsJet() const { return Model.bJet; }
 	bool IsToy() const { return Model.IsToy(); }
 	bool IsRcCar() const { return Model.IsRcCar(); }
+	bool IsHeli() const { return Model.IsHeli(); }
+	FVector HeliAimDir() const;
+	FVector HeliMuzzle() const;
 	bool IsDriven() const { return Model.IsDriven(); }
 	bool IsModel() const { return Model.IsModel(); }
 	bool IsWalker() const { return Model.IsWalker(); }
@@ -233,6 +241,14 @@ private:
 	/** Behind the jet, following its nose up and down as well. */
 	void JetChaseCamera(const FTransform& T, float DeltaTime, struct FMinimalViewInfo& Out);
 	FQuat ChaseRot = FQuat::Identity;
+	// Apache (HeliPawn.cpp)
+	FHeliAim HeliAim;
+	void DriveHeli();
+	void UpdateHeliAutopilot(const FVector2D& Want, float WantAlt, float Heading);
+	void AnimateHeli(float Dt);
+	void HeliChaseCamera(const FTransform& T, float DeltaTime, struct FMinimalViewInfo& Out);
+	void FillHeliState(FNetState& S) const;
+	void ShowHeliState(const FNetState& S);
 	float LookYaw = 0.f, LookPitch = 0.f;
 	bool bEyeHeightChanged = false;
 	/** First start: ask what to fly before anything else (until something was chosen there once). */

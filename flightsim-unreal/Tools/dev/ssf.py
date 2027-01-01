@@ -57,7 +57,7 @@ NOWIN = 0x08000000
 # Unreal keeps the files of loaded assets open, and nobody else could save them. With this an open file can be replaced (the
 # one who has it open goes on reading the old one). Every editor and game has to be started with it.
 SHARE = "-ini:Engine:[ConsoleVariables]:file.allowdeleteopenfiles=1"
-ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "rccar", "vegetation")      # of build_level.py: they only import
+ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "rccar", "apache", "vegetation")      # of build_level.py: they only import
 
 
 # ---------------------------------------------------------------- time limit

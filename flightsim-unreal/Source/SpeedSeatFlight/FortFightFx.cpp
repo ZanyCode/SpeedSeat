@@ -385,9 +385,9 @@ void FFortFightFx::Read(FScene& S)
 		{
 			const FTransform T = P->GetActorTransform();
 			const bool bJet = P->IsJet();
-			S.Muzzle = T.TransformPosition(FVector(260, 150, 40));
-			S.Aim = St->Arms.Aim.IsZero() ? S.Muzzle + T.GetUnitAxis(EAxis::X) * 150000.0 : St->Arms.Aim;
-			S.Tail = T.TransformPosition(bJet ? FVector(-470, 60, 60) : FVector(215, 45, 5));
+			S.Muzzle = P->IsHeli() ? T.TransformPosition(P->HeliMuzzle()) : T.TransformPosition(FVector(260, 150, 40));
+			S.Aim = St->Arms.Aim.IsZero() ? S.Muzzle + (P->IsHeli() ? P->HeliAimDir() : T.GetUnitAxis(EAxis::X)) * 150000.0 : St->Arms.Aim;
+			S.Tail = T.TransformPosition(bJet ? FVector(-470, 60, 60) : P->IsHeli() ? FVector(-190, 95, 95) : FVector(215, 45, 5));
 			S.TailVel = FFortPilot::Player(P->Model).Vel * 100.0;      // the plane is set to its place every frame, GetVelocity() is always 0
 		}
 }
@@ -441,7 +441,8 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 		{
 			const FVector Dir = (T.Pos - K->Last) / Way;
 			const float Far = FMath::Clamp(float(FVector::Dist(T.Pos, Eye)) / (1500.f * M), 0.f, 1.6f);
-			const float Every = (T.bAtPlayer ? 420.f : 330.f) * (bLow ? 1.35f : 1.f) * (1.f + 0.7f * Far);
+			const bool bSmall = !T.bAtPlayer && T.Site == 0;      // rocket of the Apache: many at once, thin trails that are soon gone
+			const float Every = (T.bAtPlayer ? 420.f : bSmall ? 900.f : 330.f) * (bLow ? 1.35f : 1.f) * (1.f + 0.7f * Far);
 			K->Due += float(Way);
 			while (K->Due > Every)
 			{
@@ -451,7 +452,7 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 				const float Long = Every * 2.3f;
 				const FVector At = T.Pos - Dir * (K->Due + (T.bAtPlayer ? 300.0 * Big : 260.0) + Long * 0.8);      // it begins behind the flame
 				FBit& B = T.bAtPlayer ? Puff(Now - Ago, At, FVector3f(Dir) * -900.f + Ball() * 160.f, 210.f, 1700.f, 9.6f, White, 0.95f, 40.f, 0.75f + float(FMath::Clamp(T.Pos.Z / 45000.0, 0.0, 1.0)))      // more wind higher up: it bends and drifts
-					: Puff(Now - Ago, At, FVector3f(Dir) * -600.f + Ball() * 60.f, 80.f, 330.f, 4.8f, White, 0.75f, 20.f, 1.f);
+					: Puff(Now - Ago, At, FVector3f(Dir) * -600.f + Ball() * 60.f, bSmall ? 45.f : 80.f, bSmall ? 170.f : 330.f, bSmall ? 1.5f : 4.8f, White, 0.75f, 20.f, 1.f);
 				B.Dir = FVector3f(Dir);
 				B.Long = Long;
 				B.Cells = 3.5f;

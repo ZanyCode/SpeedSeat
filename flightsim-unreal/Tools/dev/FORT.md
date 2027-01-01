@@ -15,6 +15,8 @@ arcade behaviour with made-up weapons and made-up numbers, tuned only for fun. N
   mends itself. Never two hits within 3 s.
 - **Fire back (Eurofighter only)**: missiles that lock on a launcher after about a second in view, and a cannon with generous aim help. Two
   missiles or a good burst disable a launcher. Ammunition refills by itself after a while and at once on the home runway.
+- **Apache**: the same fight with eight guided missiles, 38 small rockets in salvos and a gun that shoots where the pilot looks. Away from the island, and while the
+  garrison is peaceful, its weapons work as well (`FFortFight::FreeFire`), they only hurt nothing.
 - **Six launchers**, each can be disabled on its own and stays so for the session (also after a crash or a change of aircraft). The crew
   runs away first; then bang, smoke, a bent wreck with a white flag. Nobody is ever hurt.
 - **All six disabled**: siren off, the garrison hangs out white bed sheets, waves and is as friendly as now: land, explore, everything open.
