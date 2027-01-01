@@ -27,6 +27,8 @@ public:
 	/** The button goes in, the lever comes over. */
 	void Press(ECampPlace Which);
 	void Ready();
+	/** A camera that flies along with the seat, so that the picture of it stands still; -campaigntour. */
+	AActor* CloseUp(const FVector& From, const FVector& To);
 
 private:
 	static constexpr int32 MostTins = 24;
@@ -42,6 +44,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> Cone;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Plain;
 	UPROPERTY() TObjectPtr<class UFortSprites> Lights;
+	UPROPERTY() TObjectPtr<class ACameraActor> Camera;
 	struct FPast { FVector At; float Time; };
 	TArray<FPast> Trails[FFlyingSeat::Spindles];
 	TArray<FVector> Edges, Nozzles, Lamps;      // m in the seat of 9.40 m; Edges: two for each glowing line, Lamps: red and white in turn
@@ -129,6 +132,9 @@ private:
 	void Show(const FFlyingSeat& S);
 	void Fall(float Dt);
 	void TourBehind(const FFlyingSeat& S, ACessnaPawn& P) const;
+	/** One of the near views of the seat, -1 = back to the jet. */
+	void TourClose(int32 View);
+	int32 CloseView = -1;
 	/** -campaigntour: to the place of the new step, and on to the next one. True = over, the director does nothing more in this frame. */
 	void TourPlace(ACessnaPawn& P);
 	void TourSense(FCampSense& S) const;

@@ -11,6 +11,8 @@
 #include "FortSound.h"
 #include "FortSprites.h"
 #include "FortState.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -406,6 +408,23 @@ void UCampaignDirector::TourSense(FCampSense& S) const
 	S.Vel = FVector(10, 0, 0);
 }
 
+void UCampaignDirector::TourClose(int32 View)
+{
+	if (View == CloseView) return;
+	CloseView = View;
+	// m in the seat of 9.40 m: forward, right, up. From where, and at what
+	struct FView { const TCHAR* Name; FVector From, To; };
+	static const FView Views[] = {
+		{ TEXT("front"), { 13, 2.5, 6 }, { 0, 0, 4 } }, { TEXT("side"), { -0.5, 13, 5 }, { -0.5, 0, 4 } },
+		{ TEXT("front left spindle"), { 7, -8, 0.5 }, { 1.77, -2.13, 1.2 } }, { TEXT("back spindle"), { -9, 4.5, 0.5 }, { -3.33, 0, 1.2 } } };
+	APlayerController* Pc = UGameplayStatics::GetPlayerController(this, 0);
+	if (!Pc) return;
+	AActor* Cam = View >= 0 && Props ? Props->CloseUp(Views[View].From, Views[View].To) : nullptr;
+	if (Cam) UE_LOG(LogTemp, Display, TEXT("Campaign tour: seat from near by, %s"), Views[View].Name);
+	if (!Cam) Cam = Pawn();
+	if (Cam) Pc->SetViewTarget(Cam);
+}
+
 bool UCampaignDirector::TourOn(float Dt, ACessnaPawn& P)
 {
 	if (Game.Phase == ECampPhase::Playing && Move == EMove::None)
@@ -417,7 +436,11 @@ bool UCampaignDirector::TourOn(float Dt, ACessnaPawn& P)
 		{
 			// whole, with two spindles, with one; then the last one breaks and it falls
 			if (Game.Seat.bActive && Game.Seat.Left() > 0) TourBehind(Game.Seat, P);
-			const int32 Part = FMath::FloorToInt32(StepFor / Tour);
+			// after the first view from behind four views from near by, half as long each
+			const int32 Close = FMath::FloorToInt32((StepFor - Tour) / (Tour * 0.5f));
+			TourClose(Game.Seat.bActive && Close >= 0 && Close < 4 ? Close : -1);
+			if (CloseView >= 0) { Game.Beans = 0.f; return false; }
+			const int32 Part = StepFor < Tour ? 0 : FMath::FloorToInt32(StepFor / Tour) - 2;
 			if (Part == TourPart || !Game.Seat.bActive) return false;
 			TourPart = Part;
 			if (Part > 0 && Game.Seat.Left() > 0)
@@ -553,6 +576,7 @@ void UCampaignDirector::EndHunt()
 {
 	if (!bHunt) return;
 	bHunt = false;
+	TourClose(-1);
 	if (UFortState* S = UFortState::Get(this))
 	{
 		S->Sites = SitesBefore;
@@ -727,6 +751,22 @@ void ACampaignProps::Build(const FCampMap& Map)
 		Shape(Lever, Cylinder, { 0, 0, 1.4 }, { 0.2, 0.2, 0.2 }, Red);
 	}
 	Show(FFlyingSeat());
+}
+
+AActor* ACampaignProps::CloseUp(const FVector& From, const FVector& To)
+{
+	if (!Seat) return nullptr;
+	if (!Camera)
+	{
+		Camera = GetWorld()->SpawnActor<ACameraActor>();
+		if (!Camera) return nullptr;
+		Camera->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+		Camera->AttachToComponent(Seat, FAttachmentTransformRules::KeepRelativeTransform);
+	}
+	Camera->SetActorRelativeLocation(From * 100.0);
+	Camera->SetActorRelativeRotation((To - From).Rotation());
+	return Camera;
 }
 
 void ACampaignProps::Press(ECampPlace Which)
