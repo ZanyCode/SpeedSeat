@@ -22,8 +22,8 @@ enum class ECampPlace : uint8
 	// Isla Velocidad
 	HomeRunway, IceCream, EastCoast,
 	// Isla Tormenta
-	Island, Runway, Canteen, Workshop, Office, GuardHouse, CampGate, Camp, Pitch, MotorPool, Harbour, PenHouse, SubPen, SubLever, Radar,
-	Silo, SiloRim, SiloButton, BunkerGate, BunkerHall, SecretSeat,
+	Island, Runway, Canteen, Workshop, Office, GuardHouse, CampGate, Camp, Pitch, MotorPool, CampRoad, Harbour, PenHouse, SubPen, SubLever, Radar,
+	Silo, SiloRoad, SiloButton, BunkerGate, BunkerHall, SecretSeat,
 	// moves
 	Boss,
 	Count

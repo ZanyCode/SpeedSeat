@@ -27,13 +27,13 @@ const TCHAR* CampPlaceName(ECampPlace P)
 	case ECampPlace::GuardHouse: return TEXT("Wache");
 	case ECampPlace::CampGate: case ECampPlace::Camp: return TEXT("Lager");
 	case ECampPlace::Pitch: return TEXT("Fußballplatz");
-	case ECampPlace::MotorPool: return TEXT("Fuhrpark");
+	case ECampPlace::MotorPool: case ECampPlace::CampRoad: return TEXT("Fuhrpark");
 	case ECampPlace::Harbour: return TEXT("Hafen");
 	case ECampPlace::PenHouse: return TEXT("Treppe zum U-Boot");
 	case ECampPlace::SubPen: return TEXT("U-Boot-Bunker");
 	case ECampPlace::SubLever: return TEXT("Roter Hebel");
 	case ECampPlace::Radar: return TEXT("Radarkuppel");
-	case ECampPlace::Silo: case ECampPlace::SiloRim: return TEXT("Raketenschacht");
+	case ECampPlace::Silo: case ECampPlace::SiloRoad: return TEXT("Raketenschacht");
 	case ECampPlace::SiloButton: return TEXT("Roter Knopf");
 	case ECampPlace::BunkerGate: return TEXT("Bunkertor");
 	case ECampPlace::BunkerHall: return TEXT("Kommandobunker");
@@ -267,11 +267,13 @@ void FCampaign::EnterStep(int32 Index, bool bAgain)
 		Orders.Mood = MoodNow = T.Mood;
 	}
 	if (T.Start.bSet) CheckpointMood = MoodNow;
-	if (T.bFreshLaunchers) Orders.bFreshLaunchers = true;
+	// what the player has switched off stays off when he tries again
+	const bool bKeep = bAgain && T.Goal == ECampGoal::Launchers;
+	if (T.bFreshLaunchers && !bKeep) Orders.bFreshLaunchers = true;
 	StepTime = HintTime = 0.f;
 	Hold = Seen = 0.f;
 	HintNext = 0;
-	Count = LastCount = 0;
+	if (!bKeep) Count = LastCount = 0;
 	CountOf = T.Goal == ECampGoal::Route ? T.Points.Num() : T.Goal == ECampGoal::Launchers || T.Goal == ECampGoal::Soldiers ? int32(T.Amount) : T.Goal == ECampGoal::Boss ? int32(FFlyingSeat::Spindles) : 0;
 	TimeLeft = T.Limit > 0.f ? T.Limit : -1.f;
 	bStepNew = true;

@@ -62,6 +62,9 @@ void UCampaignDirector::OnWorldBeginPlay(UWorld& World)
 	Super::OnWorldBeginPlay(World);
 	Load();
 	FParse::Value(FCommandLine::Get(), TEXT("campaign="), StartWith);
+	if (FParse::Param(FCommandLine::Get(), TEXT("campaigntour"))) Tour = 6.f;
+	FParse::Value(FCommandLine::Get(), TEXT("campaigntour="), Tour);
+	if (Tour > 0.f && StartWith.IsEmpty()) { bTourAll = true; StartWith = TEXT("1"); }
 	if (UFortState* S = UFortState::Get(&World)) S->OnPlayerHit.AddWeakLambda(this, [this](const FVector&, bool) { ++Hits; });
 	if (UFootState* S = UFootState::Get(&World)) S->OnEvent.AddWeakLambda(this, [this](const FFootEvent& E) { Out += E.Kind == FFootEvent::Hit && E.HitInfo.bOut; });
 }
@@ -94,6 +97,7 @@ void UCampaignDirector::Begin(int32 Mission)
 	if (!Game.Open(Mission)) return;
 	UE_LOG(LogTemp, Display, TEXT("Campaign: mission %s"), Game.Current().Key);
 	Game.Play();
+	LastStep = -1;
 	Dark = 1.f;
 }
 
@@ -187,7 +191,7 @@ void UCampaignDirector::Tick(float Dt)
 		MoveFor += Dt;
 		Dark = FMath::Min(Dark + Dt * 4.f, 1.f);
 		if (Move == EMove::Darken && Dark >= 1.f) { Move = EMove::Wait; MoveFor = 0.f; }
-		if (Move == EMove::Wait && Arrive(*P)) Move = EMove::None;
+		if (Move == EMove::Wait && Arrive(*P)) { Move = EMove::None; StepFor = 0.f; }
 		return;
 	}
 	Dark = FMath::Max(Dark - Dt * 2.f, 0.f);
@@ -199,7 +203,8 @@ void UCampaignDirector::Tick(float Dt)
 	}
 	const ECampPlace Before = Game.Phase == ECampPhase::Playing ? Game.Step().Place : ECampPlace::None;
 	const int32 StepBefore = Game.StepIndex;
-	const FCampSense Now = Sense(*P);
+	FCampSense Now = Sense(*P);
+	if (Tour > 0.f) TourSense(Now);
 	const int32 TinsHit = Game.HitsTaken;
 	Game.Tick(Dt, Now, FCampMap::Islands());
 	if (bHunt && Game.Seat.bActive && Game.HitsTaken > TinsHit) { P->HitByRocket(false); Sound(TEXT("clank")); Sound(TEXT("hurt"), 0.6f); }
@@ -219,9 +224,11 @@ void UCampaignDirector::Tick(float Dt)
 	{
 		LastStep = Game.StepIndex;
 		StepFor = 0.f;
+		if (Tour > 0.f) TourPlace(*P);
 		UE_LOG(LogTemp, Display, TEXT("Campaign: %s"), *Game.Describe());
 	}
 	Talk();
+	if (Tour > 0.f && TourOn(Dt, *P)) return;
 	if (Game.Phase == ECampPhase::Failed && Since > FailFor)
 	{
 		EndHunt();
@@ -263,7 +270,7 @@ void UCampaignDirector::Obey(const FCampOrders& O, ACessnaPawn& P)
 	if (O.bHour) AFlightDayNight::SetHour(O.Hour);
 	if (O.bFreshLaunchers) UFortCombat::Rearm(this);      // the guard on foot as well
 	if (O.bMood) SetMood(O.Mood);
-	if (O.bSave) Save();
+	if (O.bSave && Tour <= 0.f) Save();
 	if (O.bPhoto) { Flash = 1.f; Sound(TEXT("switch")); }
 	if (O.bChecked) Sound(TEXT("ding"), 0.8f);
 	if (O.bPlace)
@@ -321,6 +328,75 @@ bool UCampaignDirector::Arrive(ACessnaPawn& P)
 	if (!bAir && Goal.Place == ECampPlace::Runway) At -= Dir * 740.0;
 	P.PlaceForCampaign(Goal.Craft, At, Goal.HeadingDeg, bAir);
 	UE_LOG(LogTemp, Display, TEXT("Campaign: %s at %s m"), CraftInfo(Goal.Craft).Key, *At.ToCompactString());
+	return true;
+}
+
+// ------------------------------------------------------------------ -campaigntour ---
+
+void UCampaignDirector::TourPlace(const ACessnaPawn& P)
+{
+	if (Game.Phase != ECampPhase::Playing) return;
+	const FCampStep& T = Game.Step();
+	if (T.Start.bSet && !T.Start.bOnlyAgain) return;      // goes there anyway
+	FCampStart To = T.Start;
+	if (!To.bSet)
+	{
+		To.Craft = P.Craft();
+		To.Place = T.Place;
+		// who is to get out has landed before
+		if (T.Goal == ECampGoal::GetOut && Game.StepIndex > 0) To.Place = Game.Current().Steps[Game.StepIndex - 1].Place;
+		if (To.Place == ECampPlace::None || To.Place == ECampPlace::Boss || T.Goal == ECampGoal::Leave || To.Craft == ECraft::Toy) return;
+		if ((To.Craft == ECraft::Cessna || To.Craft == ECraft::Jet) && T.Goal != ECampGoal::Land && T.Goal != ECampGoal::GetOut)
+		{
+			To.AheadOf = T.Goal == ECampGoal::Photo ? 1500.f : 900.f;
+			To.Altitude = float(-FCampMap::Islands()[To.Place].Z) + 200.f;
+		}
+	}
+	EndHunt();
+	Goal = To;
+	Move = EMove::Darken;
+	MoveFor = 0.f;
+}
+
+/** No goal is reached by itself: every step is to be seen for the same time. */
+void UCampaignDirector::TourSense(FCampSense& S) const
+{
+	if (Game.Phase != ECampPhase::Playing) return;
+	const FCampStep& T = Game.Step();
+	S.bDown = S.bUse = S.bGaveUp = false;
+	S.Hits = S.LaunchersOff = S.SoldiersOut = 0;
+	S.Agl = 0.f;
+	S.bOnGround = true;
+	if (T.Goal == ECampGoal::Boss) return;      // it throws at the real player
+	S.Pos = T.Goal == ECampGoal::Leave ? FCampMap::Islands()[T.Place] : FVector(1e7, 0, 0);
+	S.Pos.Z = 0.0;
+	S.Vel = FVector(10, 0, 0);
+}
+
+bool UCampaignDirector::TourOn(float Dt, ACessnaPawn& P)
+{
+	if (Game.Phase == ECampPhase::Playing && Move == EMove::None)
+	{
+		if (P.IsWalker()) P.TurnWalk(Dt * 360.f / Tour, 0.f);      // once all the way round
+		if (StepFor < Tour) return false;
+		const FVector At = P.Model.PosNed - FCampMap::Islands()[ECampPlace::Island];
+		UE_LOG(LogTemp, Display, TEXT("Campaign tour: %s/%s %s at %.0f north, %.0f east, %.1f m, %.1f m above the ground%s%s"), Game.Current().Key, Game.Step().Key, CraftInfo(P.Craft()).Key,
+			At.X, At.Y, -At.Z, P.AltitudeAglM, P.Model.bOnGround ? TEXT(", stands") : TEXT(""), P.Model.bCrashed ? TEXT(", CRASHED") : TEXT(""));
+		if (Game.Step().Goal == ECampGoal::GetOut && !P.IsWalker())
+		{
+			P.GetOut();
+			if (!P.IsWalker()) UE_LOG(LogTemp, Warning, TEXT("Campaign tour: cannot get out here"));
+		}
+		Game.SkipStep();
+		return false;
+	}
+	if (Game.Phase != ECampPhase::Won) return false;
+	if (Since < Tour) return true;
+	if (bTourAll && Game.Mission + 1 < CampMissions().Num()) { Begin(Game.Mission + 1); return true; }
+	UE_LOG(LogTemp, Display, TEXT("Campaign tour: done"));
+	Tour = 0.f;
+	Leave();
+	if (GEngine) GEngine->Exec(GetWorld(), TEXT("quit"));
 	return true;
 }
 

@@ -292,6 +292,7 @@ bool FCampFailTest::RunTest(const FString&)
 				if (G.S.Craft == ECraft::RcCar || G.S.Craft == ECraft::Toy) continue;      // those cannot be knocked out
 				for (int32 k = 0; k < 3; ++k) G.Frame();
 				if (G.C.StepIndex != LostIn) continue;
+				const int32 Off = G.S.LaunchersOff;
 				G.S.bDown = true;
 				G.Obey();
 				G.C.Tick(G.Dt, G.S, G.Map);
@@ -303,7 +304,7 @@ bool FCampFailTest::RunTest(const FString&)
 				TestFalse(TEXT("whole again"), G.S.bDown);
 				const FCampStep& T = G.C.Step();
 				TestTrue(TEXT("soldiers come again"), T.Goal != ECampGoal::Soldiers || (G.Mood == ECampMood::Soldiers && G.Supply == 36));
-				TestTrue(TEXT("launchers stand again"), T.Goal != ECampGoal::Launchers || (G.Mood == ECampMood::Launchers && G.S.LaunchersOff == 0));
+				TestTrue(TEXT("launchers that are off stay off"), T.Goal != ECampGoal::Launchers || (G.Mood == ECampMood::Launchers && G.S.LaunchersOff == Off));
 			}
 		}
 		TestTrue(FString::Printf(TEXT("%s is won after losing in every step: %s"), CampMissions()[i].Key, *G.C.Describe()), bWon);
@@ -377,6 +378,24 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCampGoalTest, "SpeedSeat.Campaign.Goals", EAut
 bool FCampGoalTest::RunTest(const FString&)
 {
 	using namespace CampTest;
+	{
+		// three launchers off, shot down: the three stay off; a new beginning brings them back
+		FPlayer G;
+		TestTrue(TEXT("launchers begin"), G.Begin(IndexOf(TEXT("werfer"))));
+		G.Obey();
+		G.C.Tick(G.Dt, G.S, G.Map);
+		G.S.LaunchersOff = 3;
+		G.C.Tick(G.Dt, G.S, G.Map);
+		G.S.bDown = true;
+		G.C.Tick(G.Dt, G.S, G.Map);
+		TestTrue(TEXT("shot down"), G.C.Phase == ECampPhase::Failed);
+		G.C.Retry();
+		G.Obey();
+		TestTrue(TEXT("three stay off"), G.S.LaunchersOff == 3 && G.C.Count == 3 && G.Mood == ECampMood::Launchers);
+		G.C.Restart();
+		G.Obey();
+		TestTrue(TEXT("all stand again"), G.S.LaunchersOff == 0 && G.C.Count == 0);
+	}
 	{
 		// the button is hit at full speed on a slow computer: 15 m between two pictures
 		FPlayer G;

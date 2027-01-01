@@ -24,13 +24,14 @@ const FCampMap& FCampMap::Islands()
 		Fort(P::Camp, -470, 130, 22);
 		Fort(P::Pitch, -535, 225, 22);
 		Fort(P::MotorPool, -456, 490, 22);
+		Fort(P::CampRoad, -368, 541, 18.5);                     // on the ring road; the motor pool itself is full of crates
 		Fort(P::Harbour, -230, -260, 3);
 		Fort(P::PenHouse, 600, -290, 62.6);
 		Fort(P::SubPen, 500, -330, 10);                         // the mouth, seen from the sea
 		Fort(P::SubLever, 548, -317, 2);                        // on the quay beside the gangway
 		Fort(P::Radar, 841, 640, 270);
 		Fort(P::Silo, 760, 60, 150);
-		Fort(P::SiloRim, 742, 60, 150);
+		Fort(P::SiloRoad, 885, 58, 162);                        // on the road, 125 m in front of the shaft: time to get the feel of the plane
 		Fort(P::SiloButton, 760, 52.3, 101.5);                  // on the wall across from the tunnel, 50 m below
 		Fort(P::BunkerGate, 462, 330, 60);
 		Fort(P::BunkerHall, 512, 330, 60);
