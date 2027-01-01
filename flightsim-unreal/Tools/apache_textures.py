@@ -161,20 +161,20 @@ def paint(P, N, kind, ao, KINDS, part_of):
     def put(k, c, r, m=0.0):
         q = K[k]
         col[q], rough[q], metal[q] = c, r, m
-    put("Paint", (0.098, 0.104, 0.062), 0.62)
+    put("Paint", (0.112, 0.117, 0.070), 0.64)
     put("Pod", (0.088, 0.096, 0.056), 0.58)
     put("Walk", (0.030, 0.031, 0.027), 0.92)
-    put("Metal", (0.30, 0.29, 0.275), 0.42, 0.9)
+    put("Metal", (0.21, 0.205, 0.195), 0.45, 0.85)
     put("Rubber", (0.020, 0.0195, 0.019), 0.88)
     put("Black", (0.021, 0.0215, 0.022), 0.55)
     put("Missile", (0.052, 0.058, 0.030), 0.50)
     put("Seeker", (0.020, 0.021, 0.024), 0.16)
-    put("Lens", (0.012, 0.030, 0.040), 0.05)
+    put("Lens", (0.006, 0.009, 0.011), 0.06)
     put("Hot", (0.070, 0.060, 0.050), 0.78, 0.2)
     put("Red", (0.62, 0.012, 0.010), 0.12)
     put("Green", (0.010, 0.42, 0.10), 0.12)
     put("White", (0.46, 0.46, 0.42), 0.45)
-    put("Blade", (0.019, 0.020, 0.0195), 0.66)
+    put("Blade", (0.019, 0.020, 0.0195), 0.80)
     put("Hole", (0.0035, 0.0035, 0.0035), 0.95)
     air = part_of == 0
     skin = (K["Paint"] | K["Walk"] | K["Pod"])
@@ -187,9 +187,10 @@ def paint(P, N, kind, ao, KINDS, part_of):
     wing_ = air & (np.abs(y) > 1.0) & (x > -1.5) & (x < 0.7) & (z > -0.62) & (z < -0.15)
     fus = air & ~wing_ & (np.abs(y) < 1.4) & skin
     cell = np.zeros(n, np.int32)
+    weak = {4.30: 0.25, 3.18: 0.3, 2.05: 0.0, 1.50: 0.8, 0.98: 0.3, -0.20: 0.0, -0.85: 0.9, -1.45: 0.0, -2.05: 0.35, -3.25: 0.3, -4.95: 0.35, -6.80: 0.35, -8.30: 0.3}      # most joints are only just seen
     for i, r in enumerate(rows):
         d = np.abs(x - r)
-        line = np.maximum(line, np.where(fus & (z < 2.2) & (np.abs(nx) < 0.9), smooth(d, W, W * 0.45), 0))
+        line = np.maximum(line, weak.get(r, 1.0) * np.where(fus & (z < 2.2) & (np.abs(nx) < 0.9), smooth(d, W, W * 0.45), 0))
         cell += (x > r).astype(np.int32)
     def along(z0, x0, x1, tilt=0.0):
         nonlocal line, cell
@@ -197,9 +198,8 @@ def paint(P, N, kind, ao, KINDS, part_of):
         at = z0 + tilt * (x - x0)
         line = np.maximum(line, np.where(q, smooth(np.abs(z - at), W, W * 0.45), 0))
         cell += np.where(fus & side & (z > at), 37, 0)
-    along(0.05, -3.2, 1.5)
+    along(0.05, -2.62, 0.42)
     along(-0.48, -2.6, 4.2)
-    along(0.62, -1.9, 0.5)
     along(0.94, -1.2, 1.2)
     along(-0.06, -8.2, -3.2, -0.055)
     for s, r0 in ((1, 0.0), (-1, 0.0)):
@@ -244,6 +244,8 @@ def paint(P, N, kind, ao, KINDS, part_of):
     # ---- rivets along the joints
     for r in rows:
         for off in (0.028, -0.028):
+            if weak.get(r, 1.0) < 0.5:
+                continue
             dot = np.hypot(x - r - off, (np.abs(np.where(side, z, y)) / 0.055 % 1 - 0.5) * 0.055)
             rivet = np.maximum(rivet, np.where(fus & (np.abs(nx) < 0.85), smooth(dot, 0.0062, 0.0036), 0))
     for zz in (0.70, 1.15, 1.60, 2.05):
@@ -251,16 +253,16 @@ def paint(P, N, kind, ao, KINDS, part_of):
         rivet = np.maximum(rivet, np.where(fin, smooth(dot, 0.0062, 0.0036), 0))
     # ---- paint that has been outside for a while
     pan = (((cell * 7919) % 97) / 97.0 - 0.5).astype(np.float32)
-    v = 1 + 0.10 * pan + shade * 1.6 + 0.34 * (big - 0.5) + 0.22 * (mid - 0.5) + 0.10 * (fine - 0.5)
+    v = 1 + 0.26 * pan + shade * 2.6 + 0.30 * (big - 0.5) + 0.12 * (mid - 0.5) + 0.07 * (fine - 0.5)
     q = skin | K["Missile"]
     col[q] *= v[q, None]
-    fade = np.clip(nz, 0, 1) * 0.25 * smooth(big, 0.35, 0.7)      # bleached by the sun from above
-    col[q] = col[q] * (1 - fade[q, None]) + np.float32([0.135, 0.130, 0.090]) * fade[q, None]
-    grime = smooth(streak, 0.50, 0.78) * 0.45 * skin + smooth(drip, 0.56, 0.80) * 0.35 * (skin & (np.abs(nz) < 0.5))
+    fade = np.clip(nz, 0, 1) * (0.28 + 0.34 * smooth(big, 0.35, 0.7))      # bleached by the sun from above
+    col[q] = col[q] * (1 - fade[q, None]) + np.float32([0.190, 0.185, 0.132]) * fade[q, None]
+    grime = smooth(streak, 0.58, 0.82) * 0.14 * skin + smooth(drip, 0.60, 0.82) * 0.14 * (skin & (np.abs(nz) < 0.5))
     nearline = np.zeros(n, np.float32)
     for r in rows:
         nearline = np.maximum(nearline, np.where(fus, np.exp(-np.maximum(r - x, 0) / 0.10) * (x <= r + 0.004), 0))      # dirt blown out of the joints
-    grime += nearline * 0.38 * smooth(mid, 0.38, 0.72) * (nz < 0.9)
+    grime += nearline * 0.24 * smooth(mid, 0.38, 0.72) * (nz < 0.9)
     shut = 1 - ao
     grime += smooth(shut, 0.25, 0.9) * 0.55 * (skin | K["Metal"] | K["Black"] | K["White"])
     grime *= ~(K["Black"] & air & (x > 1.2) & (x < 4.1) & (z > 0.2) & (np.abs(y) < 0.56))      # frames seen from inside stay black
@@ -276,7 +278,8 @@ def paint(P, N, kind, ao, KINDS, part_of):
     col[:] = col * (1 - dust[:, None]) + np.float32([0.205, 0.168, 0.115]) * dust[:, None]
     rough += 0.18 * dust + 0.10 * (mid - 0.5) + 0.10 * soot + 0.08 * (fine - 0.5)
     # chipped edges where people climb and at the front
-    chips = smooth(fine * 0.65 + mid * 0.6, 0.80, 0.86) * (K["Walk"] * 0.9 + (skin & (nx > 0.6)) * 0.7 + wing_ * 0.55 + (air & (z < -0.9)) * 0.5)
+    rim = smooth(ao, 0.80, 1.0) * 0.5
+    chips = smooth(fine * 0.75 + mid * 0.5, 0.86, 0.91) * (K["Walk"] * (0.25 + rim) + (skin & (nx > 0.6)) * 0.35 + wing_ * 0.3 + (air & (z < -0.9)) * 0.4)
     chips += smooth(fine * 0.7 + mid * 0.5, 0.74, 0.80) * line * 0.6 * skin
     chips = np.clip(chips, 0, 1)
     col[:] = col * (1 - 0.75 * chips[:, None]) + np.float32([0.33, 0.33, 0.31]) * 0.75 * chips[:, None]
@@ -477,7 +480,7 @@ def materials(g, OUT):
     wire(p, "T_ApachePit", True)
     gl = new_mat("M_ApacheGlass")
     b = principled(gl)
-    b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Alpha"].default_value = (0.02, 0.03, 0.03, 1), 0.03, 0.22
+    b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Alpha"].default_value = (0.02, 0.03, 0.03, 1), 0.03, 0.40
     sc = new_mat("M_ApacheScreen")
     b = principled(sc)
     b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Emission Strength"].default_value = (0.003, 0.003, 0.003, 1), 0.2, 1.3
@@ -529,7 +532,7 @@ def preview(g, OUT, names, size=(1000, 560), samples=24):
         copy("Missile", p)
     w = PLACE["MainWheel"]
     copy("MainWheel", (w[0], -w[1], w[2]), 180)
-    bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, -1.95))
+    bpy.ops.mesh.primitive_plane_add(size=400, location=(1.05, 0, -1.95), rotation=(0, math.radians(2.56), 0))      # it stands on its tail wheel
     gm = new_mat("ground")
     principled(gm).inputs["Base Color"].default_value = (0.24, 0.215, 0.18, 1)
     bpy.context.object.data.materials.append(gm)
@@ -543,7 +546,7 @@ def preview(g, OUT, names, size=(1000, 560), samples=24):
     s.data.energy, s.data.angle, s.rotation_euler = 4.5, 0.01, (0.7, 0.35, 0.5)
     coll.objects.link(s)
     fill = bpy.data.objects.new("fill", bpy.data.lights.new("fill", "POINT"))      # the same lamp as in the game (HeliRig.cpp, CockpitFill)
-    fill.data.energy, fill.data.shadow_soft_size, fill.location = 6.0, 0.15, (3.25, 0, 0.50)
+    fill.data.energy, fill.data.shadow_soft_size, fill.location = 11.0, 0.15, (3.16, 0, 0.56)
     coll.objects.link(fill)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     coll.objects.link(cam)
@@ -556,8 +559,11 @@ def preview(g, OUT, names, size=(1000, 560), samples=24):
     for n in names:
         at, to, lens = SHOTS[n]
         MESH["PilotFront"].hide_render = at is None
+        for h in ("PilotLap", "HandStick", "HandLever"):
+            MESH[h].hide_render = at is not None
         cam.location = at or g["EYE"]
         fill.hide_render = at is not None
+        principled(bpy.data.materials["M_ApacheGlass"]).inputs["Alpha"].default_value = 0.40 if at else 0.05      # the glass of the game is clearer from near (cessna_glass)
         d = Vector(to) - cam.location if at else Vector((math.cos(math.radians(to[0])) * math.cos(math.radians(to[1])), math.sin(math.radians(to[0])) * math.cos(math.radians(to[1])), math.sin(math.radians(to[1]))))      # inside: heading to the left and height in degrees
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         cam.data.lens = lens

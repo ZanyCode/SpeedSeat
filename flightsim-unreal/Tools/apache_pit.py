@@ -19,16 +19,16 @@ from apache_textures import Noise, smooth, words
 SIZE = 4096 if "--fine" in sys.argv else T.SIZE
 #          colour (linear)          roughness  worn edge
 LOOK = {
-    "Tub": ((0.052, 0.057, 0.058), 0.72, 0.7), "Panel": ((0.034, 0.036, 0.038), 0.62, 1.0), "Bezel": ((0.022, 0.023, 0.024), 0.50, 0.8), "Key": ((0.050, 0.052, 0.053), 0.55, 0.5),
-    "Knob": ((0.018, 0.018, 0.019), 0.42, 0.6), "Hood": ((0.0165, 0.0160, 0.0155), 0.86, 0.0), "Grip": ((0.015, 0.015, 0.016), 0.58, 0.3), "Cloth": ((0.092, 0.097, 0.058), 0.95, 0.0),
+    "Tub": ((0.088, 0.096, 0.095), 0.74, 0.7), "Panel": ((0.056, 0.060, 0.062), 0.66, 1.0), "Bezel": ((0.017, 0.0175, 0.018), 0.46, 1.0), "Key": ((0.030, 0.031, 0.032), 0.50, 0.6),
+    "Knob": ((0.014, 0.014, 0.015), 0.34, 0.7), "Hood": ((0.0105, 0.0102, 0.0100), 0.96, 0.0), "Grip": ((0.015, 0.015, 0.016), 0.58, 0.3), "Cloth": ((0.092, 0.097, 0.058), 0.95, 0.0),
     "Seat": ((0.050, 0.054, 0.040), 0.93, 0.0), "Belt": ((0.110, 0.108, 0.080), 0.88, 0.0), "Vest": ((0.082, 0.082, 0.050), 0.95, 0.0), "Helmet": ((0.115, 0.122, 0.085), 0.48, 0.0),
     "Visor": ((0.010, 0.012, 0.015), 0.08, 0.0), "Skin": ((0.40, 0.23, 0.155), 0.58, 0.0), "Glove": ((0.046, 0.050, 0.034), 0.90, 0.0), "Steel": ((0.26, 0.26, 0.255), 0.38, 0.6),
     "Yellow": ((0.52, 0.31, 0.018), 0.50, 0.6), "RedK": ((0.38, 0.016, 0.012), 0.42, 0.4), "Warn": ((0.085, 0.006, 0.005), 0.25, 0.0), "Caution": ((0.130, 0.062, 0.005), 0.25, 0.0),
-    "Floor": ((0.040, 0.042, 0.043), 0.68, 1.0), "Tread": ((0.016, 0.016, 0.016), 0.85, 0.3), "Stripe": ((0.52, 0.31, 0.018), 0.50, 0.3), "Hose": ((0.017, 0.017, 0.018), 0.55, 0.0),
+    "Floor": ((0.070, 0.073, 0.073), 0.66, 1.0), "Tread": ((0.016, 0.016, 0.016), 0.85, 0.3), "Stripe": ((0.52, 0.31, 0.018), 0.50, 0.3), "Hose": ((0.017, 0.017, 0.018), 0.55, 0.0),
     "Guard": ((0.36, 0.018, 0.012), 0.45, 0.6), "Liner": ((0.082, 0.086, 0.074), 0.92, 0.0), "Dark": ((0.0055, 0.006, 0.0065), 0.22, 0.0), "Olive": ((0.075, 0.079, 0.045), 0.93, 0.0),
-    "Advise": ((0.009, 0.013, 0.011), 0.50, 0.0), "Shell": ((0.060, 0.066, 0.056), 0.60, 1.0), "Box": ((0.026, 0.027, 0.028), 0.60, 1.0), "Chrome": ((0.42, 0.42, 0.41), 0.22, 0.0),
+    "Advise": ((0.009, 0.013, 0.011), 0.50, 0.0), "Shell": ((0.060, 0.066, 0.056), 0.60, 1.0), "Box": ((0.066, 0.070, 0.068), 0.62, 1.0), "Paper": ((0.42, 0.40, 0.33), 0.85, 0.0),
 }
-INKS = {"Ink": ((0.56, 0.58, 0.54), 0.32), "Dim": ((0.20, 0.22, 0.20), 0.04), "Lit": ((0.62, 0.50, 0.40), 0.10), "Digit": ((0.10, 0.85, 0.25), 1.0)}      # colour, glow
+INKS = {"Ink": ((0.56, 0.58, 0.54), 0.32), "Dim": ((0.20, 0.22, 0.20), 0.04), "Lit": ((0.62, 0.50, 0.40), 0.10), "Digit": ((0.10, 0.85, 0.25), 1.0), "Thread": ((0.085, 0.080, 0.066), 0.0), "Black": ((0.010, 0.010, 0.010), 0.0)}      # colour, glow
 CELL = 0.04
 
 
@@ -103,8 +103,8 @@ def paint(P, N, kind, edge, ao):
     a = np.abs(((x + z) / 0.045) % 1 - 0.5) * 0.045
     b = np.abs(((x - z) / 0.045) % 1 - 0.5) * 0.045
     seam = np.exp(-(np.minimum(a, b) / 0.0032) ** 2) * K["Liner"] * (np.abs(N[:, 1]) + np.abs(N[:, 0]) > 0.6)
-    hgt -= seam * 0.0016
-    col *= (1 - 0.35 * seam)[:, None]
+    hgt -= seam * 0.0026
+    col *= (1 - 0.45 * seam)[:, None]
     rib = (np.abs(((np.abs(y) + 0.0) / 0.034) % 1 - 0.5) * 0.034) * 1.0
     seam = np.exp(-(rib / 0.0020) ** 2) * K["Seat"]
     hgt -= seam * 0.0016
@@ -113,10 +113,10 @@ def paint(P, N, kind, edge, ao):
     hgt += q * 0.00022 * np.sin((x + y * 0.3 + z) * 1500)
     # leather of the hood: grain, and a seam beside the ridge
     grain = np.abs(n1.fbm(x, y, z, 210.0, 2) - 0.5)
-    hgt += K["Hood"] * (grain * 0.0016 + 0.0016 * (mid - 0.5))
+    hgt += K["Hood"] * (grain * 0.0012 + 0.0003 * (mid - 0.5))
     rough += K["Hood"] * 0.25 * (grain - 0.15)
     sun = K["Hood"] * np.clip(N[:, 2], 0, 1) * smooth(mid, 0.35, 0.7) * 0.5
-    col[:] = col * (1 - sun[:, None]) + np.float32([0.030, 0.0285, 0.0265]) * sun[:, None]
+    col[:] = col * (1 - sun[:, None]) + np.float32([0.021, 0.0198, 0.0185]) * sun[:, None]
     # crackle paint of the panels, cast boxes
     hgt += hard * 0.00016 * (fine - 0.5)
     hgt += K["Tread"] * 0.0006 * (fine - 0.5)
@@ -127,10 +127,15 @@ def paint(P, N, kind, edge, ao):
     # edges where sleeves and boots rub: the paint is thinner, here and there gone
     e = np.clip(edge, 0, 1) * wear
     rub = e * (0.30 + 0.70 * smooth(mid * 0.7 + fine * 0.5, 0.52, 0.72))
-    light = np.minimum(col * 2.4 + 0.035, 0.42)
-    col[:] = col * (1 - 0.62 * rub[:, None]) + light * 0.62 * rub[:, None]
+    light = np.minimum(col * 2.2 + 0.070, 0.42)
+    col[:] = col * (1 - 0.72 * rub[:, None]) + light * 0.72 * rub[:, None]
+    rough -= 0.16 * rub
     scr = smooth(n2.fbm(x * 0.35, y * 6, z * 2, 30.0, 2), 0.70, 0.80) * 0.6 + smooth(mid * 0.5 + fine * 0.65, 0.80, 0.88)
-    scr = np.clip(scr, 0, 1) * (K["Floor"] * 0.9 + K["Shell"] * 0.5 + K["Tub"] * 0.35 + K["Box"] * 0.3 + K["Steel"] * 0.3)
+    hands = smooth(big * 0.5 + mid * 0.6, 0.56, 0.72) * (K["Panel"] | K["Box"] | K["Tub"])      # wiped and polished by sleeves
+    col *= (1 + 0.28 * hands)[:, None]
+    rough -= 0.14 * hands
+    scr += smooth(n1.fbm(x * 5, y * 0.4, z * 3, 26.0, 2), 0.72, 0.82) * 0.5
+    scr = np.clip(scr, 0, 1) * (K["Panel"] * 0.35 + K["Floor"] * 0.9 + K["Shell"] * 0.5 + K["Tub"] * 0.35 + K["Box"] * 0.3 + K["Steel"] * 0.3)
     col[:] = col * (1 - 0.6 * scr[:, None]) + np.float32([0.16, 0.16, 0.155]) * 0.6 * scr[:, None]
     # dust in the corners and on the floor, grease on what hands touch
     shut = 1 - ao
@@ -151,13 +156,13 @@ def paint(P, N, kind, edge, ao):
         u, v, w = d @ np.float32(F.r), d @ np.float32(F.up), d @ np.float32(F.n)
         k = (u >= u0) & (u <= u1) & (v >= v0) & (v <= v1) & (np.abs(w) < tol) & (N[i] @ np.float32(F.n) > 0.75)
         return i[k], u[k], v[k]
-    for F, u0, v0, u1, v1, w in PIT.LINES:
+    for F, u0, v0, u1, v1, w, c in PIT.LINES:
         L = math.hypot(u1 - u0, v1 - v0)
         i, u, v = plane(F, min(u0, u1) - w * 2, min(v0, v1) - w * 2, max(u0, u1) + w * 2, max(v0, v1) + w * 2, 0.0022)
         t = np.clip(((u - u0) * (u1 - u0) + (v - v0) * (v1 - v0)) / L ** 2, 0, 1)
         a = smooth(np.hypot(u - u0 - t * (u1 - u0), v - v0 - t * (v1 - v0)), w * 0.9, w * 0.35)
-        col[i] = col[i] * (1 - a[:, None]) + np.float32(INKS["Ink"][0]) * a[:, None]
-        glow[i] = np.maximum(glow[i], a * INKS["Ink"][1])
+        col[i] = col[i] * (1 - a[:, None]) + np.float32(INKS[c][0]) * a[:, None]
+        glow[i] = np.maximum(glow[i], a * INKS[c][1])
     for at, nrm, r in PIT.SCREWS:
         up = Vector((0, 0, 1)) if abs(nrm.z) < 0.9 else Vector((1, 0, 0))
         F = PIT.Frame(at, up.cross(nrm), nrm.cross(up.cross(nrm)))
@@ -193,7 +198,11 @@ def paint(P, N, kind, edge, ao):
         col[i] = col[i] * (1 - a[:, None]) + np.float32(ink) * a[:, None]
         glow[i] = np.maximum(glow[i], a * g)
     # the corners: the material has no place for occlusion, so it goes into the colour
-    col *= (0.45 + 0.55 * smooth(ao, 0.0, 0.85))[:, None] * (1 - 0.25 * (1 - ao))[:, None]
+    col *= (0.55 + 0.45 * smooth(ao, 0.0, 0.85))[:, None] * (1 - 0.25 * (1 - ao))[:, None]
+    # a small lamp lights the footwell, otherwise the pedals vanish in the dark
+    lamp = smooth(x, 3.42, 3.60) * smooth(z, 0.06, -0.06) * (ao < 0.97)
+    col *= (1 + 1.1 * lamp)[:, None]
+    glow = np.maximum(glow, 0.07 * lamp)
     return np.clip(col, 0, 1), np.clip(rough, 0.05, 1), hgt, glow
 
 
@@ -275,7 +284,7 @@ def screens(path):
     f = lambda px: ImageFont.truetype(os.path.join(T.HERE, "..", "Content", "Data", "fonts", "SairaSemiCondensed-SemiBold.ttf"), px)
     G, C, W, Y = (70, 232, 110), (70, 195, 230), (225, 228, 230), (238, 205, 70)
     d.polygon([(0, 0), (512, 0), (512, 246), (0, 290)], (24, 78, 132))
-    d.polygon([(0, 290), (512, 246), (512, 512), (0, 512)], (82, 58, 32))
+    d.polygon([(0, 290), (512, 246), (512, 512), (0, 512)], (58, 50, 38))
     d.line([(0, 290), (512, 246)], W, 3)
     for k in (-2, -1, 1, 2):
         d.line([(210 + 5 * k, 254 + 62 * k), (302 + 5 * k, 246 + 62 * k)], W, 2)
