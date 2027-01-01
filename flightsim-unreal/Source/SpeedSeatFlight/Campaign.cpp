@@ -224,6 +224,18 @@ void FCampaign::Retry()
 	if (Step().Goal == ECampGoal::Soldiers) Orders.bFreshLaunchers = true;
 }
 
+void FCampaign::TryAgain()
+{
+	if (Phase != ECampPhase::Playing) return;
+	Phase = ECampPhase::Failed;
+	Retry();
+}
+
+void FCampaign::SkipStep()
+{
+	if (Phase == ECampPhase::Playing && !Orders.bPlace) FinishStep();
+}
+
 void FCampaign::Stop()
 {
 	if (Phase == ECampPhase::Off) return;
@@ -508,8 +520,8 @@ int32 FFlyingSeat::Left() const
 
 FVector FFlyingSeat::SpindlePos(int32 I) const
 {
-	// seat 9.40 m high, its spindles 3 m from the middle
-	static const FVector Body[Spindles] = { FVector(3, -3, 3), FVector(3, 3, 3), FVector(-3, 0, 3) };
+	// Pos = middle of its base; the spindles stand 3 m from there
+	static const FVector Body[Spindles] = { FVector(3, -3, 0), FVector(3, 3, 0), FVector(-3, 0, 0) };
 	const FQuat Q = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(HeadingDeg)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(PitchDeg)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(RollDeg));
 	return Pos + Q.RotateVector(Body[I]);
 }

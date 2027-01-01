@@ -168,7 +168,7 @@ void AFlightHUD::DrawHUD()
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) { OpenKeysPage(P, true); return; }
 	if (P->Input.WasPressed("map_toggle")) { OpenMapPage(P, true); return; }
-	if (P->IsWalker() && DrawFoot(P)) { if (P->bHudVisible) DrawMiniMap(P); DrawCurtain(); return; }
+	if (P->IsWalker() && DrawFoot(P)) { if (P->bHudVisible) DrawMiniMap(P); DrawCampaign(P); DrawCurtain(); return; }
 	DrawFightWarning(P);      // first: it keeps its place, all other messages move down
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
@@ -176,6 +176,7 @@ void AFlightHUD::DrawHUD()
 	DrawNetNote(P);
 	if (P->NoticeLeft > 0.f) Toast(P->Notice, Accent, FMath::Min(P->NoticeLeft, 1.f));
 	if (P->bHudVisible) DrawFortHint(P);
+	DrawCampaign(P);
 	DrawFightMarks(P);        // last: its signs go out of the way of all others
 	DrawCurtain();
 }

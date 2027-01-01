@@ -166,6 +166,8 @@ public:
 	void StandAt(const FVector& FeetNed, float HeadingDeg);
 	/** For a computer player on foot: turns the view (degrees), walks (ahead, right). */
 	void TurnWalk(float Yaw, float Pitch);
+	/** In this, here (NED, m; on the ground a little above or on it), for a mission of the campaign (CampaignPawn.cpp). */
+	void PlaceForCampaign(ECraft What, const FVector& Ned, float HeadingDeg, bool bAir);
 	FVector2D PilotWalk = FVector2D::ZeroVector;
 	/** Out of the standing Cessna, jet or jeep and on by foot; it waits there to be used again. */
 	bool CanGetOut() const;

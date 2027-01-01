@@ -359,7 +359,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 
 	// this row only changes the page; what does something (fly on, quit) stands on the pages
 	struct FTab { const TCHAR* Name; const TCHAR* Id; EPage Page; };
-	const FTab Tabs[] = { { Home == EPage::Start ? TEXT("Start") : TEXT("Spiel"), TEXT("page_home"), Home }, { TEXT("Fahrzeuge"), TEXT("page_choose"), EPage::Choose },
+	const FTab Tabs[] = { { Home == EPage::Start ? TEXT("Start") : TEXT("Spiel"), TEXT("page_home"), Home }, { TEXT("Fahrzeuge"), TEXT("page_choose"), EPage::Choose }, { TEXT("Kampagne"), TEXT("page_campaign"), EPage::Campaign },
 		{ TEXT("Grafik"), TEXT("page_graphics"), EPage::Graphics }, { TEXT("Steuerung"), TEXT("page_controls"), EPage::Controls }, { TEXT("Ton"), TEXT("page_sound"), EPage::Sound },
 		{ TEXT("Erweitert"), TEXT("page_advanced"), EPage::Advanced } };
 	FCanvasPen Pen;
@@ -374,7 +374,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		if (bHover) Pen.RoundBox((X + 2.f) * Scale, TabY * Scale, (TabW - 4.f) * Scale, (TabH - 4.f) * Scale, 8.f * Scale, KeyTop * 1.6f);
 		if (bOn) Pen.RoundBox((X + 10.f) * Scale, (TabY + TabH - 3.f) * Scale, (TabW - 20.f) * Scale, 4.f * Scale, 2.f * Scale, Accent);
 		Pen.Flush(Canvas);
-		Label(Tabs[i].Name, X + TabW * 0.5f, TabY + 21.f, 20.f, bOn || bHover ? White : Dim, true, 0.5f);
+		Fit(Tabs[i].Name, X + TabW * 0.5f, TabY + 21.f, TabW - 6.f, 19.f, bOn || bHover ? White : Dim, true, 0.5f);
 		Hit(Tabs[i].Id, X, TabY, TabW, TabH);
 	}
 
@@ -386,6 +386,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	case EPage::Controls: DrawControlsPage(P); break;
 	case EPage::Sound: DrawSoundPage(P); break;
 	case EPage::Advanced: DrawAdvancedPage(P); break;
+	case EPage::Campaign: DrawCampaignPage(P); break;
 	default: DrawMainPage(P);
 	}
 	if (Page != Home) Button(TEXT("Zurück  (Esc)"), "back", Cx, FootY - 22.f, 180.f, 48.f);
@@ -922,7 +923,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 	if (FocusPage != Page || !bNavReady)
 	{
 		FocusPage = Page;
-		Focus = Page == EPage::Choose ? CraftId(CraftInfo(P->Craft())) : Page == EPage::Start ? FName("start_runway") : Page == EPage::Main ? FName("resume")
+		Focus = Page == EPage::Choose ? CraftId(CraftInfo(P->Craft())) : Page == EPage::Start ? FName("start_runway") : Page == EPage::Main ? FName("resume") : Page == EPage::Campaign ? FName("camp_go")
 			: Page == EPage::Graphics ? Id(TEXT("gfx_"), FFlightGraphics::CurrentPreset()) : Page == EPage::Sound ? Id(TEXT("vol_all_"), 3) : Page == EPage::Keys || Page == EPage::Map ? FName(bKeysOnly ? "resume" : "back") : Id(TEXT("hudall_"), bAllInstruments ? 1 : 0);
 	}
 	// the mouse takes the focus along when it moves, so only one thing is ever marked
@@ -1033,6 +1034,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	if (!S.StartsWith(TEXT("bind"))) P->Input.CancelCapture();
 	if (S != TEXT("controls_reset")) ResetAskedAt = -100.0;
 	if (S.StartsWith(TEXT("page_")) || S == TEXT("back")) P->Input.LastCaptureText.Reset();
+	if (ClickCampaign(P, S)) return;
 	if (S == TEXT("page_choose")) Page = EPage::Choose;
 	else if (S == TEXT("back") || S == TEXT("page_home")) Page = Home;
 	else if (S == TEXT("resume")) P->SetMenuOpen(false);

@@ -387,6 +387,7 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 			if (Eg->Found.Contains(E.Id))
 				if (const FVector2D Q = M.At(E.Pos.X * 0.01, E.Pos.Y * 0.01); M.Inside(Q, 8.0 * Scale)) EggDot(Pen, Q, 0.8f * Scale);
 	AddFightSymbols(Pen, M, Scale, true);
+	AddCampaignSymbol(Pen, M, Scale);
 	AddMapSymbols(Pen, M, P, 11.f * Scale);
 
 	Arrow(Pen, M.Mid, M.Dir(Heading), 12.f * Scale, White);
@@ -420,7 +421,7 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 		if (bOpen && Targets[i].bFort) Pen.Arc(O, 12.f * Scale, 2.5f * Scale, 0.f, 360.f, Good, Good);
 	}
 	// near the island: how many launchers are left, a strip of its own below
-	const bool bCount = F && F->bHostile && F->Sites.Num() > 0 && FVector2D(Map.FortN - M.N, Map.FortE - M.E).SizeSquared() < 9000.0 * 9000.0;
+	const bool bCount = F && F->bHostile && F->Sites.Num() > 1 && FVector2D(Map.FortN - M.N, Map.FortE - M.E).SizeSquared() < 9000.0 * 9000.0;
 	if (bCount)
 	{
 		const float Cy = Y + Size + Strip + 6.f, Ch = 36.f;
@@ -529,6 +530,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	for (double E = FMath::CeilToDouble(W0.Y / Grid) * Grid; E < W1.Y; E += Grid) { const double X = M.At(M.N, E).X; Pen.Line(FVector2D(X, M.Min.Y), FVector2D(X, M.Max.Y), Fade(Edge, 0.09f), FMath::Max(1.f, Scale)); }
 	Map.AddLines(Pen, M, Scale);
 	AddFightSymbols(Pen, M, (MapPart == 0 ? 1.f : 1.35f) * Scale, MapPart != 2);
+	AddCampaignSymbol(Pen, M, 1.35f * Scale);
 	AddMapSymbols(Pen, M, P, (MapPart == 0 ? 11.f : 14.f) * Scale);
 	const UFortState* F = UFortState::Get(this);
 	const bool bFight = F && F->bHostile && F->Sites.Num() > 0, bOpen = bFight && F->Alert == EFortAlert::Disarmed;

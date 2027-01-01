@@ -31,6 +31,8 @@ public:
 	/** What keyboard and wheel stand on, and whether the choice of vehicles is open (menu check). */
 	FName MenuFocus() const { return Focus; }
 	bool IsChoosing() const { return Page == EPage::Choose; }
+	/** The list of missions with this one chosen (CampaignHud.cpp). */
+	void ShowCampaignPage(int32 Mission) { Page = EPage::Campaign; CampPick = Mission; }
 	/** The menu closed: next time it opens on the main page. */
 	void MenuClosed();
 	/** The line with the most important keys at the bottom: shown again for its first seconds, or gone. */
@@ -44,7 +46,7 @@ public:
 	void SetMiniMap(int32 Mode) { MiniMap = Mode; MapRange = 0.f; }
 
 private:
-	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start, Choose, Advanced, Keys, Map };
+	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start, Choose, Advanced, Keys, Map, Campaign };
 	EPage Page = EPage::Main;
 	EPage Home = EPage::Main;        // where "Zurück" and Esc lead: the start page before the first flight, else the main page
 	FString EggMsgShown;
@@ -173,6 +175,15 @@ private:
 	/** The fight on foot (FootHud.cpp). True while it is on. */
 	bool DrawFoot(ACessnaPawn* P);
 	bool OnScreen(const FVector& World, FVector2D& Out) const;
+
+	// ---- the campaign (CampaignHud.cpp) ----
+	int32 CampPick = -1;                         // mission chosen on its page, -1 = the next one
+	void DrawCampaign(ACessnaPawn* P);
+	void DrawCampaignPage(ACessnaPawn* P);
+	void DrawCans(float X, float Yc, float Size, uint8 Cans);
+	bool ClickCampaign(ACessnaPawn* P, const FString& Id);
+	void AddCampaignSymbol(FCanvasPen& Pen, const FFlightMap::FView& V, float S) const;
+
 	void Take(float X, float Y, float W, float H);
 	bool Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out, bool bAbove);
 	int32 LastPlace = 0;

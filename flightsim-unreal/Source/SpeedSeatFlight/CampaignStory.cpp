@@ -91,7 +91,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 			.Ends(Blitz, TEXT("Lieferschein gestempelt. Und bitte nicht an die Ersatzspindel lehnen, die gehört zu … nichts."))
 			.Ends(Oma, TEXT("Eine Ersatzspindel, so lang wie ein Omnibus! Was bauen die denn da?"))
 			.Hint(Oma, TEXT("Die Werkstatt ist beim Fuhrpark, nördlich der Landebahn und östlich vom Lager."));
-		M.Step(TEXT("kantine"), TEXT("Bring die Bohnen in die Kantine")).To(G::Use, P::Canteen, 9.f, 1.5f)
+		M.Step(TEXT("kantine"), TEXT("Bring die Bohnen in die Kantine")).To(G::Use, P::Canteen, 9.f, 1.5f).Again(ECraft::Walker, P::Workshop, 90.f).Plane(P::Runway)
 			.Ends(Ole, TEXT("Noch mehr Bohnen? Montag Bohnen, Dienstag Bohnen scharf, Mittwoch Bohnensuppe … ich bin Koch, verdammt!"))
 			.Ends(Oma, TEXT("Guter Mann, was würden Sie für ein Rezept für Schokoladenpudding tun?"))
 			.Ends(Ole, TEXT("Pudding? … Alles. Ich heiße Ole. Ihr Bauplan liegt drüben beim General, unter dem Kaffee."))
@@ -101,13 +101,13 @@ namespace CampStory      // named: Unreal compiles several files as one
 			.Ends(Oma, TEXT("Der Mann hat das Komma übersehen. Kind, der baut einen Stuhl so hoch wie ein Haus!"))
 			.Ends(General, TEXT("ACHTUNG, ACHTUNG! Hier spricht General Gewitter! Wer hat meinen Kaffee umgestellt?"))
 			.Hint(Oma, TEXT("Das Stabsgebäude steht im Lager. An der Tür steht: Kommandant, bitte klopfen. Klopf nicht."));
-		M.Step(TEXT("zurueck"), TEXT("Zurück zum Flugzeug, bevor er fertig gezählt hat")).To(G::GetIn).Within(240.f, TEXT("Der General hat bis hundert gezählt. Mit Wiederholungen, aber er hat es geschafft."))
+		M.Step(TEXT("zurueck"), TEXT("Zurück zum Flugzeug, bevor er fertig gezählt hat")).To(G::GetIn).Again(ECraft::Walker, P::Office, 90.f).Plane(P::Runway).Within(240.f, TEXT("Der General hat bis hundert gezählt. Mit Wiederholungen, aber er hat es geschafft."))
 			.Says(General, TEXT("Ich zähle jetzt bis hundert, und dann ist Alarm! Eins. Zwei. Drei. Fünf. Blitz, was kommt nach fünf?"))
 			.Says(Blitz, TEXT("Sechs, Herr General. Und davor die Vier."))
 			.Says(General, TEXT("Dann fange ich noch einmal von vorn an!"))
 			.Says(Oma, TEXT("Er zählt. Das gibt uns etwa vier Minuten. Lauf!"))
 			.Hint(General, TEXT("Siebenunddreißig … achtunddreißig … Blitz, habe ich die Siebenunddreißig schon gehabt?"));
-		M.Step(TEXT("flucht"), TEXT("Flieg tief über dem Wasser davon")).To(G::Leave, P::Island, 4200.f).Below(110.f).With(ECampMood::Launchers).Fresh()
+		M.Step(TEXT("flucht"), TEXT("Flieg tief über dem Wasser davon")).To(G::Leave, P::Island, 4200.f).Again(ECraft::Cessna, P::Runway, 90.f).Below(110.f).With(ECampMood::Launchers).Fresh()
 			.Says(Blitz, TEXT("Hundert, Herr General. Alarm! Alle Werfer besetzen! Werfer drei, nehmen Sie die Möwe da runter!"))
 			.Says(Oma, TEXT("Bleib unter hundert Metern, dann hält dich Pauli für eine Möwe. Und fliegt eine Rakete, dreh scharf ab."))
 			.Ends(Pauli, TEXT("Radar an alle: nur eine Möwe. Eine sehr laute Möwe. Mit Propeller."))
@@ -307,11 +307,11 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Brief = TEXT("General Gewitter fliegt. Auf einem neun Meter vierzig hohen Stuhl, mit Düsen und zweihundert Dosen Bohnen an Bord. Drei Spindeln halten ihn zusammen: vorne links, vorne rechts, hinten.");
 		M.Craft = ECraft::Jet;
 		M.Hour = 18.2f;
-		M.ParTime = 540.f;
+		M.ParTime = 400.f;
 		M.Bonus = ECampBonus::NoHit;
 		M.BonusText = TEXT("Keine Bohnen auf der Scheibe");
 
-		M.Step(TEXT("sitz"), TEXT("Triff die drei Spindeln des Riesensitzes")).To(G::Boss, P::Boss).Begin(ECraft::Jet, P::Island, 90.f, 800.f, 6000.f).With(ECampMood::Friendly)
+		M.Step(TEXT("sitz"), TEXT("Triff die drei Spindeln des Riesensitzes")).To(G::Boss, P::Boss).Begin(ECraft::Jet, P::Island, 90.f, 800.f, 6000.f).With(ECampMood::Friendly).Fresh()
 			.Says(General, TEXT("Seht her! Ich bremse, und der Ozean bremst mit! Ich lenke, und die Wolken lenken mit!"))
 			.Says(Oma, TEXT("Kind, das ist mein Entwurf. Ich weiß, wo er schwach ist: Ohne Spindeln ist es nur ein Sessel."))
 			.Says(Oma, TEXT("Wenn er mit Bohnen wirft, flieg eine Kurve. Die Dosen können nur geradeaus."))

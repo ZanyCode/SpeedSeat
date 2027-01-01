@@ -1,7 +1,7 @@
 // The campaign without the engine: a computer player finishes every mission at the real places, and everything that can go wrong does.
 // Also runs with a plain compiler: Tools/headless/run_campaign_tests.sh
 
-#include "Campaign.h"
+#include "CampaignHunt.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -36,7 +36,8 @@ namespace CampTest
 		ECraft ParkedCraft = ECraft::Cessna;
 		FVector Dir = FVector(1, 0, 0);
 		float Busy = 0.f, Clock = 0.f, Dt = 1.f / 20.f;
-		int32 Saves = 0, Photos = 0, Places = 0, Shots = 0, BossHits = 0;
+		int32 Saves = 0, Photos = 0, Places = 0, Missiles = 0;
+		FSeatHunt Hunt;
 		bool bTrace = false;
 
 		static float SpeedOf(ECraft K) { return K == ECraft::Cessna ? 50.f : K == ECraft::Jet ? 180.f : K == ECraft::Toy ? 9.f : K == ECraft::Jeep ? 12.f : K == ECraft::RcCar ? 5.f : 6.f; }
@@ -68,6 +69,7 @@ namespace CampTest
 			S.Vel = S.bOnGround ? FVector::ZeroVector : Dir * SpeedOf(S.Craft);
 			S.bDown = false;
 			Busy = 0.f;
+			if (O.Start.Parked != P::None) { Parked = Map[O.Start.Parked]; ParkedCraft = ECraft::Cessna; }
 		}
 
 		/** One step towards a point; aircraft cannot stop or turn on the spot, and nobody walks through houses (Detour). */
@@ -152,17 +154,24 @@ namespace CampTest
 				for (const FFlyingSeat::FTin& X : C.Seat.Tins) if (FVector::Dist(X.Pos, S.Pos) < 700.0 && FVector::DotProduct(S.Pos - X.Pos, X.Vel) > 0.0) To = S.Pos + Dir * 300.0 + FVector(-Dir.Y, Dir.X, 0) * 600.0;
 				Go(To, 0.f);
 				if (C.Phase != ECampPhase::Playing) break;
-				Busy += Dt;
-				const bool bAhead = FVector::DotProduct((C.Seat.Pos - S.Pos).GetSafeNormal(), Dir) > 0.94;
-				if (bAhead && Far < 1500.0 && Busy > 5.f && Shots < 4) { Busy = 0.f; ++Shots; C.Seat.Hit(C.Seat.Pos + FVector(0, 0, 4), FFlyingSeat::MissileDamage); }
-				if (bAhead && Far < 600.0) { Gun += Dt * 4.f; if (Gun > 1.f) { Gun -= 1.f; C.Seat.Hit(C.Seat.Pos, FFlyingSeat::CannonDamage); } }
+				// the weapons of the game, with the keys a person would press
+				FFortPlayer Q;
+				auto Up = [](const FVector& V) { return FVector(V.X, V.Y, -V.Z); };
+				Q.Pos = Up(S.Pos); Q.Vel = Up(S.Vel); Q.Fwd = Up(Dir); Q.Right = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal();
+				Q.Height = float(Q.Pos.Z);
+				Q.bJet = true;
+				Q.bFireMissile = Hunt.Arms.Lock >= 1.f && Hunt.Arms.bInRange && (Busy += Dt) > 2.f;
+				if (Q.bFireMissile) Busy = 0.f;
+				Q.bCannon = Hunt.Arms.AimSite == FSeatHunt::SiteId;
+				Hunt.Step(Dt, C.Seat, Q);
+				for (const FFortEvent& E : Hunt.Events) Missiles += E.Kind == FFortEvent::Launch;
 				break;
 			}
 			}
 			S.Agl = S.bOnGround ? 0.f : FMath::Max(float(-S.Pos.Z) - 20.f, 1.f);
 			if (T.Goal == ECampGoal::Reach && T.MaxAgl > 0.f) S.Agl = float(C.Marker.Z - S.Pos.Z);
 		}
-		float Gun = 0.f, Throttle = 1.f;
+		float Throttle = 1.f;
 
 		void Frame()
 		{
@@ -249,7 +258,7 @@ bool FCampPlayTest::RunTest(const FString&)
 		if (!G.C.Open(i)) return false;
 		G.C.Play();
 		const bool bWon = G.Run(1500.f);
-		UE_LOG(LogTemp, Display, TEXT("  %-7s %s  par %.0f s, %d hits, %d pictures"), CampMissions()[i].Key, *G.C.Describe(), CampMissions()[i].ParTime, G.C.HitsTaken, G.Photos);
+		UE_LOG(LogTemp, Display, TEXT("  %-7s %s  par %.0f s, %d hits, %d pictures, %d missiles"), CampMissions()[i].Key, *G.C.Describe(), CampMissions()[i].ParTime, G.C.HitsTaken, G.Photos, G.Missiles);
 		TestTrue(FString::Printf(TEXT("%s can be won"), CampMissions()[i].Key), bWon);
 		TestEqual(TEXT("saved once"), G.Saves, 1);
 		TestTrue(FString::Printf(TEXT("%s: a calm player gets the can for the time"), CampMissions()[i].Key), (G.C.WonCans & 2) != 0);
@@ -332,6 +341,23 @@ bool FCampFailTest::RunTest(const FString&)
 		TestTrue(TEXT("twitched"), Before > 0.5f && G.C.Hold <= 0.f);
 		G.Wait(80.f);
 		TestTrue(TEXT("found"), G.C.Phase == ECampPhase::Failed);
+	}
+	{
+		// the reset key: back to the last checkpoint, and that counts as another try
+		FPlayer G;
+		G.Begin(IndexOf(TEXT("bohnen")));
+		TestTrue(TEXT("gets to the canteen"), G.RunTo(TEXT("plan"), 900.f));
+		G.C.TryAgain();
+		G.Obey();
+		TestTrue(TEXT("in front of the workshop, with the aircraft on the runway"), FString(G.C.Step().Key) == FString(TEXT("kantine")) && G.C.Tries == 2 && G.S.Craft == ECraft::Walker && FVector::Dist(G.Parked, G.Map[P::Runway]) < 0.1);
+		TestTrue(TEXT("and on from there"), G.Run(900.f));
+	}
+	{
+		// every goal can be skipped by the command for tests
+		FPlayer G;
+		G.Begin(IndexOf(TEXT("uboot")));
+		for (int32 i = 0; i < 200 && G.C.Phase == ECampPhase::Playing; ++i) { G.Obey(); G.C.SkipStep(); }
+		TestTrue(TEXT("skipped to the end"), G.C.Phase == ECampPhase::Won);
 	}
 	{
 		// leaving gives everything back, also in the middle of a goal
@@ -481,8 +507,9 @@ bool FCampSeatTest::RunTest(const FString&)
 	TestTrue(FString::Printf(TEXT("stays above the mountain of 263 m (%.0f)"), Lowest), Lowest > 380.0);
 	TestTrue(FString::Printf(TEXT("a Eurofighter can follow (%.0f m/s)"), Fastest), Fastest < 190.0 && Jump < 4.0);
 	F.Start(Island);
-	TestFalse(TEXT("one missile does not do it"), F.Hit(F.SpindlePos(0), FFlyingSeat::MissileDamage));
-	TestTrue(TEXT("two do"), F.Hit(F.SpindlePos(0), FFlyingSeat::MissileDamage));
+	TestFalse(TEXT("one missile does not do it"), F.Hit(F.SpindlePos(0), FFortArmoury::MissileDamage * 100.f));
+	for (int32 i = 0; i < 3; ++i) F.Hit(F.SpindlePos(0), FFortArmoury::MissileDamage * 100.f);
+	TestTrue(TEXT("five do"), F.Hit(F.SpindlePos(0), FFortArmoury::MissileDamage * 100.f));
 	TestFalse(TEXT("no second one while it tumbles"), F.Hit(F.SpindlePos(1), 1000.f));
 	F.Tumble = 0.f;
 	TestTrue(TEXT("a hit on a broken one goes to the next"), F.Hit(F.SpindlePos(0), 1000.f) && F.Left() == 1);

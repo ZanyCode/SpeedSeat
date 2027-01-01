@@ -77,6 +77,7 @@ struct FCampStart
 	float HeadingDeg = 0.f;
 	float Altitude = 0.f;       // m above the sea, 0 = on the ground
 	bool bOnlyAgain = false;    // only after a failure; who comes here by himself just goes on
+	ECampPlace Parked = ECampPlace::None;      // on foot: here stands the Cessna he came with
 };
 
 struct FCampPoint
@@ -105,6 +106,7 @@ struct FCampStep
 	FCampStep& To(ECampGoal G, ECampPlace P = ECampPlace::None, float R = 0.f, float N = 0.f) { Goal = G; Place = P; Radius = R; Amount = N; return *this; }
 	FCampStep& Begin(ECraft C, ECampPlace P, float Heading = 0.f, float Alt = 0.f, float Ahead = 0.f) { Start.bSet = true; Start.Craft = C; Start.Place = P; Start.HeadingDeg = Heading; Start.Altitude = Alt; Start.AheadOf = Ahead; return *this; }
 	FCampStep& Again(ECraft C, ECampPlace P, float Heading = 0.f) { Begin(C, P, Heading); Start.bOnlyAgain = true; return *this; }
+	FCampStep& Plane(ECampPlace P) { Start.Parked = P; return *this; }
 	FCampStep& Within(float Seconds, const TCHAR* Fail) { Limit = Seconds; FailText = Fail; return *this; }
 	FCampStep& Below(float M) { Ceiling = M; return *this; }
 	FCampStep& Low(float Agl) { MaxAgl = Agl; return *this; }
@@ -164,7 +166,7 @@ class FFlyingSeat
 {
 public:
 	static constexpr int32 Spindles = 3;      // front left, front right, back, like the real one
-	static constexpr float SpindleHealth = 100.f, MissileDamage = 50.f, CannonDamage = 4.f;
+	static constexpr float SpindleHealth = 220.f;      // five missiles or four seconds of cannon (CampaignHunt.h)
 	static constexpr float TinSpeed = 240.f, TinRadius = 18.f, TinLife = 9.f;
 
 	struct FTin { FVector Pos, Vel; float Age; };
@@ -228,9 +230,11 @@ public:
 	bool Open(int32 Mission);        // shows the briefing
 	void Play();                     // from the briefing
 	void Retry();                    // after a failure: from the last checkpoint
+	void TryAgain();                 // the same while still playing: the reset key
 	void Restart();                  // the whole mission again
 	void Stop();                     // back to the normal game
 	void SkipLine();
+	void SkipStep();                 // for tests in the game: as if the goal had been reached
 	void Tick(float Dt, const FCampSense& S, const FCampMap& Map);
 	FCampOrders TakeOrders();
 
@@ -261,7 +265,7 @@ public:
 
 	static constexpr float SeenSeconds = 4.f;
 	static constexpr float HintSeconds = 40.f;
-	static constexpr float BeansPerTin = 0.24f, WipedPerSecond = 0.02f;      // on the windscreen, 1 = nothing to be seen any more
+	static constexpr float BeansPerTin = 0.16f, WipedPerSecond = 0.02f;      // on the windscreen, 1 = nothing to be seen any more
 
 private:
 	FCampOrders Orders;
