@@ -3,7 +3,7 @@
     python Tools/dev/ssf.py fort landscape,nature        stages one by one, `all` for everything
     python Tools/dev/ssf.py fort buildings
 
-Stages: landscape, landmaterial (only the material of the ground), sea, nature, roads, buildings, vehicles, people, life, effects. A stage replaces only
+Stages: landscape, landmaterial (only the material of the ground), sea, nature, roads, buildings, models, vehicles, people, life, effects. A stage replaces only
 what it placed itself (actors in the folder Fort/<stage>). All but the first two call build(c) of the module fort_<stage>.py next to
 this file, when there is one. What `c` offers:
 
@@ -38,7 +38,7 @@ import build_level as BL  # noqa: E402
 OUT = BL.TOOLS_OUT
 MAP = os.environ.get("SSF_FORT_MAP") or "/Game/Maps/Tormenta"          # another name: a copy to try things on, see it with -fortmap=<name>
 MATS = "/Game/Flight/Fort/Terrain"
-STAGES = ("landscape", "landmaterial", "sea", "nature", "roads", "buildings", "vehicles", "people", "life", "effects")
+STAGES = ("landscape", "landmaterial", "sea", "nature", "roads", "buildings", "models", "vehicles", "people", "life", "effects")
 EAL, MEL = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
 log = BL.log
 _tex = BL.tex
