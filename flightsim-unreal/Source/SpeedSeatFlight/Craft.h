@@ -30,13 +30,13 @@ inline const TArray<FCraftInfo>& CraftList()
 			TEXT("Auf der Piste starten"), TEXT("In der Luft starten (600 m)"), TEXT("Neustart auf der Piste") },
 		{ ECraft::Heli, TEXT("apache"), TEXT("Apache"), TEXT("Kampfhubschrauber: schwebt von selbst, landet überall"),
 			TEXT("Auf der Piste starten"), TEXT("In der Luft starten (150 m)"), TEXT("Neustart auf der Piste") },
-		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm groß: zwischen den Bäumen durch, aber zerbrechlich"),
+		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("30 cm groß: zwischen den Bäumen durch, zerbrechlich"),
 			TEXT("Am Waldrand starten"), TEXT("Über den Baumkronen starten"), TEXT("Neustart am Startplatz") },
-		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Gelände-Parcours mit Rampen und Steilkurven, danach über die ganze Insel"),
+		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Rampen und Steilkurven, danach die ganze Insel"),
 			TEXT("Am Parcours starten"), nullptr, TEXT("Zurück zum Start des Parcours") },
-		{ ECraft::RcCar, TEXT("rcauto"), TEXT("Ferngesteuertes Auto"), TEXT("Buggy, 42 cm lang und 45 km/h schnell: driften, springen, überall durch"),
+		{ ECraft::RcCar, TEXT("rcauto"), TEXT("Ferngesteuertes Auto"), TEXT("Kleiner Buggy, 45 km/h: driften und springen"),
 			TEXT("Im Dorf starten"), nullptr, TEXT("Zurück zum Start") },
-		{ ECraft::Walker, TEXT("zufuss"), TEXT("Zu Fuß"), TEXT("Laufen, rennen, springen und schwimmen, mit Maus und Tastatur"),
+		{ ECraft::Walker, TEXT("zufuss"), TEXT("Zu Fuß"), TEXT("Laufen, springen und schwimmen mit Maus und Tastatur"),
 			TEXT("Im Dorf loslaufen"), nullptr, TEXT("Zurück ins Dorf") },
 	};
 	return List;

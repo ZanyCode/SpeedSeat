@@ -23,7 +23,7 @@ const FVector UHeliRig::Eye(302.f, 0.f, 56.f);
 
 namespace
 {
-	enum EHeliPart { HAirframe, HGlass, HRadome, HStabilator, HTurret, HBarrel, HSight, HWheelL, HWheelR, HWheelT, HCockpit, HScreens, HStick, HCollective, HPilotRear, HPilotFront,
+	enum EHeliPart { HAirframe, HGlass, HRadome, HStabilator, HTurret, HBarrel, HSight, HWheelL, HWheelR, HWheelT, HCockpit, HScreens, HStick, HCollective, HPilotRear, HPilotFront, HPilotLap, HHandStick, HHandLever,
 		HTailRotor, HTailBlur, HHub, HBlur, HBlade0, HMissile0 = HBlade0 + 4, NumHeliParts = HMissile0 + 8 };
 	// places from Tools/build_apache.py (apache_parts.json), cm, UE axes: the left side is at negative Y
 	struct FHeliPart { const TCHAR* Name; FVector Loc; };
@@ -34,6 +34,7 @@ namespace
 		{ TEXT("MainWheel"), FVector(105, -102, -162) }, { TEXT("MainWheel"), FVector(105, 102, -162) }, { TEXT("TailWheel"), FVector(-945, 0, -128) },
 		{ TEXT("Cockpit"), FVector(0, 0, 0) }, { TEXT("Screens"), FVector(0, 0, 0) }, { TEXT("Stick"), FVector(320, 0, -42) }, { TEXT("Collective"), FVector(278, -31, -28) },
 		{ TEXT("PilotRear"), FVector(0, 0, 0) }, { TEXT("PilotFront"), FVector(0, 0, 0) },
+		{ TEXT("PilotLap"), FVector(0, 0, 0) }, { TEXT("HandStick"), FVector(320, 0, -42) }, { TEXT("HandLever"), FVector(278, -31, -28) },      // what the player sees of himself
 		{ TEXT("TailRotor"), FVector(-895, -72, 162) }, { TEXT("TailBlur"), FVector(-895, -72, 162) },
 	};
 	// left and right in turn, outer ones first: the last of the list leaves last
@@ -137,10 +138,10 @@ void UHeliRig::Build()
 	}
 	CockpitFill = NewObject<UPointLightComponent>(Owner, TEXT("Heli_CockpitFill"));
 	CockpitFill->SetupAttachment(this);
-	CockpitFill->SetRelativeLocation(FVector(325.f, 0.f, 50.f));
+	CockpitFill->SetRelativeLocation(FVector(316.f, 0.f, 56.f));
 	CockpitFill->SetCastShadows(false);
 	CockpitFill->SetLightColor(FLinearColor(1.f, 0.97f, 0.92f));
-	CockpitFill->SetAttenuationRadius(150.f);
+	CockpitFill->SetAttenuationRadius(190.f);
 	CockpitFill->SetVisibility(false);
 	CockpitFill->RegisterComponent();
 	Lamp = NewObject<USpotLightComponent>(Owner, TEXT("Heli_Lamp"));
@@ -269,9 +270,12 @@ void UHeliRig::Animate(float Dt, const FHeliModel& M, const FHeliAim& Aim, bool 
 	Lever += (M.Torque - Lever) * K;
 	Parts[HStick]->SetRelativeRotation(FRotator(StickX * -10.f, 0.f, StickY * 10.f));
 	Parts[HCollective]->SetRelativeRotation(FRotator(Lever * 14.f, 0.f, 0.f));
+	Parts[HHandStick]->SetRelativeRotation(Parts[HStick]->GetRelativeRotation());
+	Parts[HHandLever]->SetRelativeRotation(Parts[HCollective]->GetRelativeRotation());
 	Parts[HPilotFront]->SetVisibility(!bCockpitView);
+	for (int32 i : { int32(HPilotLap), int32(HHandStick), int32(HHandLever) }) Parts[i]->SetVisibility(bCockpitView);
 	CockpitFill->SetVisibility(bCockpitView);
-	CockpitFill->SetIntensity(FMath::Lerp(120.f, 2.f, NightFactor));
+	CockpitFill->SetIntensity(FMath::Lerp(220.f, 2.5f, NightFactor));
 	const bool bLit = NightFactor > 0.25f && !M.bCrashed;
 	if (Lamp->IsVisible() != bLit) Lamp->SetVisibility(bLit);
 	if (bLit) Lamp->SetIntensity(22000.f * NightFactor);
@@ -386,7 +390,7 @@ void UHeliRig::DrawScreens(const FHeliModel& M)
 			HPoly(Out, Col);
 		};
 		Half(-Down, FLinearColor(0.010f, 0.075f, 0.23f));
-		Half(Down, FLinearColor(0.085f, 0.042f, 0.014f));
+		Half(Down, FLinearColor(0.040f, 0.030f, 0.018f));
 		HPen.Line(Hz - Right * 150.f, Hz + Right * 150.f, HWhite, 3.f);
 		for (int32 D = -60; D <= 60; D += 10)
 		{
