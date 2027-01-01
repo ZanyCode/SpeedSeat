@@ -7,7 +7,7 @@ markings and shapes are computed, so everything can be made on any PC and in the
 python Tools/tormenta/textures.py                                   # once: 20 surfaces, camouflage, markings -> Tools/out/tormenta/tex
 blender -b -P Tools/tormenta/build.py -- [name,name...]             # FBX with 3 LODs and collision -> Tools/out/tormenta/mesh
 python Tools/tormenta/build.py <name> --pics 35,215 [--close] [--lod 1]      # pictures -> Tools/out/tormenta/pics (python with bpy, or blender -b -P)
-python Tools/tormenta/build.py --list | --check [name]
+python Tools/tormenta/build.py --list | --check [name]                # own options always after "--" when Blender runs it; without "--" all models are built
 python Tools/dev/ssf.py py Content/Python/import_tormenta.py        # into Unreal: /Game/Flight/Fort/Models
 ```
 
