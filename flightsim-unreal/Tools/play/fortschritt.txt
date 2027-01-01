@@ -1,0 +1,12 @@
+# start the game again after a mission was won: is the progress still there?
+wait 5
+key Escape
+wait 1.5
+key Up
+wait 0.4
+key Left
+wait 0.4
+key Enter
+wait 1.5
+shot kampagne
+quit

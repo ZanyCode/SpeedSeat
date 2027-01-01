@@ -1,0 +1,17 @@
+# causes of the pulsing light on the cockpit's pillar and of the bay of the railing that goes dark and bright
+cockpit_g_so@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45
+v_abend_so@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45
+cockpit_g_nah@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45 ; vars=r.ContactShadows=0
+v_abend_nah@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.ContactShadows=0
+cockpit_g_wolke@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45 ; vars=r.LightFunctionQuality=0
+v_abend_wolke@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.LightFunctionQuality=0
+cockpit_g_ohne@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45 ; vars=r.ShadowQuality=0
+v_abend_ohne@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.ShadowQuality=0
+cockpit_g_q5@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45 ; vars=r.ShadowQuality=5
+v_abend_q5@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.ShadowQuality=5
+cockpit_g_fein@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45 ; vars=r.Shadow.MaxResolution=2048+r.Shadow.MaxCSMResolution=2048
+v_abend_fein@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.Shadow.MaxResolution=2048+r.Shadow.MaxCSMResolution=2048
+cockpit_g_bias@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45 ; vars=r.Shadow.CSMDepthBias=40+r.Shadow.CSMSlopeScaleDepthBias=12
+v_abend_bias@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.Shadow.CSMDepthBias=40+r.Shadow.CSMSlopeScaleDepthBias=12
+v_abend_taa@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=r.AntiAliasingMethod=1
+v_abend_lod@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45 ; vars=foliage.ForceLOD=0

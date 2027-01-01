@@ -1,0 +1,5 @@
+# railings after the repair; the same clips as voll.txt and trial.txt
+v_abend_so@17.6, -2330, -1060, 5.65, -68, 0, 75 ; frames=45
+v_abend_gehen@17.6, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+v_mittag_gehen@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+cockpit_g_so@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50 ; frames=45

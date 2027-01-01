@@ -728,7 +728,10 @@ class K:
                     c = [p - s - e, p + s - e, p + s + e, p - s + e]
                     for u in range(4):
                         w = (u + 1) % 4
-                        self.poly([c[u] + up * 0.14, c[w] + up * 0.14, c[w] + up * (h - 0.02), c[u] + up * (h - 0.02)], st)
+                        f = self.poly([c[u] + up * 0.14, c[w] + up * 0.14, c[w] + up * (h - 0.02), c[u] + up * (h - 0.02)], st)
+                        if u in (0, 2):             # seen along the railing: the narrow side as bright as the front that looks away from the house
+                            out = s if (self.m.to_3x3() @ s).dot(self.m @ a.lerp(b, 0.5)) > 0 else -s
+                            self.shade_as(f, out)
         else:
             m = max(1, round(L / 0.5))
             for i in range(1, m):
@@ -971,7 +974,11 @@ class K:
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.collection.objects.link(ob)
         if self.lit:                                                     # export writes them, kit.py does not calculate new ones
-            me.normals_split_custom_set([self.lit.get(me.attributes["lit"].data[p.index].value, c.vector[:]) for p in me.polygons for c in me.corner_normals[p.loop_start:p.loop_start + p.loop_total]])
+            ns = []
+            for p in me.polygons:
+                own = self.lit.get(me.attributes["lit"].data[p.index].value)
+                ns += [own] * p.loop_total if own else [me.corner_normals[i].vector[:] for i in p.loop_indices]
+            me.normals_split_custom_set(ns)
         for s in ("M_Kit", "M_KitGlass"):
             me.materials.append(bpy.data.materials.get(s) or bpy.data.materials.new(s))
         if not any(p.material_index == 1 for p in me.polygons):

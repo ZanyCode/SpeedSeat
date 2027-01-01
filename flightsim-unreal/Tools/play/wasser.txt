@@ -1,0 +1,40 @@
+# into the sea with everything, and up the steep mountain
+wait 4
+craft zufuss
+wait 2
+hold S
+wait 1
+release S
+mouse 900 0
+wait 1
+hold W
+hold LeftShift
+wait 45
+shot fuss_1
+wait 30
+shot fuss_2
+release W
+release LeftShift
+craft rcauto
+wait 2
+hold W
+wait 25
+shot rc_1
+release W
+craft jeep
+wait 2
+place -2330 -1060 6 0
+wait 2
+hold W
+wait 30
+shot jeep_1
+hold D
+wait 3
+release D
+wait 30
+shot jeep_2
+release W
+key R
+wait 3
+shot jeep_reset
+quit
