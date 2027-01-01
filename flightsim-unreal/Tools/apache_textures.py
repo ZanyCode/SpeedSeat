@@ -263,6 +263,7 @@ def paint(P, N, kind, ao, KINDS, part_of):
     grime += nearline * 0.38 * smooth(mid, 0.38, 0.72) * (nz < 0.9)
     shut = 1 - ao
     grime += smooth(shut, 0.25, 0.9) * 0.55 * (skin | K["Metal"] | K["Black"] | K["White"])
+    grime *= ~(K["Black"] & air & (x > 1.2) & (x < 4.1) & (z > 0.2) & (np.abs(y) < 0.56))      # frames seen from inside stay black
     grime = np.clip(grime, 0, 0.85)
     col[:] = col * (1 - grime[:, None]) + np.float32([0.030, 0.027, 0.021]) * grime[:, None]
     # soot of the engines on the tail boom, dust on the belly and the legs
@@ -419,32 +420,6 @@ def textures(g, OUT):
         o.data.color_attributes.remove(o.data.color_attributes["Place"])
 
 
-def vertex_shade(g):
-    """cockpit and crew: how much sky a corner sees goes into the vertex colour"""
-    obs = [g["MESH"][n] for n in ("Cockpit", "PilotRear", "PilotFront", "Stick", "Collective")]
-    for o in obs:
-        for other in bpy.context.view_layer.objects:
-            other.hide_render = other.name.endswith(("Blur", "Glass", "Blade", "Rocket", "Missile")) or (other.name.endswith("PilotFront") and o.name.endswith("Cockpit"))
-            other.select_set(other is o)
-        o.hide_render = False
-        o.location = g["PLACE"][o.name[10:]]
-        a = o.data.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
-        o.data.color_attributes.active_color = a
-        bpy.context.view_layer.objects.active = o
-        bpy.context.scene.cycles.samples = 48
-        bpy.context.scene.world.light_settings.distance = 0.5
-        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS", use_clear=False)
-        n = len(o.data.loops) * 4
-        sh, c = np.empty(n, np.float32), np.empty(n, np.float32)
-        o.data.color_attributes["AO"].data.foreach_get("color", sh)
-        o.data.color_attributes["Col"].data.foreach_get("color", c)
-        sh, c = sh.reshape(-1, 4), c.reshape(-1, 4)
-        c[:, :3] *= (0.45 + 0.55 * np.clip(sh[:, :1], 0, 1))
-        o.data.color_attributes["Col"].data.foreach_set("color", c.ravel())
-        o.data.color_attributes.remove(o.data.color_attributes["AO"])
-        o.data.color_attributes.active_color = o.data.color_attributes["Col"]
-
-
 def small_pictures(OUT):
     """T_Apache_Blur: what is left of four turning blades, colour + how much of it covers; T_Apache_Screen: a display that is switched off"""
     n = 512
@@ -460,47 +435,58 @@ def small_pictures(OUT):
 
 
 def materials(g, OUT):
+    def wire(m, name, lit):
+        """picture, normals and the three in one; lit: red = how much it glows by itself, no metal (cessna_surface with glow)"""
+        nt, b = m.node_tree, principled(m)
+        uv = nt.nodes.new("ShaderNodeUVMap")
+        uv.uv_map = "UVMap"
+        def tex(f, srgb):
+            t = nt.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(os.path.join(OUT, name + f))
+            t.image.colorspace_settings.name = "sRGB" if srgb else "Non-Color"
+            nt.links.new(uv.outputs[0], t.inputs[0])
+            return t
+        d, o, n = tex("_D.png", True), tex("_ORM.png", False), tex("_N.png", False)
+        sep, flip = nt.nodes.new("ShaderNodeSeparateColor"), nt.nodes.new("ShaderNodeSeparateColor")
+        join, inv, nm = nt.nodes.new("ShaderNodeCombineColor"), nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeNormalMap")
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1.0
+        nt.links.new(d.outputs[0], b.inputs["Base Color"])
+        nt.links.new(o.outputs[0], sep.inputs[0])
+        nt.links.new(sep.outputs[1], b.inputs["Roughness"])
+        if lit:
+            k = nt.nodes.new("ShaderNodeMath")
+            k.operation = "MULTIPLY"
+            k.inputs[1].default_value = 2.0
+            nt.links.new(sep.outputs[0], k.inputs[0])
+            nt.links.new(d.outputs[0], b.inputs["Emission Color"])
+            nt.links.new(k.outputs[0], b.inputs["Emission Strength"])
+        else:
+            nt.links.new(sep.outputs[2], b.inputs["Metallic"])
+        nt.links.new(n.outputs[0], flip.inputs[0])
+        nt.links.new(flip.outputs[0], join.inputs[0])
+        nt.links.new(flip.outputs[1], inv.inputs[1])
+        nt.links.new(inv.outputs[0], join.inputs[1])
+        nt.links.new(flip.outputs[2], join.inputs[2])
+        nt.links.new(join.outputs[0], nm.inputs["Color"])
+        nm.uv_map = "UVMap"
+        nt.links.new(nm.outputs[0], b.inputs["Normal"])
     m = new_mat("M_Apache")
-    nt, b = m.node_tree, principled(m)
-    uv = nt.nodes.new("ShaderNodeUVMap")
-    uv.uv_map = "UVMap"
-    def tex(f, srgb):
-        t = nt.nodes.new("ShaderNodeTexImage")
-        t.image = bpy.data.images.load(os.path.join(OUT, f))
-        t.image.colorspace_settings.name = "sRGB" if srgb else "Non-Color"
-        nt.links.new(uv.outputs[0], t.inputs[0])
-        return t
-    d, o, n = tex("T_Apache_D.png", True), tex("T_Apache_ORM.png", False), tex("T_Apache_N.png", False)
-    sep, flip = nt.nodes.new("ShaderNodeSeparateColor"), nt.nodes.new("ShaderNodeSeparateColor")
-    join, inv, nm = nt.nodes.new("ShaderNodeCombineColor"), nt.nodes.new("ShaderNodeMath"), nt.nodes.new("ShaderNodeNormalMap")
-    inv.operation = "SUBTRACT"
-    inv.inputs[0].default_value = 1.0
-    nt.links.new(d.outputs[0], b.inputs["Base Color"])
-    nt.links.new(o.outputs[0], sep.inputs[0])
-    nt.links.new(sep.outputs[1], b.inputs["Roughness"])
-    nt.links.new(sep.outputs[2], b.inputs["Metallic"])
-    nt.links.new(n.outputs[0], flip.inputs[0])
-    nt.links.new(flip.outputs[0], join.inputs[0])
-    nt.links.new(flip.outputs[1], inv.inputs[1])
-    nt.links.new(inv.outputs[0], join.inputs[1])
-    nt.links.new(flip.outputs[2], join.inputs[2])
-    nt.links.new(join.outputs[0], nm.inputs["Color"])
-    nm.uv_map = "UVMap"
-    nt.links.new(nm.outputs[0], b.inputs["Normal"])
-    p = new_mat("M_MpParts")
-    nt, b = p.node_tree, principled(p)
-    vc, um, sep = nt.nodes.new("ShaderNodeVertexColor"), nt.nodes.new("ShaderNodeUVMap"), nt.nodes.new("ShaderNodeSeparateXYZ")
-    vc.layer_name, um.uv_map = "Col", "Surface"
-    nt.links.new(vc.outputs[0], b.inputs["Base Color"])
-    nt.links.new(um.outputs[0], sep.inputs[0])
-    nt.links.new(sep.outputs[0], b.inputs["Roughness"])
-    nt.links.new(sep.outputs[1], b.inputs["Metallic"])
+    wire(m, "T_Apache", False)
+    p = new_mat("M_ApachePit")
+    wire(p, "T_ApachePit", True)
     gl = new_mat("M_ApacheGlass")
     b = principled(gl)
     b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Alpha"].default_value = (0.02, 0.03, 0.03, 1), 0.03, 0.22
     sc = new_mat("M_ApacheScreen")
     b = principled(sc)
-    b.inputs["Base Color"].default_value, b.inputs["Emission Color"].default_value, b.inputs["Emission Strength"].default_value = (0, 0, 0, 1), (0.02, 0.35, 0.12, 1), 0.6
+    b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value, b.inputs["Emission Strength"].default_value = (0.003, 0.003, 0.003, 1), 0.2, 1.3
+    import apache_pit
+    shown = os.path.join(OUT, "preview_screens.png")      # only for the pictures: the game draws them live (UHeliRig::DrawScreens)
+    apache_pit.screens(shown)
+    t = sc.node_tree.nodes.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(shown)
+    sc.node_tree.links.new(t.outputs[0], b.inputs["Emission Color"])
     bl = new_mat("M_ApacheBlur")
     b = principled(bl)
     b.inputs["Base Color"].default_value, b.inputs["Alpha"].default_value = (0.03, 0.03, 0.03, 1), 0.15
@@ -521,7 +507,8 @@ def export(g, OUT):
 
 
 SHOTS = {"apache_side_front": ((13, 11, 2.5), (-1.5, 0, 0), 35), "apache_side": ((-2, 24, 0.4), (-2, 0, 0.1), 38), "apache_behind": ((-15, -9, 4), (-2, 0, 0.2), 38), "apache_nose": ((8.6, 4.3, 0.9), (2.5, 0, -0.1), 42),
-         "apache_front": ((16, 0, 0), (0, 0, 0), 50), "apache_cockpit": (None, (9, 0, -2.3), 16), "apache_close": ((1.5, 5.0, 0.6), (0.3, 0.6, -0.1), 40)}
+         "apache_front": ((16, 0, 0), (0, 0, 0), 50), "apache_cockpit": (None, (0, -11), 21.45), "apache_cockpit_down": (None, (0, -38), 20), "apache_cockpit_left": (None, (48, -30), 20),
+         "apache_cockpit_right": (None, (-48, -30), 20), "apache_cockpit_panel": (None, (0, -27), 38), "apache_cockpit_lap": (None, (0, -66), 18), "apache_canopy": ((5.4, 2.5, 1.5), (2.5, 0, 0.45), 50), "apache_close": ((1.5, 5.0, 0.6), (0.3, 0.6, -0.1), 40)}
 
 
 def preview(g, OUT, names, size=(1000, 560), samples=24):
@@ -555,6 +542,9 @@ def preview(g, OUT, names, size=(1000, 560), samples=24):
     s = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
     s.data.energy, s.data.angle, s.rotation_euler = 4.5, 0.01, (0.7, 0.35, 0.5)
     coll.objects.link(s)
+    fill = bpy.data.objects.new("fill", bpy.data.lights.new("fill", "POINT"))      # the same lamp as in the game (HeliRig.cpp, CockpitFill)
+    fill.data.energy, fill.data.shadow_soft_size, fill.location = 6.0, 0.15, (3.25, 0, 0.50)
+    coll.objects.link(fill)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     coll.objects.link(cam)
     cam.data.clip_start = 0.02
@@ -567,18 +557,12 @@ def preview(g, OUT, names, size=(1000, 560), samples=24):
         at, to, lens = SHOTS[n]
         MESH["PilotFront"].hide_render = at is None
         cam.location = at or g["EYE"]
-        cam.rotation_euler = (Vector(to) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        fill.hide_render = at is not None
+        d = Vector(to) - cam.location if at else Vector((math.cos(math.radians(to[0])) * math.cos(math.radians(to[1])), math.sin(math.radians(to[0])) * math.cos(math.radians(to[1])), math.sin(math.radians(to[1]))))      # inside: heading to the left and height in degrees
+        cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         cam.data.lens = lens
-        if at is None and "--ray" in sys.argv:
-            MESH["PilotFront"].hide_viewport = True
-            bpy.context.view_layer.update()
-            f = cam.data.view_frame(scene=sc)
-            q = cam.matrix_world.to_quaternion()
-            for u, v in ((0.29, 0.93), (0.25, 0.83), (0.30, 0.98)):
-                d = q @ (f[3] + (f[0] - f[3]) * u + (f[2] - f[3]) * v)
-                print("RAY", u, v, sc.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.location, d)[1:5:3], sc.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.location, d)[4])
         sc.render.filepath = os.path.join(OUT, n + ".png")
-        "--ray" in sys.argv or bpy.ops.render.render(write_still=True)
+        bpy.ops.render.render(write_still=True)
 
 
 def run(g):
@@ -589,8 +573,9 @@ def run(g):
     if "--notex" not in sys.argv:
         textures(g, OUT)
         say("painted")
-        vertex_shade(g)
-        say("cockpit shaded")
+        import apache_pit
+        apache_pit.textures(g, OUT)
+        say("cockpit painted")
     small_pictures(OUT)
     materials(g, OUT)
     export(g, OUT)
@@ -598,4 +583,4 @@ def run(g):
     if "--preview" in sys.argv:
         only = [a[7:] for a in sys.argv if a.startswith("--shot=")]
         big = "--big" in sys.argv
-        preview(g, OUT, only or list(SHOTS), (1920, 1080) if big else (1000, 560), 64 if big else 24)
+        preview(g, OUT, only or list(SHOTS), (1920, 1080) if big else (1400, 788), 64 if big else 24)

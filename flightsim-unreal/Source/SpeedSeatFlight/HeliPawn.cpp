@@ -56,7 +56,7 @@ void ACessnaPawn::AnimateHeli(float Dt)
 	Apache->Animate(Dt, Model, HeliAim, InCockpitView(), AFlightDayNight::NightFactor, bCounted ? Fort->Arms.Missiles : 8);
 }
 
-/** Behind and above; swings round slowly in the hover and stays out of hills and sea. */
+/** Behind and above, so high that the gun sight is free above the rotor; swings round slowly in the hover and stays out of hills and sea. */
 void ACessnaPawn::HeliChaseCamera(const FTransform& T, float DeltaTime, FMinimalViewInfo& Out)
 {
 	const FVector Loc = T.GetLocation(), Fwd = T.GetRotation().GetForwardVector();
@@ -64,14 +64,16 @@ void ACessnaPawn::HeliChaseCamera(const FTransform& T, float DeltaTime, FMinimal
 	const FVector Flat = FVector(Fwd.X, Fwd.Y, 0).GetSafeNormal();
 	const FVector Last = -ChaseLoc.GetSafeNormal2D();
 	const FVector Behind = Model.bCrashed && bChaseInit && !Last.IsZero() ? Last : Flat;      // a wreck that tumbles does not turn the picture
-	const FVector Want = Behind * -1950.f + FVector(0, 0, 560.f);
+	const float Aim = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(-HeliAim.Pitch, 0.f, 30.f)));
+	const FVector Want = Behind * -1950.f + FVector(0, 0, 650.f + 1950.f * Aim);
 	if (!bChaseInit) { ChaseLoc = Want; bChaseInit = true; }
 	ChaseLoc = FMath::VInterpTo(ChaseLoc, Want, Dt, 3.2f);
 	Out.Location = Loc + ChaseLoc;
 	const float Floor = -QueryGround(UeToNed(Out.Location + FVector(0, 0, 400.f))).GroundDown * 100.f + 150.f;
 	Out.Location.Z = FMath::Max(Out.Location.Z, double(Floor));
-	// looks over it to where the gun points, so that the aim is not hidden behind it
-	Out.Rotation = (Loc + FVector(0, 0, 190.f) + Behind * 900.f - Out.Location).Rotation();
+	// looks over it to where the gun points: the helicopter stays in the lower third, the aim above its radar
+	Out.Rotation = (Loc + Behind * 900.f - Out.Location).Rotation();
+	Out.Rotation.Pitch = -4.f - 0.75f * FMath::RadiansToDegrees(FMath::Atan(FMath::Max(0.f, float(ChaseLoc.Z) - 650.f) / 1950.f));
 	Out.FOV = 70.f;
 }
 

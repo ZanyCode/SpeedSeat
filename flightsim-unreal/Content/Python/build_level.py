@@ -4061,28 +4061,28 @@ def import_rccar(mats):
 
 
 APACHE_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
-    "Airframe": ((0.45, 0.40), (0.15, 0.15), (0.05, 0.05)), "Cockpit": ((0.40, 0.45), (0.10, 0.16), (0.02, 0.07)), "Glass": ((0.40, 0.20),),
-    "PilotRear": ((0.40, 0.14), (0.10, 0.06)), "PilotFront": ((0.40, 0.14), (0.10, 0.06)), "Hub": ((0.40, 0.10), (0.12, 0.04)), "Radome": ((0.35, 0.10), (0.12, 0.04)),
+    "Airframe": ((0.45, 0.40), (0.15, 0.15), (0.05, 0.05)), "Cockpit": ((0.30, 0.45), (0.08, 0.18), (0.015, 0.08)), "Glass": ((0.40, 0.20),),
+    "PilotRear": ((0.35, 0.16), (0.08, 0.07), (0.02, 0.03)), "PilotFront": ((0.35, 0.16), (0.08, 0.07), (0.02, 0.03)), "Stick": ((0.20, 0.10),), "Collective": ((0.20, 0.10),), "Hub": ((0.40, 0.10), (0.12, 0.04)), "Radome": ((0.35, 0.10), (0.12, 0.04)),
     "TailRotor": ((0.35, 0.12), (0.12, 0.05)), "Sight": ((0.35, 0.10), (0.10, 0.04)), "MainWheel": ((0.35, 0.08), (0.10, 0.03)), "TailWheel": ((0.35, 0.08), (0.10, 0.03)),
     "Missile": ((0.35, 0.08), (0.08, 0.03)),
 }
 
 
 def import_apache(mats):
-    """The helicopter (Tools/build_apache.py): one atlas for everything outside, cockpit and crew with colours in the vertices. Does not touch the level."""
+    """The helicopter (Tools/build_apache.py): one atlas for everything outside, one for cockpit and crew. Does not touch the level."""
     src, dest = os.path.join(TOOLS_OUT, "apache"), "/Game/Flight/Apache"
     if not os.path.isdir(src):
         log("apache: Tools/out/apache is missing, skipped (the game then shows a helicopter made of boxes)")
         return
     pic = lambda n, **k: tex(os.path.join(src, n + ".png"), dest, **k)      # noqa: E731
     pictures = [pic("T_Apache_D"), pic("T_Apache_N", normal=True), pic("T_Apache_ORM", srgb=False), pic("T_Apache_Blur"), pic("T_Apache_Screen")]
-    parts = f"{mats}/M_MpParts"
+    pictures += [pic("T_ApachePit_D"), pic("T_ApachePit_N", normal=True), pic("T_ApachePit_ORM", srgb=False)]
     by_slot = {
         "M_Apache": cessna_surface(f"{mats}/M_Apache", *pictures[:3], spec=0.4),
         "M_ApacheGlass": cessna_glass(f"{mats}/M_ApacheGlass", 0.03, 0.30, 0.32),
         "M_ApacheBlur": cessna_prop_blur(f"{mats}/M_ApacheBlur", pictures[3], 1.0),
         "M_ApacheScreen": screen_material(f"{mats}/M_ApacheScreen", pictures[4], version=3),
-        "M_MpParts": unreal.load_asset(parts) if EAL.does_asset_exist(parts) else modelplane_parts(parts),
+        "M_ApachePit": cessna_surface(f"{mats}/M_ApachePit", *pictures[5:8], spec=0.4, glow=2.0),      # red of the last one: letters that shine
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     held = list(pictures)
