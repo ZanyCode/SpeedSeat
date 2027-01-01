@@ -35,6 +35,10 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 - Radio-controlled car (1:10 buggy, 42 cm, 1.8 kg, four-wheel drive, 45 km/h): starts in the village. Steering, gas and brake like the jeep, Space or the
   button of the parking brake (held) is the handbrake: it locks the rear wheels for turns on the spot. A gyro steers into slides, in the air it straightens
   itself, on its roof it flips back after a second, in deep water it goes back to the last dry place. It takes no damage. `RcCarModel.*`, tests in `Tools/rccar_desk`.
+- Apache (`-aircraft=apache`): made to be easy, it hovers hands off. Wheel turns the nose, paddles or W / S fly faster, slower and backwards (it keeps the speed it has),
+  throttle climbs, brake sinks, Q / E slide sideways. It slows down above the ground, stops above water, climbs over hills by itself and lands anywhere; G gets out.
+  A light bump pushes it away, a harder one breaks the tail rotor: it spins and can still be set down softly with the throttle. Weapons as in the Eurofighter, but usable
+  everywhere: gun (Space) shoots where you look, X held fires small rockets, with a target locked a guided one, Y flares. `HeliModel.*`, `HeliAim.h`, tests in `Tools/heli_desk`.
 - The camera behind the Eurofighter follows its nose up and down, through a loop as well; rolls leave the horizon level. Test run:
   `-aircraft=eurofighter -airborne -jetcamcheck -nomenu -telemetryport=20999` (dives, loop, roll, low climb; lines `JetCam`, pictures `jetcam_*.png`, quits).
 - In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
@@ -198,6 +202,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
    Plants: `python Tools/make_leaf_sprites.py` (leaves cut out of the Poly Haven scans of step 3), `blender -b -P Tools/make_veg_cards.py` (twigs, fronds and
    grass as pictures with normals, 6 minutes), `make_tree_cards.py` (whole trees as pictures for the distance; again after changes to shapes or leaf colours), `build_vegetation.py`, then `SSF_STAGE=vegetation`; the undergrowth comes from Fab (`SCAN_PLANTS` in `build_level.py`).
    `SSF_ONLY=eurofighter` with `build_level.py` imports only the jet and leaves the level alone.
+   Apache: `blender -b -P Tools/build_apache.py` (`-- --preview` for pictures, `-- --small` for a quick look), then `build_level.py` with `SSF_ONLY=apache`.
    Radio-controlled car: `blender -b -P Tools/build_rccar.py` (`-- --preview` for pictures), then `build_level.py` with `SSF_ONLY=rccar`.
    Jeep and its course: `python Tools/make_jeep_textures.py`, `blender -b -P Tools/build_jeep.py` (`-- --render` for previews), then `Content/Python/import_jeep.py` in the editor (needs the ground textures of `build_level.py`, no level build).
    Course of the jeep: `python Tools/make_course_textures.py` (compiles the shape of the course with Visual C++), `blender -b -P Tools/build_course_props.py` (`-- --render` for previews), then `Content/Python/import_course.py`; also after a change of the ground shader (`GROUND_HLSL`) or the colours of the landscape in `build_level.py`. At the end always `Content/Python/bake_course.py`: it works out the finished meshes and saves them in `Content/Flight/Jeep/Ground` (about 22 MB), which the game only loads; repeat it also after an island build that moves the ground under the course (the game log then says so). Without these files the game works the course out itself while it runs. Test scene: `Tools/dev/stages/course.py`.
@@ -255,6 +260,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/JeepCourseLook.h` | what is only seen of the course, never felt: small relief, apron, grass (also used by `Tools/make_course_textures.py`) |
 | `Source/SpeedSeatFlight/Craft.h`, `ToyModel.*`, `ToyRig.*`, `ToySound.*`, `TreeLimbs.inl` | list of everything to fly or drive; model plane: flight model with bouncing, 3D model, sound, branches and roots of every plant (generated) |
 | `Source/SpeedSeatFlight/RcCarModel.*`, `RcCarRig.*`, `RcSound.*` | radio-controlled car: driving model, 3D model with arms, shocks, antenna, dust and shade, sound |
+| `Source/SpeedSeatFlight/HeliModel.*`, `HeliAim.h`, `HeliRig.*`, `HeliPawn.cpp`, `HeliSound.*` | Apache: flight model, where the gun points, 3D model with rotors, gun, displays and dust, its part of the pawn (cameras, network), sound (desk tests: `Tools/heli_desk`) |
 | `Source/SpeedSeatFlight/FlightAudio.*` | mix of the Cessna, synthesised effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/EngineSound.*`, `ThirdParty/FiringOrder` | piston engines of the Cessna and the jeep, simulated live from rpm, throttle and damage (desk tests: `Tools/engine_desk`) |
 | `Source/SpeedSeatFlight/FlightHUD.*`, `HudText.*`, `CanvasPen.h`, `HudStyle.h` | instruments; text in its exact pixel size (never scale a canvas font, that is what looked pixelated), shapes with smooth edges, the colours and what each of them means |

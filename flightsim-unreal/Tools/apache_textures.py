@@ -445,6 +445,20 @@ def vertex_shade(g):
         o.data.color_attributes.active_color = o.data.color_attributes["Col"]
 
 
+def small_pictures(OUT):
+    """T_Apache_Blur: what is left of four turning blades, colour + how much of it covers; T_Apache_Screen: a display that is switched off"""
+    n = 512
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / n * 2 - 1
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    smear = 0.5 + 0.5 * np.cos(4 * a + 0.5 * r)      # four broad shadows that turn with the disc
+    step = lambda e0, e1, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - e0) / (e1 - e0), 0, 1))
+    cover = (0.10 + 0.13 * smear ** 3 + 0.05 * np.exp(-((r - 0.955) / 0.02) ** 2)) * step(0.05, 0.14, r) * (1 - step(0.965, 0.99, r)) * (1.15 - 0.35 * r)
+    tip = np.exp(-((r - 0.955) / 0.018) ** 2)[..., None]
+    col = np.array([0.035, 0.037, 0.034]) * (1 - tip) + np.array([0.20, 0.17, 0.07]) * tip      # the tips of the blades are painted
+    save(os.path.join(OUT, "T_Apache_Blur.png"), np.concatenate([to_srgb(col), cover[..., None]], -1))
+    save(os.path.join(OUT, "T_Apache_Screen.png"), np.full((16, 16, 3), 0.02))
+
+
 def materials(g, OUT):
     m = new_mat("M_Apache")
     nt, b = m.node_tree, principled(m)
@@ -577,6 +591,7 @@ def run(g):
         say("painted")
         vertex_shade(g)
         say("cockpit shaded")
+    small_pictures(OUT)
     materials(g, OUT)
     export(g, OUT)
     say("exported")

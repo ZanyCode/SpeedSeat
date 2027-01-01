@@ -1,6 +1,7 @@
 // Apache: hovers hands off, flies fast, turns, brakes, lands and starts again, climbs over hills, bounces off walls, gets down without its tail rotor.
 #include "PlayerModel.h"
 #include "SeatMotion.h"
+#include "HeliAim.h"
 #include <cstdio>
 #include <cmath>
 #include <algorithm>
@@ -54,6 +55,12 @@ int main()
 	{	const float s = std::tan(Deg / 57.3f); FHeli C([=](double, double y) { return float(-y * s); }); C.Fly(15, 0); C.M.Controls.Brake = 1; C.For(10); C.M.Controls.Brake = 0; C.For(5); const FVector a = C.M.PosNed; C.For(5); CHECK(!C.M.bCrashed && (C.M.PosNed - a).Size() < 0.6, "lands across %.0f deg: leans %.0f, creeps %.2f m, tail lost %d", Deg, C.E(0), (C.M.PosNed - a).Size(), C.M.bTailLost); C.M.Controls.Throttle = 1; C.For(3); CHECK(!C.M.bCrashed && C.High() > 8, "   and starts again"); }
 	{	FHeli C; C.For(5); C.M.Controls.Elevator = -1; C.For(6); const float v = C.M.VelBody.X; C.M.Controls.Aileron = 1; C.For(3); CHECK(v > 3 && v < 8 && C.M.bHeliLanded && std::abs(C.E(2)) > 40, "rolls on the ground at %.1f m/s, turns %.0f deg", v, C.E(2)); C.M.Controls = FFlightControls(); C.For(6); CHECK(C.Sp() < 0.05, "   and stops"); }
 	{	FHeli C; C.Fly(60, 82); C.M.Controls.Brake = 1; C.M.Controls.Elevator = -1; C.For(15); CHECK(!C.M.bCrashed, "full speed, full sink onto flat ground: height %.1f, %.0f km/h, %s", C.High(), C.Sp() * 3.6, C.M.CrashReason.S.c_str()); }
+	{	// the gun: follows the eyes, stays level while the nose goes down, and the turret of the model points where the shots go
+		FHeli C; C.Fly(100, 0); FHeliAim A; for (int i = 0; i < 120; ++i) A.Step(1 / 60.f, C.M.Attitude, 0, 0); const float Rest = A.Pitch; C.M.Controls.Elevator = -1; C.For(3); for (int i = 0; i < 120; ++i) A.Step(1 / 60.f, C.M.Attitude, 0, 0);
+		CHECK(std::abs(Rest + 7) < 1 && std::abs(A.Yaw) < 0.01f && A.Pitch < Rest && A.Pitch > C.E(1) * 0.5f - 8, "gun ahead: %.0f deg in the hover, %.0f with the nose at %.0f", Rest, A.Pitch, C.E(1));
+		for (int i = 0; i < 120; ++i) A.Step(1 / 60.f, C.M.Attitude, 60, -10);
+		const FVector D = A.Dir(C.M.Attitude); float y, p; A.Turret(C.M.Attitude, y, p); const double cy = y / 57.29578, cp = p / 57.29578; const FVector T = C.M.Attitude.RotateVector(FVector(std::cos(cp) * std::cos(cy), std::cos(cp) * std::sin(cy), -std::sin(cp)));
+		CHECK(D.Y > 0.68 && D.Z > 0 && std::abs(D.Size() - 1) < 1e-3 && (T - D).Size() < 0.02, "   eyes 60 deg right: shoots there, turret at %.0f / %.0f", y, p); }
 	{	// ten wild minutes over hills, the seat inside its limits
 		FHeli C([](double x, double y) { return float(-60 * std::sin(x / 240) * std::sin(y / 310) - 4 * std::sin(x / 31)); }); C.Fly(60, 0); FRandomStream R(5); FSeatMotion S; S.Jet = &C.M; float lat = 0, lon = 0, slew = 0; FVector2D Was(0, 0); int i = 0, crashes = 0; C.For(600, [&] { if (i++ % 90 == 0) { C.M.Controls.Aileron = R.FRandRange(-1, 1); C.M.Controls.Elevator = R.FRandRange(-1, 1); C.M.Controls.Rudder = R.FRand() < .3 ? R.FRandRange(-1, 1) : 0; C.M.Controls.Throttle = R.FRand() < .25 ? R.FRand() : 0; C.M.Controls.Brake = R.FRand() < .2 ? R.FRand() : 0; } if (C.M.bCrashed || C.M.bTailLost) { ++crashes; printf("     down: %s tail %d, v %.0f\n", C.M.CrashReason.S.c_str(), C.M.bTailLost, C.M.VelBody.Size()); const FFlightControls K = C.M.Controls; C.M.ResetAirborne(FVector(0, 0, -80), 0, 0); C.M.Controls = K; }
 			S.Advance(1 / 60.f, C.M, true, FVector(C.M.PosNed.X, C.M.PosNed.Y, -C.M.PosNed.Z) * 100); const FVector2D N = S.Cues(); slew = std::max(slew, float(std::abs(N.X - Was.X)) * 60); Was = N; lat = std::max(lat, float(std::abs(N.X))); lon = std::max(lon, float(std::abs(N.Y))); });
