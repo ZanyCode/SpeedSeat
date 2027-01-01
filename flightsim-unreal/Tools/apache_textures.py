@@ -162,18 +162,18 @@ def paint(P, N, kind, ao, KINDS, part_of):
         q = K[k]
         col[q], rough[q], metal[q] = c, r, m
     put("Paint", (0.112, 0.117, 0.070), 0.64)
-    put("Pod", (0.088, 0.096, 0.056), 0.58)
+    put("Pod", (0.072, 0.080, 0.060), 0.50)
     put("Walk", (0.030, 0.031, 0.027), 0.92)
     put("Metal", (0.21, 0.205, 0.195), 0.45, 0.85)
     put("Rubber", (0.020, 0.0195, 0.019), 0.88)
     put("Black", (0.021, 0.0215, 0.022), 0.55)
     put("Missile", (0.052, 0.058, 0.030), 0.50)
     put("Seeker", (0.020, 0.021, 0.024), 0.16)
-    put("Lens", (0.006, 0.009, 0.011), 0.06)
-    put("Hot", (0.070, 0.060, 0.050), 0.78, 0.2)
+    put("Lens", (0.040, 0.034, 0.055), 0.07, 0.9)      # coated glass
+    put("Hot", (0.150, 0.122, 0.098), 0.50, 0.75)
     put("Red", (0.62, 0.012, 0.010), 0.12)
     put("Green", (0.010, 0.42, 0.10), 0.12)
-    put("White", (0.46, 0.46, 0.42), 0.45)
+    put("White", (0.30, 0.30, 0.275), 0.55)
     put("Blade", (0.019, 0.020, 0.0195), 0.80)
     put("Hole", (0.0035, 0.0035, 0.0035), 0.95)
     air = part_of == 0
@@ -181,7 +181,7 @@ def paint(P, N, kind, ao, KINDS, part_of):
     # ---- panels of the airframe: joints at fixed places along the machine, and stringers between them
     line = np.zeros(n, np.float32)
     shade = np.zeros(n, np.float32)
-    W = 0.0055
+    W = 0.0042
     up, side = np.abs(nz) > 0.72, np.abs(ny) > 0.45
     rows = [4.30, 3.72, 3.18, 2.70, 2.05, 1.50, 0.98, 0.42, -0.20, -0.85, -1.45, -2.05, -2.62, -3.25, -4.05, -4.95, -5.90, -6.80, -7.62, -8.30]
     wing_ = air & (np.abs(y) > 1.0) & (x > -1.5) & (x < 0.7) & (z > -0.62) & (z < -0.15)
@@ -212,12 +212,20 @@ def paint(P, N, kind, ao, KINDS, part_of):
     for zz in (0.70, 1.15, 1.60, 2.05):
         line = np.maximum(line, np.where(fin, smooth(np.abs(z - zz), W, W * 0.45), 0))
     line = np.maximum(line, np.where(fin, smooth(np.abs(x - (-9.15 - 0.28 * (z - 0.6))), W, W * 0.45), 0))      # hinge of the trailing edge
+    st = part_of == 5      # stabilator: joints of the sheets, the flap behind them
+    for xx in (0.42, -0.22):
+        line = np.maximum(line, np.where(st & up, smooth(np.abs(x - xx), W * 1.3, W * 0.5), 0))
+    for yy in (0.16, 0.62, 1.10, 1.56):
+        line = np.maximum(line, np.where(st & up & (x > -0.22), smooth(np.abs(np.abs(y) - yy), W, W * 0.45), 0))
+    cell += np.where(st | fin, (np.floor((np.abs(y) - 0.16) / 0.47) * 3 + np.floor((z - 0.70) / 0.45) * 5 + 11 * (x < np.where(st, -0.22, -9.15 - 0.28 * (z - 0.6)))).astype(np.int32), 0)
     # ---- doors and covers: rounded rectangles seen from the side or from above
     def door(a0, a1, b0, b1, r, where, u, v, screws=0.11, sink=0.0):
         nonlocal line, hgt
         du, dv = np.abs(u - (a0 + a1) / 2) - (a1 - a0) / 2 + r, np.abs(v - (b0 + b1) / 2) - (b1 - b0) / 2 + r
         d = np.hypot(np.maximum(du, 0), np.maximum(dv, 0)) + np.minimum(np.maximum(du, dv), 0) - r
-        line = np.maximum(line, np.where(where, smooth(np.abs(d), W * 0.9, W * 0.35), 0))
+        line = np.where(where & (d < 0), line * 0.0, line)      # joints end at the frame of a door
+        line = np.maximum(line, np.where(where, smooth(np.abs(d), W * 1.5, W * 0.6), 0))
+        nearedge[:] = np.maximum(nearedge, np.where(where, smooth(np.abs(d + 0.006), 0.020, 0.004), 0))
         shade[:] = np.where(where & (d < 0), shade + 0.035 * math.sin(a0 * 91 + b0 * 37), shade)
         if screws:
             g = np.abs(d + 0.022)
@@ -226,6 +234,7 @@ def paint(P, N, kind, ao, KINDS, part_of):
             dot = np.hypot(g, k)
             rivet[:] = np.maximum(rivet, np.where(where, smooth(dot, 0.0075, 0.0045), 0))
     rivet = np.zeros(n, np.float32)
+    nearedge = np.zeros(n, np.float32)
     sd = fus & side
     for a in ((3.80, 4.20, -0.70, -0.42), (2.85, 3.55, -0.78, -0.40), (1.75, 2.60, -0.78, -0.40), (0.60, 1.35, -0.74, -0.42), (-0.70, -0.25, -0.40, -0.10), (-1.35, -0.95, -0.55, -0.15), (-2.45, -1.75, -0.30, 0.22),
               (-3.85, -3.45, -0.22, 0.22), (-4.75, -4.25, -0.02, 0.28), (-7.35, -6.95, 0.14, 0.36)):
@@ -248,30 +257,54 @@ def paint(P, N, kind, ao, KINDS, part_of):
                 continue
             dot = np.hypot(x - r - off, (np.abs(np.where(side, z, y)) / 0.055 % 1 - 0.5) * 0.055)
             rivet = np.maximum(rivet, np.where(fus & (np.abs(nx) < 0.85), smooth(dot, 0.0062, 0.0036), 0))
+    door(-8.95, -8.60, 0.82, 1.08, 0.04, fin, x, z)
+    for yy in (0.16, 0.62, 1.10, 1.56):
+        dot = np.hypot(np.abs(y) - yy - 0.025, ((x / 0.05) % 1 - 0.5) * 0.05)
+        rivet = np.maximum(rivet, np.where(st & up & (x > -0.22), smooth(dot, 0.0062, 0.0036), 0))
     for zz in (0.70, 1.15, 1.60, 2.05):
         dot = np.hypot(z - zz - 0.025, ((x / 0.055) % 1 - 0.5) * 0.055)
         rivet = np.maximum(rivet, np.where(fin, smooth(dot, 0.0062, 0.0036), 0))
     # ---- paint that has been outside for a while
     pan = (((cell * 7919) % 97) / 97.0 - 0.5).astype(np.float32)
-    v = 1 + 0.26 * pan + shade * 2.6 + 0.30 * (big - 0.5) + 0.12 * (mid - 0.5) + 0.07 * (fine - 0.5)
+    v = 1 + 0.10 * pan + shade * 2.0 + 0.30 * (big - 0.5) + 0.12 * (mid - 0.5) + 0.07 * (fine - 0.5)
     q = skin | K["Missile"]
     col[q] *= v[q, None]
-    fade = np.clip(nz, 0, 1) * (0.28 + 0.34 * smooth(big, 0.35, 0.7))      # bleached by the sun from above
+    # camouflage: three tones in large soft shapes that run across all joints
+    c1, c2 = n2.fbm(x * 0.9 + 1.7, y * 0.9, z * 1.3, 0.92, 2), n1.fbm(x * 0.9 + 7, y * 0.8, z * 1.3 - 4, 0.85, 2)
+    edge_ = 0.011
+    dark = smooth(c1 + 0.03 * (mid - 0.5), 0.520 - edge_, 0.520 + edge_)
+    sand = smooth(c2 + 0.03 * (mid - 0.5), 0.545 - edge_, 0.545 + edge_) * (1 - dark)
+    q3 = K["Paint"] | K["Walk"] * False
+    col[q3] = col[q3] * (1 - (0.62 * dark)[q3, None] * np.float32([1.12, 0.92, 0.80])) * (1 + sand[q3, None] * np.float32([0.66, 0.44, 0.30]))
+    rough[q] += (shade * 2.6 + 0.22 * pan + 0.18 * (mid - 0.5))[q]
+    fade = np.clip(nz, 0, 1) * (0.12 + 0.20 * smooth(big, 0.35, 0.7))      # bleached by the sun from above
     col[q] = col[q] * (1 - fade[q, None]) + np.float32([0.190, 0.185, 0.132]) * fade[q, None]
     grime = smooth(streak, 0.58, 0.82) * 0.14 * skin + smooth(drip, 0.60, 0.82) * 0.14 * (skin & (np.abs(nz) < 0.5))
     nearline = np.zeros(n, np.float32)
     for r in rows:
         nearline = np.maximum(nearline, np.where(fus, np.exp(-np.maximum(r - x, 0) / 0.10) * (x <= r + 0.004), 0))      # dirt blown out of the joints
-    grime += nearline * 0.24 * smooth(mid, 0.38, 0.72) * (nz < 0.9)
+    grime += nearline * 0.42 * smooth(mid, 0.38, 0.72) * (nz < 0.9)
+    # oil that runs down from the mast and out of the engine doors, powder smoke at the gun
+    oil = smooth(n1.fbm(x * 7, y * 7, z * 0.55, 2.4, 3), 0.52, 0.66) * np.exp(-np.maximum(1.30 - z, 0) / 0.45) * (np.abs(x + 0.25) < 0.75 + 0.3 * mid) * (np.abs(y) < 0.56) * (np.abs(nz) < 0.85) * air
+    oil = np.maximum(oil, smooth(n1.fbm(x * 8 + 3, y * 2, z * 0.5, 2.6, 3), 0.56, 0.68) * smooth(z, 0.62, 0.36) * (np.abs(y) > 0.60) * (x > -1.7) * (x < 0.4) * (z > 0.1) * air)
+    grime += oil * 0.55 * skin
+    rough -= oil * 0.25 * skin
+    grime += np.exp(-(((x - 2.9) / 0.55) ** 2 + ((z + 1.0) / 0.22) ** 2)) * smooth(mid, 0.3, 0.65) * 0.6 * air * skin
     shut = 1 - ao
     grime += smooth(shut, 0.25, 0.9) * 0.55 * (skin | K["Metal"] | K["Black"] | K["White"])
     grime *= ~(K["Black"] & air & (x > 1.2) & (x < 4.1) & (z > 0.2) & (np.abs(y) < 0.56))      # frames seen from inside stay black
     grime = np.clip(grime, 0, 0.85)
     col[:] = col * (1 - grime[:, None]) + np.float32([0.030, 0.027, 0.021]) * grime[:, None]
     # soot of the engines on the tail boom, dust on the belly and the legs
-    soot = np.exp(-((z - 0.62) / 0.38) ** 2) * smooth(x, -2.2, -3.2) * smooth(x, -8.2, -4.4) * smooth(mid + 0.5 * streak, 0.45, 0.95) * 0.75 * air
-    soot += K["Hot"] * smooth(mid, 0.3, 0.7) * 0.5
-    soot += np.exp(-((x + 1.95) / 0.30) ** 2) * (np.abs(y) > 0.62) * (z > 0.3) * 0.6 * air
+    lines_ = n1.fbm(x * 0.5, y * 14, z * 14, 1.6, 4)      # drawn out behind the outlets
+    soot = np.exp(-((z - 0.60 - 0.085 * (x + 2.4)) / 0.26) ** 2) * smooth(x, -1.95, -2.5) * smooth(x, -7.4, -2.5) ** 1.3 * (0.72 + 0.28 * smooth(lines_, 0.30, 0.70)) * 0.88 * air * ~K["Hot"]
+    # burnt metal: straw and blue towards the mouth, soot inside
+    h = K["Hot"] & air
+    heat = smooth(np.abs(y), 0.84, 1.22) + 0.35 * (mid - 0.5)
+    blue, straw = smooth(heat, 0.78, 0.98), smooth(heat, 0.35, 0.60)
+    tint = np.stack([0.105 + 0.085 * straw - 0.085 * blue, 0.092 + 0.050 * straw - 0.030 * blue, 0.080 + 0.008 * straw + 0.045 * blue], -1)
+    col[h] = (tint * (0.75 + 0.5 * fine[:, None]))[h]
+    soot += h * smooth(streak * 0.5 + mid * 0.6, 0.55, 0.80) * 0.45
     soot = np.clip(soot, 0, 0.9)
     col[:] = col * (1 - soot[:, None]) + np.float32([0.014, 0.013, 0.012]) * soot[:, None]
     dust = smooth(z, -0.55, -1.7) * 0.55 * smooth(mid + 0.3 * (1 - np.abs(nz)), 0.25, 0.85) * air + K["Rubber"] * 0.35 * smooth(mid, 0.3, 0.7)
@@ -279,10 +312,13 @@ def paint(P, N, kind, ao, KINDS, part_of):
     rough += 0.18 * dust + 0.10 * (mid - 0.5) + 0.10 * soot + 0.08 * (fine - 0.5)
     # chipped edges where people climb and at the front
     rim = smooth(ao, 0.80, 1.0) * 0.5
-    chips = smooth(fine * 0.75 + mid * 0.5, 0.86, 0.91) * (K["Walk"] * (0.25 + rim) + (skin & (nx > 0.6)) * 0.35 + wing_ * 0.3 + (air & (z < -0.9)) * 0.4)
-    chips += smooth(fine * 0.7 + mid * 0.5, 0.74, 0.80) * line * 0.6 * skin
+    chips = smooth(fine * 0.75 + mid * 0.5, 0.86, 0.91) * (K["Walk"] * (0.06 + 1.6 * rim * smooth(big, 0.45, 0.7)) + (skin & (nx > 0.6)) * 0.9 + wing_ * 0.3 + (air & (z < -0.9)) * 0.4)
+    chips += smooth(fine * 0.7 + mid * 0.5, 0.74, 0.80) * line * 0.9 * skin
+    chips += smooth(fine * 0.9 + mid * 0.3, 0.76, 0.81) * nearedge * 0.95 * skin
+    chips += smooth(fine * 0.6 + mid * 0.5, 0.68, 0.75) * smooth(ao, 0.93, 0.99) * 0.0
+    chips += smooth(fine * 0.95 + mid * 0.25, 0.80, 0.85) * (np.exp(-(((x - 1.75) / 0.5) ** 2 + ((z - 0.42) / 0.10) ** 2)) + np.exp(-(((x - 3.1) / 0.5) ** 2 + ((z - 0.24) / 0.10) ** 2))) * (np.abs(y) > 0.4) * air * skin      # where the crew climbs in
     chips = np.clip(chips, 0, 1)
-    col[:] = col * (1 - 0.75 * chips[:, None]) + np.float32([0.33, 0.33, 0.31]) * 0.75 * chips[:, None]
+    col[:] = col * (1 - 0.75 * chips[:, None]) + np.float32([0.235, 0.228, 0.190]) * 0.75 * chips[:, None]
     metal += 0.6 * chips * (1 - metal)
     # walkway: rough coat with a thin border line
     rough[K["Walk"]] = 0.95
@@ -310,6 +346,17 @@ def paint(P, N, kind, ao, KINDS, part_of):
     for a, c in ((0.33, (0.50, 0.34, 0.02)), (-0.28, (0.28, 0.10, 0.03))):
         q = ms & (np.abs(x - a) < 0.022) & K["Missile"]
         col[q] = c
+    # ---- tyres: tread and the ridge of the side wall; bolts of the rims
+    for pt, R_ in ((9, 1.0), (10, 0.62)):
+        q = (part_of == pt) & K["Rubber"]
+        r_, an = np.hypot(x, z), np.arctan2(z, x)
+        run = q & (np.abs(ny) < 0.55)
+        groove = np.maximum(smooth(np.abs(np.abs(y) - 0.030 * R_), 0.0065 * R_, 0.003 * R_), smooth(np.abs(np.abs(y) - 0.075 * R_), 0.0065 * R_, 0.003 * R_))
+        cut = smooth(np.abs(((an * 9 + np.abs(y) * 14 / R_) % 1) - 0.5), 0.10, 0.05) * (np.abs(y) > 0.030 * R_)
+        g_ = np.maximum(groove, cut) * run
+        hgt -= g_ * 0.006
+        col *= (1 - 0.55 * g_)[:, None]
+        hgt += q * (np.abs(ny) > 0.55) * 0.0012 * np.sin(r_ * 420)
     # ---- lettering
     fonts = os.path.join(HERE, "..", "Content", "Data", "fonts")
     font = next((os.path.join(fonts, f) for f in sorted(os.listdir(fonts)) if f.lower().endswith(".ttf") and "bold" in f.lower() and "semibold" not in f.lower()), None) or next(os.path.join(fonts, f) for f in sorted(os.listdir(fonts)) if f.endswith(".ttf"))
@@ -329,13 +376,13 @@ def paint(P, N, kind, ao, KINDS, part_of):
     for s in (1, -1):
         w = fus & side & (ny * s > 0)
         u = -x * s      # seen from the left the nose points left
-        sign("SPEEDSEAT", 5.55 * s, 0.215, 0.20, w & (x < -4.5), u, z)
-        sign("SS-04", 9.02 * s * 1.0, 1.78, 0.17, air & (x < -8) & (ny * s > 0.7), u, z)
-        sign("RETTUNG", -2.02 * s, 0.20, 0.050, w, u, z, (0.45, 0.30, 0.02))
-        sign("NICHT BETRETEN", 0.62 * s, 0.38, 0.040, w, u, z, (0.30, 0.30, 0.27))
-        sign("ACHTUNG HECKROTOR", 7.55 * s, 0.335, 0.055, w, u, z, (0.42, 0.03, 0.02))
+        sign("SPEEDSEAT", 5.55 * s, 0.225, 0.20, w & (x < -4.5), u, z, (0.46, 0.46, 0.38))
+        sign("SS-04", 9.02 * s * 1.0, 1.78, 0.17, air & (x < -8) & (ny * s > 0.7), u, z, (0.46, 0.46, 0.38))
+        sign("RETTUNG", -2.02 * s, 0.20, 0.075, w, u, z, (0.45, 0.30, 0.02))
+        sign("NICHT BETRETEN", 0.62 * s, 0.38, 0.055, w, u, z, (0.30, 0.30, 0.27))
+        sign("ACHTUNG HECKROTOR", 7.25 * s, 0.335, 0.085, w, u, z, (0.50, 0.33, 0.02))
         sign("KRAFTSTOFF", 0.75 * s, -0.47, 0.035, w, u, z, (0.30, 0.30, 0.27))
-        sign("GESCHÜTZ", -3.20 * s, -0.36, 0.040, w & (np.abs(y) > 0.6), u, z, (0.45, 0.30, 0.02))
+        sign("GESCHÜTZ", -3.20 * s, -0.36, 0.065, w & (np.abs(y) > 0.6), u, z, (0.45, 0.30, 0.02))
     rough = np.clip(rough, 0.04, 1)
     return np.clip(col, 0, 1), rough, np.clip(metal, 0, 1), hgt, occ
 
@@ -510,7 +557,7 @@ def export(g, OUT):
 
 
 SHOTS = {"apache_side_front": ((13, 11, 2.5), (-1.5, 0, 0), 35), "apache_side": ((-2, 24, 0.4), (-2, 0, 0.1), 38), "apache_behind": ((-15, -9, 4), (-2, 0, 0.2), 38), "apache_nose": ((8.6, 4.3, 0.9), (2.5, 0, -0.1), 42),
-         "apache_front": ((16, 0, 0), (0, 0, 0), 50), "apache_cockpit": (None, (0, -11), 21.45), "apache_cockpit_down": (None, (0, -38), 20), "apache_cockpit_left": (None, (48, -30), 20),
+         "apache_front": ((16, 0, 0), (0, 0, 0), 50), "apache_cockpit": (None, (0, -11), 15.9), "apache_cockpit_down": (None, (0, -38), 20), "apache_cockpit_left": (None, (48, -30), 20),
          "apache_cockpit_right": (None, (-48, -30), 20), "apache_cockpit_panel": (None, (0, -27), 38), "apache_cockpit_lap": (None, (0, -66), 18), "apache_canopy": ((5.4, 2.5, 1.5), (2.5, 0, 0.45), 50), "apache_close": ((1.5, 5.0, 0.6), (0.3, 0.6, -0.1), 40)}
 
 

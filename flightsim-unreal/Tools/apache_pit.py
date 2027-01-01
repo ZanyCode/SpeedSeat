@@ -19,16 +19,16 @@ from apache_textures import Noise, smooth, words
 SIZE = 4096 if "--fine" in sys.argv else T.SIZE
 #          colour (linear)          roughness  worn edge
 LOOK = {
-    "Tub": ((0.088, 0.096, 0.095), 0.74, 0.7), "Panel": ((0.056, 0.060, 0.062), 0.66, 1.0), "Bezel": ((0.017, 0.0175, 0.018), 0.46, 1.0), "Key": ((0.030, 0.031, 0.032), 0.50, 0.6),
+    "Tub": ((0.118, 0.128, 0.098), 0.80, 0.8), "Panel": ((0.046, 0.048, 0.050), 0.56, 1.3), "Bezel": ((0.0135, 0.0138, 0.0142), 0.36, 1.2), "Key": ((0.060, 0.061, 0.060), 0.42, 0.6),
     "Knob": ((0.014, 0.014, 0.015), 0.34, 0.7), "Hood": ((0.0105, 0.0102, 0.0100), 0.96, 0.0), "Grip": ((0.015, 0.015, 0.016), 0.58, 0.3), "Cloth": ((0.092, 0.097, 0.058), 0.95, 0.0),
     "Seat": ((0.050, 0.054, 0.040), 0.93, 0.0), "Belt": ((0.110, 0.108, 0.080), 0.88, 0.0), "Vest": ((0.082, 0.082, 0.050), 0.95, 0.0), "Helmet": ((0.115, 0.122, 0.085), 0.48, 0.0),
-    "Visor": ((0.010, 0.012, 0.015), 0.08, 0.0), "Skin": ((0.40, 0.23, 0.155), 0.58, 0.0), "Glove": ((0.046, 0.050, 0.034), 0.90, 0.0), "Steel": ((0.26, 0.26, 0.255), 0.38, 0.6),
-    "Yellow": ((0.52, 0.31, 0.018), 0.50, 0.6), "RedK": ((0.38, 0.016, 0.012), 0.42, 0.4), "Warn": ((0.085, 0.006, 0.005), 0.25, 0.0), "Caution": ((0.130, 0.062, 0.005), 0.25, 0.0),
+    "Visor": ((0.010, 0.012, 0.015), 0.08, 0.0), "Skin": ((0.40, 0.23, 0.155), 0.58, 0.0), "Glove": ((0.215, 0.165, 0.100), 0.82, 0.0), "Steel": ((0.34, 0.335, 0.32), 0.28, 0.8),
+    "Yellow": ((0.48, 0.28, 0.016), 0.50, 1.0), "RedK": ((0.38, 0.016, 0.012), 0.42, 0.4), "Warn": ((0.026, 0.003, 0.003), 0.22, 0.0), "Caution": ((0.028, 0.014, 0.002), 0.22, 0.0),
     "Floor": ((0.070, 0.073, 0.073), 0.66, 1.0), "Tread": ((0.016, 0.016, 0.016), 0.85, 0.3), "Stripe": ((0.52, 0.31, 0.018), 0.50, 0.3), "Hose": ((0.017, 0.017, 0.018), 0.55, 0.0),
-    "Guard": ((0.36, 0.018, 0.012), 0.45, 0.6), "Liner": ((0.082, 0.086, 0.074), 0.92, 0.0), "Dark": ((0.0055, 0.006, 0.0065), 0.22, 0.0), "Olive": ((0.075, 0.079, 0.045), 0.93, 0.0),
-    "Advise": ((0.009, 0.013, 0.011), 0.50, 0.0), "Shell": ((0.060, 0.066, 0.056), 0.60, 1.0), "Box": ((0.066, 0.070, 0.068), 0.62, 1.0), "Paper": ((0.42, 0.40, 0.33), 0.85, 0.0),
+    "Guard": ((0.36, 0.018, 0.012), 0.45, 0.6), "Liner": ((0.128, 0.120, 0.090), 0.94, 0.0), "Dark": ((0.0055, 0.006, 0.0065), 0.22, 0.0), "Olive": ((0.075, 0.079, 0.045), 0.93, 0.0),
+    "Advise": ((0.009, 0.013, 0.011), 0.50, 0.0), "Shell": ((0.090, 0.098, 0.076), 0.60, 1.0), "Box": ((0.088, 0.096, 0.074), 0.66, 1.0), "Paper": ((0.42, 0.40, 0.33), 0.85, 0.0),
 }
-INKS = {"Ink": ((0.56, 0.58, 0.54), 0.32), "Dim": ((0.20, 0.22, 0.20), 0.04), "Lit": ((0.62, 0.50, 0.40), 0.10), "Digit": ((0.10, 0.85, 0.25), 1.0), "Thread": ((0.085, 0.080, 0.066), 0.0), "Black": ((0.010, 0.010, 0.010), 0.0)}      # colour, glow
+INKS = {"Ink": ((0.58, 0.60, 0.55), 0.46), "Dim": ((0.42, 0.45, 0.41), 0.10), "Lit": ((0.90, 0.10, 0.05), 0.40), "LitA": ((0.90, 0.46, 0.04), 0.30), "Digit": ((0.10, 0.85, 0.25), 1.0), "Thread": ((0.085, 0.080, 0.066), 0.0), "Black": ((0.010, 0.010, 0.010), 0.0)}      # colour, glow
 CELL = 0.04
 
 
@@ -95,7 +95,7 @@ def paint(P, N, kind, edge, ao):
     col *= (1 + 0.24 * (big - 0.5) + 0.20 * (mid - 0.5) + 0.12 * (fine - 0.5))[:, None]
     # cloth: folds, weave and bleached ridges
     fold = np.abs(n2.fbm(x, y, z * 1.6, 11.0, 3) - 0.5) * 2
-    hgt += soft * (-0.0030 * np.exp(-(fold / 0.10) ** 2)) * (K["Cloth"] * 1.0 + K["Vest"] * 0.5 + K["Seat"] * 0.25 + K["Liner"] * 0.3 + K["Olive"] * 0.8 + K["Glove"] * 0.5)
+    hgt += soft * (-0.0030 * np.exp(-(fold / 0.10) ** 2)) * (K["Cloth"] * 1.0 + K["Vest"] * 0.5 + K["Seat"] * 0.25 + K["Liner"] * 0.3 + K["Olive"] * 0.8 + K["Glove"] * 0.9)
     col *= (1 - 0.30 * soft * np.exp(-(fold / 0.14) ** 2))[:, None]
     weave = np.sin(x * 2600) * np.sin(y * 2600) * np.sin(z * 2600)
     hgt += (soft | K["Belt"]) * weave * 0.00018
@@ -103,8 +103,8 @@ def paint(P, N, kind, edge, ao):
     a = np.abs(((x + z) / 0.045) % 1 - 0.5) * 0.045
     b = np.abs(((x - z) / 0.045) % 1 - 0.5) * 0.045
     seam = np.exp(-(np.minimum(a, b) / 0.0032) ** 2) * K["Liner"] * (np.abs(N[:, 1]) + np.abs(N[:, 0]) > 0.6)
-    hgt -= seam * 0.0026
-    col *= (1 - 0.45 * seam)[:, None]
+    hgt -= seam * 0.0046
+    col *= (1 - 0.60 * seam)[:, None]
     rib = (np.abs(((np.abs(y) + 0.0) / 0.034) % 1 - 0.5) * 0.034) * 1.0
     seam = np.exp(-(rib / 0.0020) ** 2) * K["Seat"]
     hgt -= seam * 0.0016
@@ -126,7 +126,7 @@ def paint(P, N, kind, edge, ao):
     col[s] = (0.012, 0.012, 0.012)
     # edges where sleeves and boots rub: the paint is thinner, here and there gone
     e = np.clip(edge, 0, 1) * wear
-    rub = e * (0.30 + 0.70 * smooth(mid * 0.7 + fine * 0.5, 0.52, 0.72))
+    rub = e * (0.48 + 0.62 * smooth(mid * 0.7 + fine * 0.5, 0.52, 0.72))
     light = np.minimum(col * 2.2 + 0.070, 0.42)
     col[:] = col * (1 - 0.72 * rub[:, None]) + light * 0.72 * rub[:, None]
     rough -= 0.16 * rub
@@ -135,13 +135,13 @@ def paint(P, N, kind, edge, ao):
     col *= (1 + 0.28 * hands)[:, None]
     rough -= 0.14 * hands
     scr += smooth(n1.fbm(x * 5, y * 0.4, z * 3, 26.0, 2), 0.72, 0.82) * 0.5
-    scr = np.clip(scr, 0, 1) * (K["Panel"] * 0.35 + K["Floor"] * 0.9 + K["Shell"] * 0.5 + K["Tub"] * 0.35 + K["Box"] * 0.3 + K["Steel"] * 0.3)
+    scr = np.clip(scr, 0, 1) * (K["Panel"] * 0.35 + K["Floor"] * 0.9 + K["Shell"] * 0.5 + K["Tub"] * 0.35 + K["Box"] * 0.3 + K["Steel"] * 0.5 + K["Yellow"] * 0.9 + K["Knob"] * 0.25 + K["Grip"] * 0.35)
     col[:] = col * (1 - 0.6 * scr[:, None]) + np.float32([0.16, 0.16, 0.155]) * 0.6 * scr[:, None]
     # dust in the corners and on the floor, grease on what hands touch
     shut = 1 - ao
-    dust = smooth(shut, 0.35, 0.95) * 0.40 * smooth(big + 0.4 * mid, 0.45, 0.9) * (N[:, 2] > -0.2) + K["Floor"] * 0.35 * smooth(mid, 0.45, 0.75) + K["Tread"] * 0.20 * smooth(mid, 0.4, 0.7)
+    dust = smooth(shut, 0.30, 0.90) * 0.60 * smooth(big + 0.4 * mid, 0.45, 0.9) * (N[:, 2] > -0.2) + K["Floor"] * 0.35 * smooth(mid, 0.45, 0.75) + K["Tread"] * 0.20 * smooth(mid, 0.4, 0.7)
     dust *= ~(K["Skin"] | K["Visor"] | K["Dark"])
-    col[:] = col * (1 - dust[:, None]) + np.float32([0.085, 0.074, 0.055]) * dust[:, None]
+    col[:] = col * (1 - dust[:, None]) + np.float32([0.135, 0.118, 0.088]) * dust[:, None]
     # face: warmer cheeks, a hint of stubble
     q = K["Skin"]
     col[q] *= np.float32([1.0, 0.94, 0.92]) ** (2 * big[q, None])
@@ -198,7 +198,7 @@ def paint(P, N, kind, edge, ao):
         col[i] = col[i] * (1 - a[:, None]) + np.float32(ink) * a[:, None]
         glow[i] = np.maximum(glow[i], a * g)
     # the corners: the material has no place for occlusion, so it goes into the colour
-    col *= (0.55 + 0.45 * smooth(ao, 0.0, 0.85))[:, None] * (1 - 0.25 * (1 - ao))[:, None]
+    col *= (0.42 + 0.58 * smooth(ao, 0.0, 0.85))[:, None] * (1 - 0.25 * (1 - ao))[:, None]
     # a small lamp lights the footwell, otherwise the pedals vanish in the dark
     lamp = smooth(x, 3.42, 3.60) * smooth(z, 0.06, -0.06) * (ao < 0.97)
     col *= (1 + 1.1 * lamp)[:, None]
@@ -270,6 +270,12 @@ def textures(g, OUT):
     b.data = a.data.copy()
     b.data.transform(Matrix.Translation(Vector(g["SEATS"][1]) - Vector(g["SEATS"][0])))
     b.data.name = b.name
+    px, pz = g["SEATS"][1][0], g["SEATS"][1][2] + 0.345      # the one in front looks to the side
+    for v in b.data.vertices:
+        t = min(1.0, max(0.0, (v.co.z - pz - 0.52) / 0.06))
+        if t > 0 and v.co.x > px - 0.20:
+            a, dx, dy = math.radians(24) * t, v.co.x - (px - 0.05), v.co.y
+            v.co.x, v.co.y = px - 0.05 + dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
     for n in PARTS + ["PilotFront"]:
         me = MESH[n].data
         me.color_attributes["Col"].data.foreach_set("color", np.ones(len(me.loops) * 4, np.float32))
@@ -283,12 +289,12 @@ def screens(path):
     d = ImageDraw.Draw(im)
     f = lambda px: ImageFont.truetype(os.path.join(T.HERE, "..", "Content", "Data", "fonts", "SairaSemiCondensed-SemiBold.ttf"), px)
     G, C, W, Y = (70, 232, 110), (70, 195, 230), (225, 228, 230), (238, 205, 70)
-    d.polygon([(0, 0), (512, 0), (512, 246), (0, 290)], (24, 78, 132))
-    d.polygon([(0, 290), (512, 246), (512, 512), (0, 512)], (58, 50, 38))
-    d.line([(0, 290), (512, 246)], W, 3)
+    d.polygon([(0, 0), (512, 0), (512, 250), (0, 250)], (24, 78, 132))
+    d.polygon([(0, 250), (512, 250), (512, 512), (0, 512)], (58, 50, 38))
+    d.line([(0, 250), (512, 250)], W, 3)
     for k in (-2, -1, 1, 2):
-        d.line([(210 + 5 * k, 254 + 62 * k), (302 + 5 * k, 246 + 62 * k)], W, 2)
-        d.text((316 + 5 * k, 246 + 62 * k), str(abs(k) * 10), W, f(21), "lm")
+        d.line([(210, 250 + 62 * k), (302, 250 + 62 * k)], W, 2)
+        d.text((316, 250 + 62 * k), str(abs(k) * 10), W, f(21), "lm")
     for a in ((164, 222), (290, 348)):
         d.line([(a[0], 250), (a[1], 250)], Y, 6)
     for x0, t, v in ((4, "KM/H", "184"), (396, "METER", "92")):
@@ -301,9 +307,20 @@ def screens(path):
     for y, t, v in ((456, "ROTOR %", 1.0), (490, "LAST %", 0.62)):
         d.text((12, y), t, W, f(23), "lm"); d.rectangle([150, y - 10, 420, y + 10], (88, 100, 104)); d.rectangle([152, y - 8, 152 + 266 * v, y + 8], G); d.text((500, y), "%d" % (v * 100), G, f(25), "rm")
     d.rectangle([512, 0, 1024, 512], (14, 62, 84))
-    d.polygon([(600, 436), (640, 330), (700, 250), (690, 170), (780, 110), (880, 130), (1024, 90), (1024, 436)], (50, 84, 40))
-    d.polygon([(760, 300), (820, 220), (900, 240), (930, 320), (840, 360)], (92, 84, 58))
-    d.line([(650, 400), (760, 270), (870, 190), (1024, 170)], (150, 140, 110), 3)
+    def soft(p):
+        for _ in range(4):
+            p = [(a[0] * u + b[0] * (1 - u), a[1] * u + b[1] * (1 - u)) for a, b in zip(p, p[1:] + p[:1]) for u in (0.75, 0.25)]
+        return p
+    coast = [(600, 470), (640, 380), (610, 330), (690, 290), (720, 215), (660, 180), (700, 120), (790, 130), (850, 80), (930, 120), (1060, 60), (1060, 470)]
+    for w_, c_ in ((34, (22, 88, 104)), (16, (40, 122, 128)), (5, (148, 138, 100))):
+        d.line(soft(coast) + soft(coast)[:1], c_, w_, "curve")
+    d.polygon(soft(coast), (50, 84, 40))
+    d.polygon(soft([(760, 310), (790, 230), (860, 200), (930, 250), (950, 330), (850, 370)]), (84, 88, 54))
+    d.polygon(soft([(810, 290), (840, 240), (890, 255), (900, 310), (850, 335)]), (104, 96, 70))
+    for k in range(5):
+        d.line([(512 + 128 * k, 46), (512 + 128 * k, 436)], (60, 96, 84), 1); d.line([(512, 100 + 84 * k), (1024, 100 + 84 * k)], (60, 96, 84), 1)
+    d.polygon([(858, 176), (872, 200), (844, 200)], (230, 60, 46))
+    d.line([(660, 420), (745, 330), (768, 268), (800, 200), (880, 165), (1024, 170)], (150, 140, 110), 3, "curve")
     for r in (100, 200):
         d.ellipse([768 - r, 268 - r, 768 + r, 268 + r], None, (170, 185, 188), 2)
     d.polygon([(768, 248), (781, 284), (768, 275), (755, 284)], Y)

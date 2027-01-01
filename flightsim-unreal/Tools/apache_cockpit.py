@@ -162,7 +162,7 @@ def build(g):
     def tile(F, u, v, su, sv, text, look="Dark", size=0.0042, c=None):
         """window of a lamp with a word in it"""
         cap(F, u, v, 0, su, sv, 0.003, look, 0.86)
-        sign(F.sub(0, 0, 0.003), text, u, v, size, c or {"Warn": "Lit", "Caution": "Lit"}.get(look, "Dim"))
+        sign(F.sub(0, 0, 0.003), text, u, v, size, c or {"Warn": "Lit", "Caution": "LitA"}.get(look, "Dim"))
 
     def unit(F, u, v, su, sv, title=None, th=0.006, look="Panel"):
         """face plate of one box: screws in the corners, its name at the top; gives back its own frame"""
@@ -195,8 +195,8 @@ def build(g):
             x = (k - 2.5) * 0.0265
             key(T, x, R, None)
             key(T, x, -R, None)
-            sign(T, ("FLUG", "KARTE", "WAFFEN", "MOTOR", "FUNK", "SYS")[k], x, R - 0.0100, 0.0036)
-            sign(T, ("T1", "T2", "T3", "T4", "T5", "T6")[k], x, -R + 0.0100, 0.0036)
+            sign(T, ("FLUG", "KARTE", "WAFFEN", "MOTOR", "FUNK", "SYS")[k], x, R - 0.0104, 0.0046)
+            sign(T, ("T1", "T2", "T3", "T4", "T5", "T6")[k], x, -R + 0.0104, 0.0046)
             line(T.sub(0, 0, 0.0045), x - 0.003, R, x + 0.003, R, 0.0009)
             line(T.sub(0, 0, 0.0045), x - 0.003, -R, x + 0.003, -R, 0.0009)
         for k in range(6):
@@ -204,18 +204,18 @@ def build(g):
             for a in (-1, 1):
                 key(T, a * R, y, None, 0.0105, 0.0125)
                 line(T.sub(0, 0, 0.0045), a * R, y - 0.003, a * R, y + 0.003, 0.0009)
-                sign(T, ("L" if a < 0 else "R") + str(6 - k), a * (R - 0.0102), y, 0.0034)
+                sign(T, ("L" if a < 0 else "R") + str(6 - k), a * (R - 0.0097), y, 0.0038)
         for a in (-1, 1):
             turned(T, a * R, -R, 0, [(0, 0.0078), (0.009, 0.0070), (0.010, 0.0060)], "Knob", 12)
             line(T.sub(0, 0, 0.010), a * R, -R + 0.001, a * R, -R + 0.006, 0.0010)
             screw(T, a * R, R, 0, 0.0034)
-        sign(T, "HELL", -R, -R + 0.0140, 0.0032)
-        sign(T, "KONT", R, -R + 0.0140, 0.0032)
+        sign(T, "HELL", -R + 0.0005, -R + 0.0135, 0.0040)
+        sign(T, "KONT", R - 0.0005, -R + 0.0135, 0.0040)
 
     def dash(shift, hw):
         up = math.radians(25)
         F = Frame(Vector((3.600, 0, 0.247)) + shift, (0, -1, 0), (math.sin(up), 0, math.cos(up)))
-        S["dens"] = 3.0 if S["fine"] else 0.5
+        S["dens"] = 3.7 if S["fine"] else 0.5
         # the plate, its corners cut to the shape of the fuselage
         pts = [(-hw, 0.130), (hw, 0.130), (hw, -0.06), (hw - 0.05, -0.155), (0.105, -0.185), (-0.105, -0.185), (-hw + 0.05, -0.155), (-hw, -0.06)]
         def plate(bm):
@@ -232,11 +232,11 @@ def build(g):
         tile(M, 0.0185, 0.096, 0.034, 0.021, "ACHTUNG", "Caution", 0.0046)
         caps = ("ROTOR", "TREIBST", "TRIEBW 1", "TRIEBW 2", "GETRIEBE", "HYDR", "HECKROT", "GENERAT", "FACKELN", "KANONE", "TÜREN", "GELÄNDE")
         for k, t in enumerate(caps):
-            tile(M, (-0.0185, 0.0185)[k % 2], 0.0735 - 0.0125 * (k // 2), 0.034, 0.0108, t, "Advise", 0.0050)
-        sign(M, "HINWEISE", 0, -0.0035, 0.0040)
+            tile(M, (-0.0185, 0.0185)[k % 2], 0.0735 - 0.0125 * (k // 2), 0.034, 0.0108, t, "Advise", 0.0051)
+        line(M, -0.034, -0.0050, 0.034, -0.0050, 0.0009)
         for k in range(12):
             key(M, (k % 3 - 1) * 0.0195, -0.0195 - 0.0150 * (k // 3), "123456789C0E"[k], 0.0155, 0.0115, size=0.0062)
-        sign(M, "EINGABE", 0, -0.0790, 0.0040)
+        line(M, -0.034, -0.0790, 0.034, -0.0790, 0.0009)
         for a in (-1, 1):
             toggle(M, 0.020 * a, -0.0965, None, a)
         sign(M, "LICHT", -0.020, -0.0840, 0.0036)
@@ -248,15 +248,17 @@ def build(g):
             K = unit(F, c, 0.036, W, 0.118, "FEUER" if s < 0 else "NOT", 0.008)
             if s < 0:
                 for k, t in enumerate(("T1", "T2")):
-                    tile(K, (-0.021, 0.021)[k], 0.030, 0.027, 0.022, t, "RedK", 0.0070, "Ink")
+                    tile(K, (-0.021, 0.021)[k], 0.030, 0.027, 0.022, t, "Warn", 0.0080, "Lit")
                 sign(K, "LÖSCHEN", 0, 0.0115, 0.0040)
                 guard(K, -0.022, -0.012, None)
                 guard(K, 0.022, -0.012, None)
                 sign(K, "FL 1", -0.022, -0.0355, 0.0040)
                 sign(K, "FL 2", 0.022, -0.0355, 0.0040)
             else:
-                block(K, (0, 0.012, 0.012), (0.060, 0.026, 0.018), "Stripe", 0.25, 2)
-                pipe([K.p(-0.024, 0.012, 0.02), K.p(-0.024, 0.012, 0.036), K.p(0.024, 0.012, 0.036), K.p(0.024, 0.012, 0.02)], 0.0045, "Stripe", 8)
+                block(K, (0, 0.012, 0.004), (0.074, 0.036, 0.008), "Bezel", 0.25)
+                for k in (-1, 1):
+                    block(K, (0.027 * k, 0.012, 0.016), (0.010, 0.016, 0.022), "Steel", 0.25)
+                pipe([K.p(-0.0225, 0.012, 0.027), K.p(-0.0220, 0.012, 0.027), K.p(0.0220, 0.012, 0.027), K.p(0.0225, 0.012, 0.027)], [0.0070, 0.0086, 0.0086, 0.0070], "Stripe", 16)
                 sign(K, "ABWERFEN", 0, 0.0345, 0.0050)
                 toggle(K, -0.021, -0.022, None, 1)
                 toggle(K, 0.021, -0.022, None, -1)
@@ -275,7 +277,7 @@ def build(g):
         for k, t in enumerate(names):
             u = (k - 4.5) * 0.0405
             toggle(L, u, -0.004, t, 1 if k % 4 else -1)
-            sign(L, "AUS", u + 0.0125, -0.0115, 0.0032)
+            sign(L, "AUS", u + 0.0130, -0.0115, 0.0040)
         for u in (-0.081, 0.081):
             line(L, u, -0.016, u, 0.016, 0.0007)
         return F
@@ -284,7 +286,7 @@ def build(g):
         """padded hood over the panel: its lip throws shade on the displays and its back falls away below the view"""
         S["dens"] = 1.7 if S["fine"] else 0.5
         prof = [(3.655, 0.383, 0), (3.560, 0.404, 0), (3.480, 0.4165, 0), (3.4655, 0.4165, 1), (3.4595, 0.4200, 1), (3.4595, 0.4260, 1), (3.4655, 0.4300, 1), (3.480, 0.4300, 1), (3.530, 0.4210, 0), (3.60, 0.404, 0), (3.72, 0.366, 0), (3.84, 0.322, 0), (3.94, 0.283, 0), (4.03, 0.246, 0)]
-        ys = np.sin(np.linspace(-1, 1, 25 if S["fine"] else 13) * math.pi / 2)
+        ys = np.sin(np.linspace(-1, 1, 41 if S["fine"] else 13) * math.pi / 2)
         rings = []
         for x, z, _ in prof:
             w = hw - 0.055 * max(0, (x - 3.46) / 0.57)
@@ -314,12 +316,14 @@ def build(g):
         # sensor for the helmet and a little level, left and right on the hood
         for s in (-1, 1):
             B = Frame(Vector((3.575, 0.33 * s, 0.397)) + shift, (0, -1, 0), (1, 0, -0.18))
-            block(B, (0, 0, 0.008), (0.060, 0.040, 0.030), "Box", 0.2, 2)
-            block(B, (0, -0.0205, 0.010), (0.040, 0.004, 0.014), "Dark", 0.2)
+            block(B, (0, 0.004, -0.004), (0.046, 0.034, 0.008), "Steel", 0.2)      # foot
+            block(B, (0, 0, 0.010), (0.044, 0.030, 0.020), "Bezel", 0.25, 2)
+            block(B, (0, -0.0158, 0.010), (0.030, 0.003, 0.011), "Dark", 0.2)
+            pipe([B.p(0.020 * s, 0.010, 0.006), B.p(0.034 * s, 0.022, -0.002), B.p(0.040 * s, 0.060, -0.010)], 0.0028, "Hose", 6, steps=2)
 
     # ------------------------------------------------------------ boxes at the sides
     def consoles(shift, hw, x0, x1):
-        S["dens"] = 2.9 if S["fine"] else 0.4
+        S["dens"] = 3.6 if S["fine"] else 0.4
         z, W = 0.02, 0.140
         for s in (1, -1):
             C = Frame(Vector(((x0 + x1) / 2, s * (hw - W / 2), z)) + shift, (0, -1, 0), (1, 0, 0))
@@ -406,6 +410,7 @@ def build(g):
             slope = lambda x: Vector((x, s * (hw(x) - 0.002), 0))
             # rounded rail below the window, ribs and padded panels between them
             pipe([Vector((x, s * (hw(x) - 0.040), sill(x) - 0.004)) for x in np.linspace(x0, x1 - 0.02, 7)], 0.028, "Hood", 12)
+            pipe([Vector((x, s * (hw(x) - 0.006), sill(x) + 0.010)) for x in np.linspace(x0, x1 - 0.02, 7)], 0.021, "Tread", 8)      # closes the gap to the window frame
             n = 6
             for k in range(n + 1):
                 x = x0 + 0.03 + (x1 - x0 - 0.10) * k / n
@@ -416,7 +421,7 @@ def build(g):
                     w = (x1 - x0 - 0.10) / n - 0.034
                     h = sill(xm) - low - 0.06
                     F = Frame((xm, s * (hw(xm) - 0.006), (sill(xm) + low) / 2 - 0.005), d * s, (0, 0, 1))
-                    block(F, (0, 0, 0), (w, h, 0.018), "Liner", 0.45, 2, dens=1.7)
+                    block(F, (0, 0, 0), (w, h, 0.018), "Liner", 0.45, 2, dens=2.1)
                     for a in (-1, 1):
                         for b in (-1, 1):
                             screw(F, a * (w / 2 - 0.013), b * (h / 2 - 0.013), 0.009, 0.0045)
@@ -430,8 +435,15 @@ def build(g):
                 F = at(3.34, 0.190)
                 S["dens"] = 2.7
                 K = unit(F, 0, 0, 0.150, 0.082, "TÜR", 0.006, "Box")
-                turned(K, -0.030, -0.008, 0, [(0, 0.016), (0.012, 0.014), (0.016, 0.011)], "Steel", 14)
-                pipe([K.p(-0.030, -0.008, 0.014), K.p(0.010, -0.002, 0.022), K.p(0.052, 0.002, 0.024)], [0.0065, 0.0065, 0.0075], "Yellow", 8)
+                turned(K, -0.030, -0.008, 0, [(0, 0.021), (0.004, 0.021), (0.005, 0.016), (0.014, 0.0155), (0.0155, 0.0135)], "Steel", 20)
+                turned(K, -0.030, -0.008, 0.0155, [(0, 0.0078), (0.005, 0.0078), (0.006, 0.0066)], "Tread", 6)      # bolt
+                for k in range(9):      # its way, as an arc
+                    a, b = math.radians(-38 + 9 * k), math.radians(-38 + 9 * k + 6)
+                    line(K, -0.030 + 0.046 * math.cos(a), -0.008 + 0.046 * math.sin(a), -0.030 + 0.046 * math.cos(b), -0.008 + 0.046 * math.sin(b), 0.0016)
+                pipe([K.p(-0.030, -0.008, 0.010), K.p(-0.012, -0.005, 0.012), K.p(0.000, -0.002, 0.026), K.p(0.014, 0.000, 0.030)], [0.0070, 0.0066, 0.0060, 0.0060], "Steel", 10, steps=3)
+                pipe([K.p(0.012, 0.000, 0.030), K.p(0.015, 0.000, 0.030), K.p(0.055, 0.004, 0.030), K.p(0.060, 0.0045, 0.030)], [0.0070, 0.0086, 0.0092, 0.0070], "Yellow", 12)
+                for k in range(4):
+                    pipe([K.p(0.021 + 0.009 * k, 0.0006 + 0.0009 * k, 0.030), K.p(0.024 + 0.009 * k, 0.0009 + 0.0009 * k, 0.030)], 0.0097, "Yellow", 12)
                 sign(K, "AUF", 0.052, 0.020, 0.0060)
                 sign(K, "ZU", 0.052, -0.022, 0.0060)
                 S["dens"] = 1.0
@@ -462,8 +474,8 @@ def build(g):
                 c = F.p(0, 0.01, 0.05)
                 e = c + Vector((0.055, 0.016, 0.012))
                 pipe([c - (e - c) * 0.3, c, c, e, e, e + (e - c) * 0.12], [0.012, 0.014, 0.017, 0.017, 0.020, 0.019], "Knob", 12)
-                coil = [F.p(-0.02 + 0.010 * math.cos(t) - 0.004 * t / 6, -0.02 - 0.0045 * t, 0.016 + 0.010 * math.sin(t)) for t in np.arange(0, 2 * math.pi * 5, math.pi / 4)]
-                pipe(coil, 0.0026, "Hose", 5)
+                coil = [F.p(-0.016, -0.004, 0.030), F.p(-0.016, -0.014, 0.026)] + [F.p(-0.02 + 0.0085 * math.cos(t) - 0.0006 * t, -0.022 - 0.00122 * t, 0.016 + 0.0085 * math.sin(t)) for t in np.arange(0, 2 * math.pi * 15, math.pi / 3.5)] + [F.p(-0.085, -0.150, 0.010), F.p(-0.090, -0.170, -0.004)]
+                pipe(coil, 0.0027, "Hose", 5)
                 pipe([(2.70, -0.42, 0.20), (2.73, -0.37, 0.17), (2.78, -0.31, 0.10), (2.86, -0.275, 0.02), (2.95, -0.262, -0.10), (2.93, -0.25, -0.22)], 0.013, "Hose", 12, steps=5)
 
     # ------------------------------------------------------------ seat, floor, feet
@@ -517,14 +529,14 @@ def build(g):
 
     def pedestal(shift):
         """between the knees, below the panel"""
-        S["dens"] = 2.9 if S["fine"] else 0.4
+        S["dens"] = 3.6 if S["fine"] else 0.4
         F = Frame(Vector((3.508, 0, -0.052)) + shift, (0, -1, 0), (math.sin(math.radians(14)), 0, math.cos(math.radians(14))))
         block(F, (0, -0.17, -0.055), (0.200, 0.58, 0.10), "Tub", 0.10, dens=0.2)
         K = unit(F, 0, 0.060, 0.186, 0.100, "WAFFEN", 0.007)
         guard(K, -0.070, -0.003, "HAUPT")
         for k, t in enumerate(("KANONE", "RAKETE", "LENK", "FACKEL")):
             key(K, -0.030 + 0.0335 * k, 0.014, t, 0.0300, 0.0165, size=0.0052)
-            tile(K, -0.030 + 0.0335 * k, -0.006, 0.0300, 0.0105, "BEREIT", "Advise", 0.0046)
+            tile(K, -0.030 + 0.0335 * k, -0.006, 0.0300, 0.0105, "BEREIT", "Advise", 0.0056, "Digit")
         sign(K, "SCHARF", -0.070, -0.0345, 0.0040)
         for k in range(4):
             toggle(K, -0.030 + 0.0335 * k, -0.030, None, 1 if k % 3 else -1)
@@ -545,7 +557,6 @@ def build(g):
             block(K.sub(-0.018, -0.018 + 0.0092 * k, 0.003, 0), (0, 0, 0), (0.116, 0.0042, 0.006), "Bezel", 0.3)
         for k in (-1, 1):
             turned(K, 0.066, 0.004 + 0.018 * k, 0, [(0, 0.011), (0.006, 0.011), (0.007, 0.0085), (0.002, 0.008)], "Steel", 14)
-        sign(K, "LÜFTER FREI HALTEN", -0.018, -0.0335, 0.0042)
 
     def stick():
         """origin = its lower end"""
@@ -592,6 +603,18 @@ def build(g):
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
         raw(f, "Tub", 20, 0.5, recalc=False)
+        if S["fine"]:      # frames and a stringer of the side walls
+            for s in (-1, 1):
+                wall = lambda x, v: Frame((x, s * (hw0 + (hw1 - hw0) * (x - x0) / (x1 - x0) - 0.10 + 0.10 * v / 0.45 - 0.004), floor + v), (1, 0, 0) if s > 0 else (-1, 0, 0), (0, 0.10 * s, 0.45))
+                for x in (3.42, 3.60, 3.78):
+                    F = wall(x, 0.24)
+                    block(F, (0, 0, 0.004), (0.030, 0.44, 0.016), "Tub", 0.25, dens=0.8)
+                    for k in range(8):
+                        screw(F, 0, -0.19 + 0.054 * k, 0.012, 0.0040)
+                F = wall(3.62, 0.22)
+                block(F, (0, 0, 0.002), (0.60, 0.022, 0.012), "Tub", 0.25, dens=0.8)
+                pipe([wall(x, 0.285 + 0.006 * math.sin(x * 23)).p(0, 0, 0.018) for x in np.linspace(3.35, 3.92, 9)], 0.0055, "Hose", 7)
+                pipe([wall(x, 0.300 + 0.006 * math.sin(x * 19)).p(0, 0, 0.018) for x in np.linspace(3.35, 3.92, 9)], 0.0042, "Hose", 7)
 
     # ------------------------------------------------------------ both seats
     part("Cockpit")
@@ -614,7 +637,7 @@ def build(g):
     # window frames: a second, narrower frame inside with a rubber seal on both sides and screws
     sf, sm, gt, ge, pt = (Vector(g[k]) for k in ("SILL_F", "SILL_M", "G_TOP", "G_END", "P_TOP"))
     flip = lambda p: Vector((p.x, -p.y, p.z))
-    S["dens"] = 1.5
+    S["dens"] = 1.9
     bars = [(f(a), f(b), r) for f in (lambda p: p, flip) for a, b, r in ((sf, gt, 0.027), (gt, ge, 0.027), (sm, ge, 0.027), (sf, sm, 0.027), (Vector((3.30, 0.452, 0.315)), Vector((3.15, 0.307, 0.88)), 0.018))]
     bars += [(flip(p), p, 0.027) for p in (gt, ge)]
     for a, b, r in bars:
@@ -630,14 +653,16 @@ def build(g):
                 continue
             F = Frame(mid + n * half, d.cross(n) if d.cross(n).cross(d).dot(n) > 0 else n.cross(d), d)
             L = (b - a).length - 0.075
-            block(F, (0, 0, 0.003), (wide * 0.62, L, 0.010), "Box", 0.3)
+            block(F, (0, 0, 0.003), (wide * 0.62, L, 0.010), "Tread" if abs(n.z) < 0.6 and max(a.z, b.z) < 0.5 else "Box", 0.3)      # a narrow strip of it in the sun looked like a slit
             for k in (-1, 1):
                 block(F, (k * wide * 0.42, 0, 0.001), (wide * 0.15, L, 0.008), "Tread", 0.35)
-            m = max(2, int(L / 0.075))
+            m = max(2, int(L / 0.050))
             for k in range(m):
-                screw(F, 0, ((k + 0.5) / m - 0.5) * L, 0.008, 0.0048)
-            for k in (-1, 1):
-                line(F.sub(0, 0, 0.008), -wide * 0.30, k * L * 0.28, wide * 0.30, k * L * 0.28, 0.0012, "Black")
+                screw(F, 0, ((k + 0.5) / m - 0.5) * L, 0.008, 0.0034)
+            for v in ((round(m * 0.25) / m - 0.5) * L, (round(m * 0.75) / m - 0.5) * L):      # joints halfway between two screws
+                line(F.sub(0, 0, 0.008), -wide * 0.30, v, wide * 0.30, v, 0.0012, "Black")
+    for s in (1, -1):      # rubber lip along the sill
+        pipe([Vector((p.x, (p.y - 0.031) * s, p.z + 0.018)) for p in (sf, sf.lerp(sm, 0.5), sm)], 0.011, "Tread", 8)
     # handles to climb in, at the posts of the windscreen
     for s in (1, -1):
         a, b = Vector((3.86, 0.385 * s, 0.42)), Vector((3.69, 0.335 * s, 0.63))
@@ -685,7 +710,7 @@ def build(g):
     def figure(x, floor):
         """a friendly person with a helmet, belted in"""
         zs = floor + 0.345
-        S["dens"] = 0.6
+        S["dens"] = 0.48
         body = g["body"]
         done(body([(x - 0.24, (0.10, zs + 0.02), (0.15, zs + 0.08), (0.18, zs + 0.40), (0.09, zs + 0.52)), (x - 0.10, (0.15, zs), (0.19, zs + 0.08), (0.215, zs + 0.42), (0.08, zs + 0.545)), (x + 0.05, (0.11, zs + 0.03), (0.15, zs + 0.10), (0.155, zs + 0.38), (0.06, zs + 0.49))], 8, "Vest", 0.08, seg=3))
         C = Frame((x + 0.052, 0, zs + 0.25), (0, 1, 0), (-0.12, 0, 1))
@@ -747,7 +772,7 @@ def build(g):
                 a, b, c, d = q[i - 1:i + 3]
                 way.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
                 near = bend[0] * (1 - t) ** 2 + bend[1] * t ** 2
-                rr.append((radii[i - 1] * (1 - t) + radii[i] * t, 0.035 + 0.16 * min(1, near * 2)))
+                rr.append((radii[i - 1] * (1 - t) + radii[i] * t, 0.018 + 0.11 * min(1, near * 2)))
         way.append(pts[-1])
         rr.append((radii[-1], 0.03))
         rings, side = [], None
@@ -764,33 +789,35 @@ def build(g):
             rings.append(ring)
         return done(obj(loft(rings), look, 70))
 
-    def fist(o, a, p, q, grip, elbow, upper, press):
+    def fist(o, a, p, q, grip, elbow, upper, press, turn=-50):
         """gloved hand around a grip: o its middle, a along it towards the thumb, p the side of the palm, q where the fingers go round"""
         o, a, p, q = Vector(o), Vector(a).normalized(), Vector(p).normalized(), Vector(q).normalized()
         at = lambda deg, r, t: o + (p * math.cos(math.radians(deg)) + q * math.sin(math.radians(deg))) * r + a * t
-        wrist = at(-62, 0.088, -0.030)
+        wrist = at(turn, 0.100, -0.030)
         for k in range(4):
-            t, w = 0.024 - 0.0205 * k, (0.0108, 0.0112, 0.0108, 0.0094)[k]
+            t, w = 0.028 - 0.0232 * k, (0.0112, 0.0116, 0.0112, 0.0100)[k]
             r = grip + w * 0.85
             reach = (150, 165, 160, 140)[k]
             lift = 0.006 if k == 0 else 0      # first finger rests on the trigger
             pipe([at(-14, r + 0.010, t), at(22, r + 0.013, t + lift * 0.4), at(66, r + 0.008, t + lift), at(reach - 42, r + 0.003, t + lift), at(reach, r, t + lift)], [w * 1.10, w * 1.16, w * 1.02, w, w * 0.80], "Glove", 10, steps=3)
-            pipe([wrist.lerp(at(-14, r + 0.010, t), 0.12), at(-38, r + 0.027, t * 0.9), at(-14, r + 0.009, t)], [0.017, 0.0165, w * 1.12], "Glove", 10, steps=3)      # back of the hand
+            pipe([wrist.lerp(at(-14, r + 0.010, t), 0.12), at(-38, r + 0.027, t * 0.9), at(-14, r + 0.009, t)], [0.0195, 0.0180, w * 1.14], "Glove", 10, steps=3)      # back of the hand
             K = Frame(at(8, r + 0.0215, t + lift * 0.2), a, -p * math.sin(math.radians(8)) + q * math.cos(math.radians(8)))
-            block(K, (0, 0, -0.003), (0.0150, 0.021, 0.007), "Grip", 0.45, 2)      # knuckle guard
-        pipe([at(-58, 0.066, -0.016), at(-60, 0.046, 0.016), at(-88, 0.036, 0.040), press[0], press[1]], [0.019, 0.0185, 0.0142, 0.0122, 0.0098], "Glove", 10, steps=3)      # thumb
+            block(K, (0, 0, -0.003), (0.0160, 0.022, 0.007), "Tread", 0.45, 2)
+            for g_ in (40, 84):      # seams across the fingers
+                pipe([at(g_ - 2, r + 0.0075, t + lift * 0.8), at(g_ + 2, r + 0.0070, t + lift * 0.8)], w * 1.09, "Tread", 10)      # knuckle guard
+        pipe([at(-58, 0.066, -0.016), at(-60, 0.046, 0.016), at(-88, 0.036, 0.040), press[0], press[1]], [0.021, 0.0200, 0.0152, 0.0130, 0.0104], "Glove", 10, steps=3)      # thumb
         out = (wrist - Vector(elbow)).normalized()
-        pipe([wrist + out * 0.012, wrist, wrist - out * 0.045], [0.026, 0.0285, 0.033], "Glove", 14)
-        pipe([wrist - out * 0.018, wrist - out * 0.032], [0.0325, 0.0345], "Belt", 14)      # its strap
+        pipe([wrist + out * 0.012, wrist, wrist - out * 0.045], [0.030, 0.0325, 0.0365], "Glove", 14)
+        pipe([wrist - out * 0.018, wrist - out * 0.032], [0.0365, 0.0380], "Tread", 14)      # its strap
         e, u = Vector(elbow), Vector(upper)
-        sleeve([wrist - out * 0.040, (wrist - out * 0.05).lerp(e, 0.45), e, e.lerp(u, 0.5), u], [0.0395, 0.049, 0.056, 0.060, 0.066], seed=a.x * 2)
-        pipe([wrist - out * 0.038, wrist - out * 0.056], [0.0425, 0.0430], "Cloth", 14)      # hem
+        sleeve([wrist - out * 0.040, (wrist - out * 0.05).lerp(e, 0.45), e, e.lerp(u, 0.5), u], [0.0430, 0.050, 0.057, 0.061, 0.066], seed=a.x * 2)
+        pipe([wrist - out * 0.038, wrist - out * 0.056], [0.0460, 0.0465], "Cloth", 14)      # hem
 
     def lap():
         """what the player sees of himself: the front seat, looking down"""
         x, floor = 2.98, -0.52
         zs = floor + 0.345
-        S["dens"] = 1.15
+        S["dens"] = 0.9
         part("PilotLap")
         for s in (1, -1):
             hip, thigh, knee, shin, foot = Vector((x - 0.08, 0.100 * s, zs + 0.060)), Vector((x + 0.16, 0.130 * s, zs + 0.092)), Vector((x + 0.395, 0.168 * s, zs + 0.070)), Vector((x + 0.50, 0.190 * s, zs - 0.07)), Vector((3.565, 0.205 * s, floor + 0.165))
@@ -800,6 +827,7 @@ def build(g):
             pipe([foot + Vector((0.0, 0, -0.03)), sole.p(0, -0.035, 0.050), sole.p(0, 0.030, 0.046), sole.p(0, 0.085, 0.036)], [0.052, 0.049, 0.044, 0.026], "Tread", 12, steps=3)
             for k in range(5):
                 block(sole, (0, -0.045 + 0.020 * k, 0.095 - 0.002 * k), (0.044, 0.0045, 0.006), "Belt", 0.3)
+            pipe([hip + Vector((0, 0.058 * s, 0.066)), thigh + Vector((0, 0.062 * s, 0.056)), knee + Vector((0.01, 0.052 * s, 0.048)), shin + Vector((0.045, 0.045 * s, 0.01))], 0.0034, "Belt", 5, steps=5)      # seam of the trousers
             # pocket on the thigh with a flap
             T = Frame(thigh + Vector((0.07, 0.064 * s, 0.058)), (0, -1, 0.85 * s), (1, 0.16 * s, -0.10))
             if s > 0:
@@ -809,7 +837,7 @@ def build(g):
             else:      # kneeboard
                 B = Frame(thigh + Vector((0.100, 0, 0.088)), (0, -1, 0), (1, 0, -0.07))
                 block(B, (0, 0, 0), (0.112, 0.160, 0.008), "Box", 0.3)
-                block(B, (0, -0.006, 0.005), (0.096, 0.136, 0.002), "Paper", 0.1, dens=1.7)
+                block(B, (0, -0.006, 0.005), (0.096, 0.136, 0.002), "Paper", 0.1, dens=3.2)
                 block(B, (0, 0.070, 0.008), (0.060, 0.016, 0.010), "Steel", 0.3)
                 P = B.sub(0, 0, 0.0062)
                 sign(P, "STARTLISTE", 0, 0.048, 0.0078, "Black")
@@ -820,9 +848,9 @@ def build(g):
                         line(P, a[0], 0.030 - 0.0145 * k + a[1], b[0], 0.030 - 0.0145 * k + b[1], 0.0012, "Black")
                 strap([thigh + Vector((0.10, 0.082, -0.01)), thigh + Vector((0.10, 0.058, 0.070)), thigh + Vector((0.10, -0.058, 0.070)), thigh + Vector((0.10, -0.082, -0.01))], 0.030, (1, 0, 0))
         part("HandStick")      # moves with the stick, same origin
-        fist((-0.036, 0, 0.300), (0.10, 0, 1), (-0.25, -1, 0), (1, -0.25, 0), 0.0215, (-0.262, -0.262, 0.245), (-0.330, -0.215, 0.60), ((-0.066, 0.004, 0.360), (-0.040, 0.014, 0.392)))
+        fist((-0.036, 0, 0.312), (0.10, 0, 1), (-0.5, -0.87, 0), (0.87, -0.5, 0), 0.0215, (-0.262, -0.262, 0.245), (-0.330, -0.215, 0.60), ((-0.066, 0.004, 0.360), (-0.040, 0.014, 0.392)))
         part("HandLever")      # moves with the lever, same origin
-        fist((0.325, 0, 0.056), (1, 0, 0.19), (0, 1, 0.35), (0, 0.35, -1), 0.0220, (0.045, 0.062, 0.145), (0.075, -0.075, 0.47), ((0.385, 0.010, 0.100), (0.415, -0.008, 0.100)))
+        fist((0.325, 0, 0.056), (1, 0, 0.19), (0, 0.75, 0.66), (0, 0.66, -0.75), 0.0220, (0.045, 0.062, 0.145), (0.075, -0.075, 0.47), ((0.385, 0.010, 0.100), (0.415, -0.008, 0.100)))
 
     lap()
     part("PilotRear")

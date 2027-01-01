@@ -250,7 +250,9 @@ body(MAIN, 30, "Paint", lambda x, i: (0.16, 0.14, 0.12, 0.07)[i] * (1 if x > -3 
      skip=lambda c, n: COCKPIT[0] < c.x < COCKPIT[1] and n.z > 0.9 and c.z > 0.1)
 # electronics bays along both sides, the broad cheeks of the later Apaches
 for s in (1, -1):
-    body([(4.42, (0.30, -0.66), (0.44, -0.60), (0.45, -0.34), (0.30, -0.24)),
+    body([(4.66, (0.24, -0.57), (0.30, -0.54), (0.305, -0.42), (0.24, -0.38)),
+          (4.52, (0.28, -0.66), (0.42, -0.60), (0.43, -0.36), (0.30, -0.27)),
+          (4.30, (0.30, -0.76), (0.60, -0.685), (0.615, -0.335), (0.385, -0.165)),
           (4.05, (0.30, -0.84), (0.72, -0.76), (0.74, -0.32), (0.45, -0.10)),
           (3.60, (0.33, -0.92), (0.90, -0.80), (0.93, -0.32), (0.48, -0.05)),
           (1.20, (0.33, -0.96), (0.94, -0.84), (0.97, -0.32), (0.52, -0.02)),
@@ -258,12 +260,13 @@ for s in (1, -1):
           (-0.90, (0.30, -0.90), (0.62, -0.74), (0.62, -0.40), (0.45, -0.18))],
          12, lambda c, n: "Walk" if n.z > 0.5 and c.x > 1.0 else "Paint", lambda x, i: (0.1, 0.10, 0.09, 0.06)[i], side=s, seg=2)
 # the housing of rotor mast and gearbox behind the canopy
+HOUSE = lambda c, n: "Black" if n.x > 0.9 and c.x > 1.3 else "Paint"
 body([(1.34, (0.50, 0.30), (0.50, 0.60), (0.36, 1.16), (0.18, 1.24)),
       (0.90, (0.50, 0.30), (0.52, 0.66), (0.39, 1.22), (0.20, 1.32)),
       (0.00, (0.50, 0.30), (0.54, 0.70), (0.42, 1.26), (0.22, 1.40)),
       (-1.20, (0.50, 0.30), (0.52, 0.66), (0.38, 1.16), (0.20, 1.28)),
       (-2.40, (0.36, 0.30), (0.42, 0.56), (0.28, 0.86), (0.14, 0.94)),
-      (-3.70, (0.16, 0.30), (0.20, 0.44), (0.14, 0.60), (0.07, 0.64))], 14, "Paint", lambda x, i: (0.05, 0.1, 0.12, 0.1)[i])
+      (-3.70, (0.16, 0.30), (0.20, 0.44), (0.14, 0.60), (0.07, 0.64))], 14, HOUSE, lambda x, i: (0.05, 0.1, 0.12, 0.1)[i])
 # on top of it: the step around the mast, with grilles and a cooler, and the deck behind it
 body([(0.74, (0.10, 1.10), (0.24, 1.14), (0.22, 1.36), (0.10, 1.39)), (0.55, (0.20, 1.10), (0.335, 1.16), (0.30, 1.47), (0.18, 1.51)), (-0.45, (0.20, 1.10), (0.335, 1.16), (0.30, 1.47), (0.18, 1.51)), (-0.95, (0.16, 1.06), (0.27, 1.10), (0.22, 1.33), (0.12, 1.36))], 5, "Paint", 0.035, seg=2)
 for s in (1, -1):
@@ -278,13 +281,17 @@ box((-2.225, 0, 1.03), (0.03, 0.18, 0.06), "Hole", 0.1, rot("Y", -19))
 # engines: round intake with a hub in it, nacelle, three flat exhaust ducts that lead the hot gas out and up
 for s in (1, -1):
     Y, Z = 0.93 * s, 0.70
-    secs = [(0.74, 0.25, 0.27), (0.66, 0.31, 0.33), (0.40, 0.36, 0.38), (-0.60, 0.38, 0.40), (-1.50, 0.37, 0.38), (-2.05, 0.33, 0.33)]
+    secs = [(0.70, 0.305, 0.325), (0.62, 0.325, 0.345), (0.40, 0.36, 0.38), (-0.60, 0.38, 0.40), (-1.50, 0.37, 0.38), (-2.05, 0.33, 0.33)]
     rings = []
-    for x, a, b in [(0.52, 0.17, 0.19), (0.70, 0.21, 0.23)] + secs:
-        sq = [Vector((x, Y + p[0], Z + p[1])) for p in round_poly([(a, -b), (a, b), (-a, b), (-a, -b)], [min(a, b) * (0.78 if x > 0.45 else 0.46)] * 4, 4)]
+    for x, a, b in [(0.30, 0.215, 0.235), (0.55, 0.215, 0.235), (0.68, 0.222, 0.242), (0.735, 0.240, 0.260), (0.752, 0.262, 0.282), (0.740, 0.286, 0.306)] + secs:
+        sq = [Vector((x, Y + p[0], Z + p[1])) for p in round_poly([(a, -b), (a, b), (-a, b), (-a, -b)], [min(a, b) * (0.80 if x > 0.58 else 0.46 if x < 0.0 or a > 0.33 else 0.80)] * 4, 5)]
         rings.append(sq)
-    obj(loft(rings), lambda c, n: "Hole" if c.x > 0.46 and n.x > 0.9 and c.x < 0.6 else "Black" if n.x > 0.85 and c.x > 0.6 else "Paint")
-    lathe([(0.50, 0.085), (0.60, 0.080), (0.68, 0.05), (0.72, 0.0)], "Metal", (0, Y, Z), n=12)
+    obj(loft(rings), lambda c, n, Y=Y, Z=Z: "Hole" if 0.29 < c.x < 0.31 and n.x > 0.9 else "Black" if c.x > 0.29 and (c - Vector((c.x, Y, Z))).dot(n) < 0 else "Paint")
+    lathe([(0.31, 0.095), (0.44, 0.088), (0.52, 0.060), (0.56, 0.0)], "Black", (0, Y, Z), n=16)
+    for k in range(13):      # blades of the fan
+        a = 2 * math.pi * k / 13
+        m = Matrix((Vector((1, 0, 0)), Vector((0, math.cos(a), math.sin(a))), Vector((0, -math.sin(a), math.cos(a))))).transposed()
+        box(Vector((0.40, Y + 0.148 * math.cos(a), Z + 0.148 * math.sin(a))), (0.060, 0.125, 0.006), "Metal", 0.1, m @ rot("Y", 35))
     box((-0.75, 0.55 * s, 0.66), (2.2, 0.24, 0.42), "Paint", 0.2)      # root of the engine
     # the nacelle narrows behind the turbine; three open ducts of sheet metal come out of it, each a little smaller
     body([(-1.70, (0.60, 0.36), (1.27, 0.40), (1.27, 1.00), (0.55, 1.06)), (-2.05, (0.55, 0.38), (1.16, 0.43), (1.14, 0.98), (0.50, 1.03)), (-2.55, (0.42, 0.40), (0.88, 0.46), (0.86, 0.90), (0.38, 0.95)), (-3.05, (0.30, 0.42), (0.56, 0.48), (0.54, 0.76), (0.26, 0.80)),
@@ -312,14 +319,14 @@ for s in (1, -1):
         if sum(side(f, -1) * f.calc_area() for f in bm.faces) < 0:
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
         depth = R.to_3x3() @ Vector((0, s, 0))
-        obj(bm, lambda c, n: "Hole" if (c - mid).dot(depth) < 0.12 else "Hot", recalc=False)
-        for j in (-1, 1):      # vanes in the mouth
-            box(R @ Vector((0, 0.19 * s, h * 0.36 * j)), (w * 1.9, 0.10, 0.012), "Hot", 0.2, R.to_3x3())
+        obj(bm, lambda c, n: "Hole" if (c - mid).dot(depth) < 0.03 else "Hot", recalc=False)
+        for j in (-1.5, -0.5, 0.5, 1.5):      # vanes in the mouth
+            box(R @ Vector((0, 0.15 * s, h * 0.42 * j)), (w * 1.9, 0.13, 0.010), "Hot", 0.2, R.to_3x3())
     # ring at the intake, straps of the cowling, latches
-    lathe([(0.60, 0.245), (0.66, 0.262), (0.72, 0.245)], "Black", (0, Y, Z), n=24, cap=False)
     for x in (0.02, -1.02):
         for j in (-1, 0, 1):
-            box((x, 1.312 * s, 0.70 + 0.16 * j), (0.07, 0.014, 0.035), "Metal", 0.25)
+            box((x, 1.312 * s, 0.70 + 0.16 * j), (0.062, 0.010, 0.030), "Pod", 0.3)
+            box((x, 1.3175 * s, 0.70 + 0.16 * j), (0.030, 0.004, 0.007), "Hole", 0.1)
     # grille, drain, handles
     for k in range(5):
         box((-0.15 - 0.085 * k, (1.312 + 0.004 * k) * s, 0.86), (0.060, 0.012, 0.15), "Paint", 0.2, rot("Z", 24 * s))
@@ -336,7 +343,7 @@ def bar(a, b, r=0.026):
     q = Matrix((d, d.cross(Vector((0, 0, 1))).normalized(), d.cross(d.cross(Vector((0, 0, 1)))).normalized())).transposed()
     m = (a + b) / 2
     inside = Vector((m.x, 0, 0.45 if m.x > 2.7 else 0.75))      # frames are black where the crew sees them
-    box(m, ((b - a).length - r * 0.6, r * 2.1, r * 1.5), lambda c, n: "Black" if n.dot(inside - c) > 0.02 else "Paint", 0.25, q)
+    box(m, ((b - a).length - r * 0.6, r * 2.1, r * 1.5), lambda c, n: "Black" if n.dot(inside - c) > 0.02 else "Paint", 0.32, q, seg=2)
 for s in (1, -1):
     f = (lambda p: p) if s == 1 else mir
     for a, b in ((SILL_F, G_TOP), (G_TOP, G_END), (SILL_F, SILL_M), (SILL_M, SILL_R), (SILL_M, G_END), (G_END, P_TOP), (P_TOP, P_END), (P_END, SILL_R)):
@@ -362,13 +369,19 @@ body([(4.05, (0.02, 0.10), (0.20, 0.16), (0.20, 0.27), (0.08, 0.31)), (4.55, (0.
 # stub wings with pylons
 W = -0.28
 for s in (1, -1):
-    wing([((W + 0.62, 0.50 * s, -0.36), 1.15, 0.20, (0, 0, 1)), ((W + 0.52, 2.50 * s, -0.42), 0.92, 0.15, (0, 0, 1)), ((W + 0.48, 2.56 * s, -0.42), 0.85, 0.13, (0, 0, 1))], lambda c, n: "Walk" if n.z > 0.7 and abs(c.y) < 1.4 and -0.6 < c.x < 0.1 else "Paint")
+    wing([((W + 0.62, 0.50 * s, -0.36), 1.15, 0.20, (0, 0, 1)), ((W + 0.52, 2.50 * s, -0.42), 0.92, 0.15, (0, 0, 1)), ((W + 0.48, 2.57 * s, -0.42), 0.86, 0.138, (0, 0, 1)), ((W + 0.43, 2.625 * s, -0.42), 0.77, 0.112, (0, 0, 1)), ((W + 0.34, 2.665 * s, -0.42), 0.62, 0.075, (0, 0, 1)), ((W + 0.24, 2.680 * s, -0.42), 0.44, 0.035, (0, 0, 1))], lambda c, n: "Walk" if n.z > 0.7 and abs(c.y) < 1.4 and -0.6 < c.x < 0.1 else "Paint")
+    body([(0.60, (0.50, -0.40), (0.70, -0.380), (0.70, -0.355), (0.50, -0.30)), (0.30, (0.50, -0.50), (1.10, -0.440), (1.16, -0.300), (0.50, -0.06)), (-0.45, (0.50, -0.50), (1.08, -0.440), (1.12, -0.300), (0.50, -0.05)), (-1.25, (0.40, -0.42), (0.58, -0.385), (0.58, -0.350), (0.40, -0.25))], 13, "Paint", 0.05, side=s, seg=4)      # root of the wing
     for y in (RAIL[1], POD[1]):
         body([(0.34, (0.03, -0.60), (0.055, -0.58), (0.055, -0.42), (0.03, -0.40)), (0.10, (0.05, -0.66), (0.075, -0.64), (0.075, -0.42), (0.05, -0.40)), (-0.55, (0.05, -0.66), (0.075, -0.64), (0.075, -0.42), (0.05, -0.40)), (-0.75, (0.02, -0.60), (0.04, -0.58), (0.04, -0.42), (0.02, -0.40))],
-             5, "Paint", 0.02, seg=1)
+             5, lambda c, n: "Black" if c.z > -0.425 else "Pod", 0.02, seg=2)
         o = current[-1]
         o.data.transform(Matrix.Translation((0, y * s, 0)))
-    wing([((W + 0.44, 2.585 * s, -0.42), 0.80, 0.105, (0, 0, 1)), ((W + 0.36, 2.64 * s, -0.42), 0.66, 0.085, (0, 0, 1)), ((W + 0.24, 2.675 * s, -0.42), 0.44, 0.045, (0, 0, 1))], "Paint", 9, 60)
+        for dx in (0.16, -0.50):      # braces that hold the load steady
+            for j in (-1, 1):
+                tube([(dx, y * s + 0.05 * j, -0.60), (dx, y * s + 0.125 * j, -0.665)], 0.016, "Metal", 6)
+                lathe([(-0.018, 0.026), (0.018, 0.026)], "Black", (dx, y * s + 0.125 * j, -0.675), "Z", 10)
+        for dx in (0.0, -0.34):
+            lathe([(-0.080, 0.018), (0.080, 0.018)], "Metal", (dx, y * s, -0.53), "Y", 8)
     box((W + 0.14, 2.66 * s, -0.42), (0.17, 0.05, 0.085), "Black", 0.3, seg=2)
     ball((W + 0.15, 2.69 * s, -0.42), 0.032, "Red" if s == 1 else "Green", 3, (1.8, 0.75, 0.9))
     box((W - 0.26, 2.645 * s, -0.42), (0.26, 0.05, 0.05), "Black", 0.3)      # strip light for flying side by side
@@ -385,12 +398,16 @@ for s in (1, -1):
             box((x, y + dy * 0.19, z + dz + 0.085), (1.35, 0.06, 0.035), "Black", 0.2)
     # rocket pod: nineteen tubes
     x, y, z = POD[0], POD[1] * s, POD[2]
-    lathe([(0.84, 0.190), (0.86, 0.205), (0.80, 0.212), (-0.70, 0.212), (-0.82, 0.19)], lambda c, n: "Black" if abs(n.x) > 0.8 else "Pod", (x, y, z), n=22)
+    lathe([(0.84, 0.190), (0.86, 0.205), (0.80, 0.212), (-0.70, 0.212), (-0.80, 0.200), (-0.835, 0.200), (-0.835, 0.186), (-0.82, 0.184)], lambda c, n: "Black" if abs(n.x) > 0.8 or c.x < x - 0.80 else "Pod", (x, y, z), n=22)
     holes = [(0, 0)] + [(0.075 * math.cos(k * math.pi / 3), 0.075 * math.sin(k * math.pi / 3)) for k in range(6)] + [(0.148 * math.cos((k + 0.5) * math.pi / 6), 0.148 * math.sin((k + 0.5) * math.pi / 6)) for k in range(12)]
     for a, b in holes:
         bm = bmesh.new()
         bmesh.ops.create_circle(bm, cap_ends=True, radius=0.030, segments=8)
         bm.transform(Matrix.Translation((x + 0.843, y + a, z + b)) @ rot("Y", 90).to_4x4())
+        obj(bm, "Hole", recalc=False)
+        bm = bmesh.new()      # and where the fire goes out behind
+        bmesh.ops.create_circle(bm, cap_ends=True, radius=0.029, segments=8)
+        bm.transform(Matrix.Translation((x - 0.823, y + a, z + b)) @ rot("Y", -90).to_4x4())
         obj(bm, "Hole", recalc=False)
         lathe([(0.0, 0.024), (0.03, 0.018), (0.05, 0.0)], "Seeker", (x + 0.835, y + a, z + b), n=6)
     for dx in (0.3, -0.3):
@@ -407,7 +424,8 @@ for s in (1, -1):      # bearing of the stabilator
         box((-8.25 - 0.17 * k, (0.150 - 0.004 * k) * s, 0.70), (0.10, 0.03, 0.05), "Hole", 0.2)
 ball((-8.15, 0, 0.16), 0.17, "Paint", 3, (1.7, 0.85, 0.7))
 ball((-9.98, 0, 2.20), 0.045, "White", 2, (1.5, 0.8, 0.8))
-ball((-9.40, 0, 2.39), 0.06, "Red", 2, (1.2, 0.8, 0.9))
+lathe([(-0.01, 0.046), (0.018, 0.046), (0.024, 0.038)], "Metal", (-9.40, 0, 2.375), "Z", 14)
+ball((-9.40, 0, 2.400), 0.034, "Red", 3, (1, 1, 1.05))
 # shaft cover on the tail boom, ending in the fin
 body([(-3.3, (0.04, 0.45), (0.10, 0.50), (0.09, 0.62), (0.04, 0.66)), (-6.0, (0.04, 0.42), (0.09, 0.47), (0.08, 0.60), (0.04, 0.63)), (-8.2, (0.04, 0.42), (0.08, 0.47), (0.07, 0.59), (0.03, 0.62))], 8, "Paint", 0.04, seg=2)
 # tail wheel leg
@@ -423,7 +441,12 @@ for s in (1, -1):
     tube([(1.20, 0.76 * s, -1.24), (1.16, 0.84 * s, -1.50)], 0.040, "Metal", 10)
     tube([(MAIN_WHEEL[0], 0.82 * s, MAIN_WHEEL[2]), (MAIN_WHEEL[0], 1.13 * s, MAIN_WHEEL[2])], 0.05, "Metal", 10)
     box((1.92, 0.58 * s, -1.02), (0.44, 0.24, 0.16), "Paint", 0.3)
+    tube([(1.70, 0.80 * s, -1.05), (1.50, 0.91 * s, -1.20), (1.18, 0.945 * s, -1.50), (1.08, 0.945 * s, -1.58)], 0.011, "Black", 6)      # brake line
+    for t in (0.3, 0.7):
+        lathe([(-0.02, 0.078), (0.02, 0.078)], "Black", (1.62 - 0.52 * t, (0.80 + 0.06 * t) * s, -1.16 - 0.44 * t), "X", 12)
+    lathe([(-0.02, 0.13), (0.02, 0.13)], "Metal", (MAIN_WHEEL[0], 0.90 * s, MAIN_WHEEL[2]), "Y", 20)      # brake disc
     tube([(1.55, 0.72 * s, -1.16), (1.45, 0.98 * s, -1.20), (1.35, 1.00 * s, -1.20)], 0.018, "Black", 6)      # step
+    box((1.55, 0.715 * s, -1.155), (0.12, 0.05, 0.10), "Metal", 0.25)
 # small things that make it a machine
 for s in (1, -1):
     tube([(0.95, 0.44 * s, 1.16), (0.95, 0.62 * s, 1.34), (1.00, 0.62 * s, 1.36)], 0.014, "Black", 6)            # air data masts
@@ -439,7 +462,7 @@ for s in (1, -1):
         if s < 0:
             current[-1].data.transform(Matrix.Translation((0, 2 * y * s, 0)) @ Matrix.Diagonal((1, -1, 1, 1)))
             current[-1].data.flip_normals()
-    tube([(-4.4, 0.30 * s, 0.12), (-4.4, 0.40 * s, 0.10), (-6.6, 0.33 * s, 0.24), (-6.6, 0.25 * s, 0.24)], 0.010, "Metal", 5)      # long wire antenna
+    tube([(-4.4, 0.28 * s, -0.06), (-4.4, 0.40 * s, -0.07), (-6.6, 0.33 * s, 0.065), (-6.6, 0.22 * s, 0.07)], 0.010, "Pod", 5)      # long wire antenna
 plate([(0, 0), (-0.28, 0), (-0.34, -0.30), (-0.20, -0.30)], 0.03, "Paint", lambda u, v, w: Vector((-3.6 + u, w, -0.50 + v)))
 plate([(0, 0), (-0.26, 0), (-0.34, 0.26), (-0.22, 0.26)], 0.03, "Paint", lambda u, v, w: Vector((-5.0 + u, w, 0.60 + v)))
 plate([(0.0, 0.0), (-0.26, 0.0), (0.02, 0.17)], 0.014, "Black", lambda u, v, w: Vector((3.05 + u, w, 0.90 + v)))      # wire cutter
@@ -500,7 +523,7 @@ for k in range(4):
     for o in current[first:]:
         o.data.transform(R)
 part("Radome")      # stands still on top of the turning mast
-lathe([(0.10, 0.13), (0.24, 0.13), (0.25, 0.25), (0.29, 0.26), (0.30, 0.34), (0.34, 0.50), (0.41, 0.600), (0.475, 0.632), (0.480, 0.645), (0.625, 0.645), (0.630, 0.632), (0.70, 0.605), (0.80, 0.50), (0.87, 0.33), (0.90, 0.16), (0.905, 0.0)], lambda c, n: "Metal" if c.z < HUB[2] + 0.295 else "Pod" if HUB[2] + 0.476 < c.z < HUB[2] + 0.628 and abs(n.z) < 0.3 else "Paint", HUB, "Z", 48)
+lathe([(0.10, 0.13), (0.24, 0.13), (0.25, 0.25), (0.29, 0.26), (0.30, 0.34), (0.34, 0.50), (0.41, 0.600), (0.475, 0.632), (0.480, 0.645), (0.625, 0.645), (0.630, 0.632), (0.70, 0.605), (0.80, 0.50), (0.87, 0.33), (0.90, 0.16), (0.905, 0.0)], lambda c, n: "Metal" if c.z < HUB[2] + 0.295 else "Pod" if HUB[2] + 0.476 < c.z < HUB[2] + 0.628 and abs(n.z) < 0.3 else "Paint", HUB, "Z", 64)
 for k in range(8):
     a = math.pi * (k + 0.5) / 4
     box((HUB[0] + 0.215 * math.cos(a), HUB[1] + 0.215 * math.sin(a), HUB[2] + 0.245), (0.03, 0.03, 0.03), "Black", 0.2, rot("Z", math.degrees(a)))
@@ -568,6 +591,11 @@ disc(0.12, 1.40, 0.0, "Y")
 part("Stabilator")      # origin = its hinge
 for s in (1, -1):
     wing([((0.36, 0.02 * s, 0), 0.98, 0.13, (0, 0, 1)), ((0.28, 1.62 * s, 0), 0.80, 0.10, (0, 0, 1)), ((0.20, 1.70 * s, 0), 0.64, 0.05, (0, 0, 1))], "Paint")
+    for y in (0.45, 1.05):      # fairings of the trailing flap, static wicks
+        for j in (-1, 1):
+            box((-0.30, y * s, 0.040 * j), (0.24, 0.045, 0.030), "Pod", 0.4)
+    for y in (0.7, 1.1, 1.5):
+        tube([(-0.50, y * s, 0), (-0.66, y * s, 0)], 0.005, "Black", 4)
 part("GunTurret")      # turns around Z
 lathe([(0.02, 0.26), (-0.08, 0.26), (-0.12, 0.20)], "Black", (0, 0, 0), "Z", 20)
 for s in (1, -1):
@@ -586,7 +614,12 @@ for s in (1, -1):
     w, h = (0.150, 0.37) if s > 0 else (0.120, 0.31)      # day camera and laser on the left, night camera on the right
     y = (0.175 + w / 2) * s
     box((0.095, y, -0.02), (0.37, w, h), "Paint", 0.16, seg=3)
-    box((0.095, y, -0.02), (0.30, w + 0.016, h - 0.09), "Paint", 0.15, seg=1)
+    box((0.095, y, -0.02), (0.30, w + 0.016, h - 0.09), "Pod", 0.15, seg=1)
+    box((0.085, y, -0.02), (0.022, w + 0.022, h + 0.012), "Black", 0.1)      # joint between front and back half
+    for a in (-1, 1):
+        for b in (-1, 0, 1):
+            lathe([(0, 0.010), (0.006, 0.010), (0.009, 0.006)] if s > 0 else [(-0.009, 0.006), (-0.006, 0.010), (0, 0.010)], "Metal", (0.095 + 0.115 * a, y + (w / 2 + 0.008) * s, -0.02 + (h / 2 - 0.075) * b), "Y", 8)
+    lathe([(-h / 2 + 0.03, 0.055), (h / 2 - 0.03, 0.055)], "Black", (0.05, 0.185 * s, -0.02), "Z", 12)      # bearing towards the drum
     X = 0.279
     def window(z, a, b):
         """glass behind a frame that stands out"""
