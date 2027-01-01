@@ -36,6 +36,7 @@ UStaticMeshComponent* AFlightLife::AddPart(UStaticMesh* M, bool bShadow)
 void AFlightLife::BeginPlay()
 {
 	Super::BeginPlay();
+	AddJettyRamp();
 	UStaticMesh* BoatMeshes[] = { LoadLife(TEXT("/Game/Flight/Kit/Meshes/boat_yacht.boat_yacht")), LoadLife(TEXT("/Game/Flight/Kit/Meshes/boat_fishing.boat_fishing")),
 		LoadLife(TEXT("/Game/Flight/Kit/Meshes/boat_dinghy.boat_dinghy")) };
 	UStaticMesh* Wake = LoadLife(TEXT("/Game/Flight/Life/wake.wake"));

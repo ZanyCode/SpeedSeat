@@ -20,6 +20,7 @@ public:
 	AFlightLife();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	void AddJettyRamp();      // HarbourRamp.cpp
 
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 

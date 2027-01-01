@@ -1,0 +1,21 @@
+# from the beach over the ramp to the end of the jetty and back to the sand
+wait 4
+craft zufuss
+wait 2
+place -2212 -1338 1.5 292
+wait 1
+shot vor_dem_steg
+hold W
+wait 8
+shot auf_der_rampe
+wait 24
+shot auf_dem_steg
+release W
+hold S
+wait 36
+release S
+shot wieder_am_strand
+place -2217 -1351 1.5 20
+wait 1
+shot von_der_seite
+quit

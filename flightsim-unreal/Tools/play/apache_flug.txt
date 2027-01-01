@@ -1,0 +1,7 @@
+# flies the Apache against the launchers, to be filmed (motion.py --live)
+wait 3
+craft apache
+wait 2
+place 1500 7500 250 90 air
+attack 110
+quit
