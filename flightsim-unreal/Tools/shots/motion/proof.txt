@@ -11,5 +11,5 @@ p_lod_good@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0
 p_lod_bad@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; vars=r.StaticMeshLODDistanceScale=12+foliage.LODDistanceScale=0.05+r.Nanite.MaxPixelsPerEdge=32
 p_cloud_good@11, -2600, -3900, 600, 60, 3, 75 ; freeze
 p_cloud_few@11, -2600, -3900, 600, 60, 3, 75 ; freeze ; vars=r.VolumetricCloud.ViewRaySampleMaxCount=8+r.VolumetricRenderTarget=0+r.AntiAliasingMethod=0
-p_ghost_good@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120
-p_ghost_bad@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120 ; vars=r.TemporalAACurrentFrameWeight=0.01+r.TSR.History.SampleCount=32
+p_ghost_good@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120 ; freeze
+p_ghost_bad@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120 ; freeze ; vars=r.TemporalAACurrentFrameWeight=0.01+r.TSR.History.SampleCount=32

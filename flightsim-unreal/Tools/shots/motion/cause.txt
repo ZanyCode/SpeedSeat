@@ -1,0 +1,11 @@
+# causes: the fence in the village by detail level, the light in the cockpit by shadow setting (Niedrig)
+h_lod0@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=foliage.ForceLOD=0
+h_lod1@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=foliage.ForceLOD=1
+h_lod2@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=foliage.ForceLOD=2
+cockpit_as_is@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50
+cockpit_nearer@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50 ; vars=r.Shadow.DistanceScale=0.5
+cockpit_noshadow@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50 ; vars=r.ShadowQuality=0
+cockpit_res2048@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50 ; vars=r.Shadow.MaxCSMResolution=2048+r.Shadow.MaxResolution=2048
+cockpit_pcf5@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50 ; vars=r.ShadowQuality=5
+cockpit_both@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50 ; vars=r.ShadowQuality=5+r.Shadow.MaxCSMResolution=2048+r.Shadow.MaxResolution=2048
+cockpit_nofunction@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50 ; vars=r.LightFunctionQuality=0

@@ -53,7 +53,7 @@ def still(clip):
 def look(clip, report):
     import cv2
     import motion_check
-    cv2.setNumThreads(2)
+    cv2.setNumThreads(3)
     r = motion_check.check(clip, os.path.join(report, os.path.basename(clip)), still(clip))
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", "60", "-i", os.path.join(clip, "%04d.png"), "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p",
                     os.path.join(report, os.path.basename(clip) + ".mp4")])
@@ -75,6 +75,7 @@ def main():
     p.add_argument("--pkg")
     p.add_argument("--limit", type=int, default=1800)
     p.add_argument("--jobs", type=int, default=5)
+    p.add_argument("--film", action="store_true", help="only film, look later with --check")
     p.add_argument("--tidy", action="store_true")
     a = p.parse_args(argv)
     rc = 0
@@ -82,6 +83,8 @@ def main():
         a.out = a.check
     else:
         rc = film(a, game)
+        if a.film:
+            sys.exit(rc)
     import motion_check
     clips = sorted(os.path.dirname(f) for f in glob.glob(os.path.join(a.out, "*", "frames.csv")))
     if a.only:

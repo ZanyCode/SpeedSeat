@@ -1,0 +1,13 @@
+# where the flicker of the fence in the village comes from (Niedrig): one thing switched off or changed at a time
+f_as_is@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze
+f_noshadow@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.ShadowQuality=0
+f_slope6@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.Shadow.CSMSlopeScaleDepthBias=8
+f_depth30@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.Shadow.CSMDepthBias=30
+f_receiver0@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.Shadow.CSMReceiverBias=0.3
+f_res2048@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.Shadow.MaxCSMResolution=2048+r.Shadow.MaxResolution=2048
+f_pcf4@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.ShadowQuality=4
+f_noao@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.AmbientOcclusionLevels=0
+f_nocontact@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.ContactShadows=0
+f_lod0@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.ForceLOD=0
+f_lod1@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.ForceLOD=1
+f_lod2@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.ForceLOD=2

@@ -60,19 +60,30 @@ class Mover:
     """moves a neighbour frame onto the middle one"""
     def __init__(self, shape, still):
         self.still = still
+        self.kept = {}
         self.dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
         h, w = shape
         self.x, self.y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
 
-    def onto(self, mid, other):
-        """(neighbour as seen from the middle frame, where that can be trusted)"""
+    def flow(self, f, a, b):
+        """from frame a to frame b in px, worked out at half the size (a quarter of the time) and kept: every pair is needed twice"""
+        if (a, b) not in self.kept:
+            half = lambda i: cv2.resize(f[i], None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+            v = self.dis.calc(half(a), half(b), None) * 2
+            self.kept[a, b] = cv2.resize(v, f[a].shape[::-1], interpolation=cv2.INTER_LINEAR)
+            for k in [k for k in self.kept if min(k) < min(a, b) - 2 * max(LATER) - 1]:
+                del self.kept[k]
+        return self.kept[a, b]
+
+    def onto(self, f, mid, other):
+        """(neighbour as seen from the middle frame, where that can be trusted); the frames are given by their numbers"""
         if self.still:
-            return other.astype(np.float32), np.ones(mid.shape, bool)
-        there, back = self.dis.calc(mid, other, None), self.dis.calc(other, mid, None)
+            return f[other].astype(np.float32), np.ones(f[mid].shape, bool)
+        there, back = self.flow(f, mid, other), self.flow(f, other, mid)
         mx, my = self.x + there[..., 0], self.y + there[..., 1]
-        moved = cv2.remap(other, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+        moved = cv2.remap(f[other], mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
         b = cv2.remap(back, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        h, w = mid.shape
+        h, w = f[mid].shape
         ok = (np.hypot(there[..., 0] + b[..., 0], there[..., 1] + b[..., 1]) < FLOW_ERROR) & (mx > 1) & (my > 1) & (mx < w - 2) & (my < h - 2)
         return moved, cv2.erode(ok.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
 
@@ -105,8 +116,8 @@ def check(folder, out, still=False, masks=(), settle=45):
     steps = []
     for i in range(1, n - 1):
         mid = frames[i].astype(np.float32)
-        a, oka = move.onto(frames[i], frames[i - 1])
-        b, okb = move.onto(frames[i], frames[i + 1])
+        a, oka = move.onto(frames, i, i - 1)
+        b, okb = move.onto(frames, i, i + 1)
         ok = oka & okb & use
         w = np.maximum(cells(ok.astype(np.float32), np.mean), 1e-6)
         enough = w > 0.3
@@ -115,8 +126,8 @@ def check(folder, out, still=False, masks=(), settle=45):
         for k in LATER:
             if i - k < 0 or i + k >= n:
                 continue
-            a2, oka2 = move.onto(frames[i], frames[i - k])
-            b2, okb2 = move.onto(frames[i], frames[i + k])
+            a2, oka2 = move.onto(frames, i, i - k)
+            b2, okb2 = move.onto(frames, i, i + k)
             ok2 = oka2 & okb2 & use
             w2 = np.maximum(cells(ok2.astype(np.float32), np.mean), 1e-6)
             far.append((a2, b2, ok2, w2 > 0.3, w2))
