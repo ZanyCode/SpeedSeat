@@ -1,0 +1,16 @@
+a_wie_es_ist@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50
+b_steht@11, -2140, -1510, 45, 112, -8, 70 ; frames=50
+c_eingefroren@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; freeze
+d_ohne_spiegel@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.Lumen.Reflections.Allow=0
+e_ohne_lumen@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.DynamicGlobalIlluminationMethod=0+r.ReflectionMethod=0
+f_ohne_vsm@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.Shadow.Virtual.Enable=0
+g_ohne_schatten@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.ShadowQuality=0
+h_ohne_kontakt@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.ContactShadows=0
+i_taa@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.AntiAliasingMethod=2
+j_200@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.ScreenPercentage=200
+k_lod0@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=foliage.ForceLOD=0
+l_ohne_laub@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=foliage.DensityScale=0
+m_ohne_wolken@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.VolumetricCloud=0
+n_ohne_schaerfe@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.Tonemapper.Sharpen=0
+o_nanite@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50 ; vars=r.Nanite=0
+p_wieder@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; frames=50

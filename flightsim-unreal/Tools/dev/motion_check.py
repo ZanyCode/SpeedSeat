@@ -13,6 +13,9 @@ before, and stays, is a step: pop-in. Brightness is measured after a little blur
 that flickers is worse than a pixel; sizes are in steps of 255. Places where the flow does not fit (edges that get
 covered or uncovered) are left out and counted as `unsure`, so look at a clip where that is high.
 The numbers say where to look. They do not know water, wind and blinking lights: a person or agent has to look at worst_*.png.
+Very sharp pictures (Kino) flown past at close range read too high, up to 10 % with nothing flickering: the flow cannot follow
+every leaf. To tell: the same clip with the camera still has to fall to 0, and with r.ScreenPercentage=200 real flicker falls
+while the misreading rises (Tools/shots/motion/dorf_kino.txt).
 """
 import argparse
 import glob
