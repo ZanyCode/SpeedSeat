@@ -175,6 +175,7 @@ one PC, keeps the motion seat still (`-telemetryport=20999`) and writes the dura
 | `ssf.py level <stage>` | rebuild only a part of the island (`landscape`, `sky`, `places`, ...) or `all` |
 | `ssf.py bench` | the laptop's benchmark (see "Minimum hardware"); with `-- -trace=cpu,gpu,frame,region,bookmark -tracefile=<x.utrace>` and `Tools/dev/trace_stats.py <x.utrace>` it shows what the time is spent on |
 | `ssf.py budget [SM_Palm] [--bad]` | triangles per LOD, materials, textures and instances of the assets, `!!` = above the laptop's budget |
+| `motion_check.py <clip> [--still]` | faults that only show in motion (flicker, boiling grain, pop-in, ghosting) in a folder with every frame of a clip; says where and when, a person or agent then looks at `worst_*.png`. `--selftest` checks the checker. Needs numpy and opencv-python |
 | `ssf.py perf`, `compile`, `package` | measuring, compiling, packaging; these wait until nothing else runs |
 
 `package` also places all plants once (`-bakescatter`) and packs the result as `Content/Data/scatter.bin` (not in git), so that
