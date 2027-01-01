@@ -42,7 +42,7 @@ Reviews of the same model differ by half a point to one point. What cost the mos
 stamped dirt with hard ends, signs that are covered or too small, parts that end in the air.
 
 ## Into the game
-1. `textures.py`, `build.py` (about 2 minutes in four parts at the same time), `import_tormenta.py`. Option `ONLY=name,name` in the environment imports single models.
+1. `textures.py`, `build.py` (about 2 minutes in four parts at the same time), `import_tormenta.py`. `... import_tormenta.py ONLY=name,name` imports single models.
 2. `python Tools/dev/ssf.py` test scene `tormenta`: each model alone (`Tools/dev/stages/tormenta.py`).
 3. Places on the island: lists in `Tools/fort_buildings_places.py`. Only what is placed is packaged.
 4. Commit the new assets in `Content/Flight/Fort/Models` (they go into Git LFS by themselves).
