@@ -7,7 +7,7 @@
 > ```
 >
 > It asks for a login, downloads the assets, sets up Git LFS and checks the result. **The login comes from Tobi (ZanyCode).**
-> - Only want to play? No login needed: download `SpeedSeatFlight-win64.zip` from the [releases](https://github.com/ZanyCode/SpeedSeat/releases).
+> - Only want to play? No login needed: download `speedseat.exe` from the [latest release](https://github.com/ZanyCode/SpeedSeat/releases/latest), start it and press **Start Flight Simulator**. It downloads and installs the game, also without a seat.
 > - Backend, frontend and firmware need none of this.
 > - More, also on adding assets: [flightsim-unreal/README.md, "Assets"](flightsim-unreal/README.md#assets).
 

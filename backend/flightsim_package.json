@@ -1,7 +1,32 @@
 {
-    "version":  "2026-12-31.1",
-    "file":  "SpeedSeatFlight-win64.zip",
-    "size":  1703780529,
-    "unpackedSize":  1847834348,
-    "sha256":  "48a1f90c0b7e29c44258526e7d0c5917960dfcf2a7ce10a1ebd2b6fdd7497c8b"
+  "version": "2026-12-31.1",
+  "size": 1628831769,
+  "unpackedSize": 1847834348,
+  "index": {
+    "file": "SpeedSeatFlight-index-35c7ea6da5fc.json",
+    "size": 240327,
+    "sha256": "35c7ea6da5fc1a1b48a23b8e1ea0f5504b9dcf0f900d2aa6ba27bfaa0bf30053"
+  },
+  "parts": [
+    {
+      "file": "SpeedSeatFlight-part-d35355b6fbb5.bin",
+      "size": 498556586,
+      "sha256": "d35355b6fbb53d2e8229406ef521b5d24d0023eeeed51632ddb1ee15914cfa01"
+    },
+    {
+      "file": "SpeedSeatFlight-part-64b64126eead.bin",
+      "size": 499712100,
+      "sha256": "64b64126eead316070a995e037adcd50ce21fb06acafc5365a86b61a2137cb99"
+    },
+    {
+      "file": "SpeedSeatFlight-part-eabdd0272ab8.bin",
+      "size": 499084601,
+      "sha256": "eabdd0272ab84d97aef22ac70229b6bdf1925944dd318bea4a52551b415727bb"
+    },
+    {
+      "file": "SpeedSeatFlight-part-40ad5dfc540d.bin",
+      "size": 131478482,
+      "sha256": "40ad5dfc540d3cfb19a8ddb66cea8bd1f4f5c2c69a1df34d846ce2c06c384865"
+    }
+  ]
 }

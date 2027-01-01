@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Command line around backend/Processing/FlightSimPacker.cs; started by tools/upload-flightsim.ps1. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../backend/Processing/FlightSimParts.cs" />
+    <Compile Include="../../backend/Processing/FlightSimPacker.cs" />
+  </ItemGroup>
+</Project>
