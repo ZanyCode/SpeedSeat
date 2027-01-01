@@ -36,8 +36,9 @@ NX, NY = (-1, 0, 0), (0, -1, 0)
 SKIRT, RAIL = S("f_plank", 0.20, 0.15, 0.10), S("f_steel", 0.30, 0.29, 0.24)
 
 
-def room(k, x0, x1, y0, y1, z0, z1, wall=WALL, floor=LINO, ceil=CEIL, doors=None, band=BAND, bh=1.25, t=0.35, reveal=True, hull=True):
-    """faces look inwards. doors: side -> [(from, to, height)] in room coordinates; reveal: this room also makes the inside of the door frame"""
+def room(k, x0, x1, y0, y1, z0, z1, wall=WALL, floor=LINO, ceil=CEIL, doors=None, band=BAND, bh=1.25, t=0.35, reveal=True, hull=True, slab=None):
+    """faces look inwards. doors: side -> [(from, to, height)] in room coordinates; reveal: this room also makes the inside of the door frame;
+    slab: where the floor to stand on ends in +x (default: behind the wall, which is a step above stairs that go down there)"""
     doors, H_ = doors or {}, z1 - z0
     k.quiet += 1
     g, area = k.grid, (x1 - x0) * (y1 - y0)
@@ -89,7 +90,7 @@ def room(k, x0, x1, y0, y1, z0, z1, wall=WALL, floor=LINO, ceil=CEIL, doors=None
         W(at, b, z0, z1)
     k.quiet -= 1
     if hull:
-        k.block(x0 - t, x1 + t, y0 - t, y1 + t, z0 - 0.4, z0)
+        k.block(x0 - t, x1 + t if slab is None else slab, y0 - t, y1 + t, z0 - 0.4, z0)
         if ceil:
             k.block(x0 - t, x1 + t, y0 - t, y1 + t, z1, z1 + 0.4)
 
@@ -345,7 +346,7 @@ def bunker(k):
     lagezentrum(k, 40.0, 60.0, c + 0.4, 18.4)
     # head of the secret stairs
     x0, x1, y0, y1 = 61.8, 64.8, c + 0.4, 5.0
-    room(k, x0, x1, y0, y1, 0, 2.7, wall=RAW, band=None, floor=FLOOR, ceil=RAW, doors={"y-": [(62.6, 64.2, 2.3)], "x+": [(2.6, 4.8, 2.55)]}, reveal=False)
+    room(k, x0, x1, y0, y1, 0, 2.7, wall=RAW, band=None, floor=FLOOR, ceil=RAW, doors={"y-": [(62.6, 64.2, 2.3)], "x+": [(2.6, 4.8, 2.55)]}, reveal=False, slab=x1)
     k.cage((63.2, 5.0, 2.2), NY, 1.6, (1.0, 0.68, 0.42))
     k.plate("cellar", (x0 + 0.03, 3.7, 1.7), Y, Z, w=1.6)
     k.inside = False
@@ -880,7 +881,24 @@ def tunnel(k):
             k.poly([q(A, 2.0, 0), q(A, -2.0, 0), q(B, -2.0, 0), q(B, 2.0, 0)], FLOOR)
             for s, st in ((1.0, IRON), (0.3, IRON)):                                  # rails of a small railway
                 k.poly([q(A, s + 0.03, 0.03), q(A, s - 0.03, 0.03), q(B, s - 0.03, 0.03), q(B, s + 0.03, 0.03)], METAL)
+        if i == 0:                                                                   # end wall between the vault and the smaller door of the corridor
+            x_, hw, hh = P[0].x, 1.9, 2.95
+            arch = [q(rings[0], s, z) for s, z in prof]
+            door = [(x_, max(-hw, min(hw, p[1])), min(hh, p[2])) for p in arch]
+            fill = [[o0, o1, d1, d0] for o0, o1, d0, d1 in zip(arch[:-1], arch[1:], door[:-1], door[1:])]
+            for d0, d1 in zip(door[:-1], door[1:]):                                  # the corners of the door stick out above the vault
+                if abs(d1[1] - d0[1]) > 1e-4 and abs(d1[2] - d0[2]) > 1e-4:
+                    fill.append([d0, d1, (x_, hw if d0[1] + d1[1] > 0 else -hw, hh)])
+            for f in fill:
+                area = sum((u[1] - f[0][1]) * (v[2] - f[0][2]) - (u[2] - f[0][2]) * (v[1] - f[0][1]) for u, v in zip(f[1:-1], f[2:]))
+                f = f if area > 0 else f[::-1]
+                k.poly(f, RAW)                                                       # seen from the tunnel
+                k.poly([(p[0] - 0.01, p[1], p[2]) for p in reversed(f)], RAW)        # and from the corridor
         k.quiet -= 1
+        if i == 0:
+            for s in (-1, 1):
+                k.block(P[0].x - 0.4, P[0].x + 0.02, *sorted((s * 1.9, s * 2.8)), -0.2, 3.7)
+            k.block(P[0].x - 0.4, P[0].x + 0.02, -1.9, 1.9, 2.95, 3.7)
         for A, B in zip(rings[:-1:4], rings[4::4] + [rings[-1]]):
             for s0, s1, z0, z1 in ((-2.4, 2.4, -0.4, 0.0), (-2.4, -2.0, -0.2, 3.4), (2.0, 2.4, -0.2, 3.4), (-2.4, 2.4, 3.35, 3.7)):
                 k.solid([q(r, s, z) for r in (A, B) for s in (s0, s1) for z in (z0, z1)])

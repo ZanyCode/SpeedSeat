@@ -1,0 +1,6 @@
+# do the guards hurt somebody who only stands in front of them? and what does being beaten look like
+every 10
+mission kokos
+until wache1 120
+wait 120
+quit
