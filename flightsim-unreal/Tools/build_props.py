@@ -58,13 +58,16 @@ def hull(k, L, beam, draft, free, bow_up, stern=0.75, n=12, m=6, flare=0.55, st=
     if deck is not None:
         z = deck
 
-        def inside(t):                                  # half width of the hull at the height of the deck
-            r = [p for p in ring(t, wall)[:m + 1] if p[2] <= z(t)]
-            return max((p[1] for p in r), default=0.0) + 0.02
+        def inside(t):                                  # half width of the hull at the height of the deck, also between the few points of the far models
+            r = ring(t, wall)[:m + 1]                   # gunwale .. keel
+            for p, q in zip(r[:-1], r[1:]):
+                if q[2] <= z(t) < p[2]:
+                    return q[1] + (p[1] - q[1]) * (z(t) - q[2]) / (p[2] - q[2]) + 0.02
+            return r[0][1] + 0.02 if z(t) >= r[0][2] else 0.0
         for a, b in zip(ts[:-1], ts[1:]):
             wa, wb = inside(a), inside(b)
-            if min(wa, wb) < 0.05:
-                break
+            if max(wa, wb) < 0.05:
+                continue
             xa, xb = -L / 2 + L * a, -L / 2 + L * b
             k.poly([(xa, -wa, z(a)), (xb, -wb, z(b)), (xb, wb, z(b)), (xa, wa, z(a))], WOOD, grain=(1, 0, 0))
     return hb, sheer
@@ -794,7 +797,7 @@ def vendor(k):
         st = St("cloth", (0.55, 0.10, 0.06), 2, dirt=False) if i % 2 else St("cloth", (0.70, 0.68, 0.60), dirt=False)
         k.sheet([P[0], P[1], M[1], M[0]], 0.008, st)
         k.sheet([M[0], M[1], (-0.38, 0.2, 2.36)], 0.008, st)
-        if k.lod == 0:
+        if k.lod < 2:                                               # the rim popped up 12 m away on Niedrig
             k.sheet([(P[0][0], P[0][1], 1.84), (P[1][0], P[1][1], 1.84), P[1], P[0]], 0.006, st)
 
 
