@@ -1,7 +1,9 @@
 // -landcheck: the whole visit with the real physics and the real key: touchdown on Isla Tormenta, out, a run into the camp and back, in again, take-off.
+// With -footpilot the garrison fights: knocked out once, awake beside the aircraft, all waves beaten, then back and away.
 // Logs "LandCheck: ok ..." or "LandCheck: FAILED ...", takes pictures and quits. With -aircraft=cessna or eurofighter.
 #include "CessnaPawn.h"
 #include "FlightMap.h"
+#include "FootFight.h"
 #include "FortState.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
@@ -32,7 +34,10 @@ void ACessnaPawn::UpdateLandCheck(float Dt)
 		Model.Controls.Elevator = FMath::Clamp(0.08f * (Want - Pitch) - 0.8f * float(Model.Omega.Y), -1.f, 1.f);
 		Model.Controls.Rudder = Model.bOnGround ? FMath::Clamp(0.06f * Err - 0.5f * float(Model.Omega.Z), -1.f, 1.f) : 0.f;
 	};
-	if (CheckTime > 150.f) { Must(false, FString::Printf(TEXT("step %d does not end"), CheckStep)); Quit(); return; }
+	const bool bFight = FParse::Param(FCommandLine::Get(), TEXT("footpilot"));
+	const UFootFight* Foot = UFootFight::Get(this);
+	if (UFortState* F = UFortState::Get(this)) F->bHostile = bFight && CheckStep >= 1 && CheckStep <= 5;
+	if (CheckTime > (bFight && CheckStep == 3 ? 480.f : 150.f)) { Must(false, FString::Printf(TEXT("step %d does not end"), CheckStep)); Quit(); return; }
 
 	if (CheckStep < 0)
 	{
@@ -78,6 +83,22 @@ void ACessnaPawn::UpdateLandCheck(float Dt)
 	}
 	else if (CheckStep == 3 || CheckStep == 4)     // to the middle of the camp, then back; around what is in the way
 	{
+		if (bFight && Foot && CheckStep == 3)
+		{
+			const bool bAwake = Foot->Wakes > 0;
+			if (bAwake && !bLandAwake)
+			{
+				Must(CanGetIn(), FString::Printf(TEXT("knocked out after %.0f s, awake beside the aircraft"), CheckTime));
+				Picture(TEXT("3_awake"));
+			}
+			bLandAwake = bAwake;
+			if (At(6.f)) Picture(TEXT("3_fight"));
+			if (Foot->Game().Phase != EFootPhase::Won) return;
+			Picture(TEXT("4_won"));
+			Must(bAwake, FString::Printf(TEXT("beat the garrison after %.0f s, %d points"), CheckTime, Foot->Game().Player.Points));
+			Next();
+			return;
+		}
 		const FVector To = CheckStep == 3 ? FVector(UFortState::Centre.X * 0.01, UFortState::Centre.Y * 0.01, 0.0) : CheckLanded;
 		const FVector D = To - Model.PosNed;
 		LandStuck -= Dt;

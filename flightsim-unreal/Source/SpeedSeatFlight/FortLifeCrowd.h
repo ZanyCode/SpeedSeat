@@ -22,8 +22,9 @@ struct FFlGround
 	double HeightAt(double X, double Y) const;
 	/** Free the whole way, and not across slow ground unless it starts or ends there. */
 	bool Clear(const FFlVec& A, const FFlVec& B) const;
-	/** Shortest way, as few corners as possible; empty = there is none. A and B may stand in a blocked cell (a seat, a doorway). */
-	bool FindWay(const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& Out) const;
+	/** Shortest way, as few corners as possible; empty = there is none. A and B may stand in a blocked cell (a seat, a doorway).
+	    bNear: only on the ground around the two, for who cannot wait for a search of the whole island. */
+	bool FindWay(const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& Out, bool bNear = false) const;
 	int NearestFree(const FFlVec& P, int Reach) const;
 	/** A small piece of ground without a way out (behind a stack of crates). */
 	bool IsShut(int From) const;

@@ -77,7 +77,10 @@ void UFootFight::Tell(ACessnaPawn& P)
 			KickPitch += (bBig ? 3.2f : 0.42f) * Less;
 			KickYaw += (bBig ? 0.8f : 0.22f) * Less * Rnd.FRandRange(-1.f, 1.f);
 			KickBack = FMath::Min(KickBack + (bBig ? 1.f : 0.45f), 1.f);
-			Flash(E.At + E.Dir * (bBig ? 60.0 : 45.0), bBig ? 34.f : 15.f, bBig ? 0.09f : 0.05f, 1.4f, FLinearColor(1.f, 0.62f, 0.22f));
+			FVector Eye;
+			FRotator R;
+			P.WalkEye(Eye, R);
+			Flash(FMath::Lerp(Eye, E.At + E.Dir * (bBig ? 60.0 : 45.0), HandSize), (bBig ? 34.f : 15.f) * HandSize, bBig ? 0.09f : 0.05f, 1.4f, FLinearColor(1.f, 0.62f, 0.22f));
 			for (int32 K = 0; K < (bBig ? 5 : 1); ++K)
 			{
 				FBit& B = Bit(FBit::Dust, E.At + E.Dir * 60.0, FVector3f(E.Dir) * Rnd.FRandRange(100.f, 420.f) + FVector3f(Rnd.VRand()) * 40.f, 0.45f);
@@ -129,6 +132,7 @@ void UFootFight::Tell(ACessnaPawn& P)
 			break;
 		case FFootEvent::Wake:
 			P.StandAt(WakeNed, WakeHeading);
+			++Wakes;
 			bHaveFeet = false;
 			break;
 		case FFootEvent::Wave:

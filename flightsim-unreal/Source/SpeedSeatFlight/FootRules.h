@@ -68,6 +68,7 @@ public:
 	static constexpr float AimTime = 0.6f, BetweenBalls = 0.32f, RunningEvery = 2.2f;      // from the second wave on they also shoot while they run
 	static constexpr float RunSpeed = 430.f, HeavySpeed = 260.f;
 	static constexpr int32 MostUp = 10, MostAim = 3, Waves = 3;
+	static constexpr float LostAfter = 14.f;                               // s out of sight until he comes from somewhere else
 	static constexpr float Pause = 4.f;                                    // s between waves
 	static int32 WaveSize(int32 Wave) { return Wave == 1 ? 8 : Wave == 2 ? 12 : 16; }
 	static int32 AllWaves() { return WaveSize(1) + WaveSize(2) + WaveSize(3); }
@@ -108,13 +109,13 @@ private:
 	{
 		TArray<FVector> Way;
 		int32 WayAt = 0, Bursts = 0, Balls = 0;
-		float Wait = 0.f, NextBall = 0.f, Search = 0.f, Stuck = 0.f;
+		float Wait = 0.f, NextBall = 0.f, Search = 0.f, Stuck = 0.f, Lost = 0.f, LookAt = 0.f;
 		bool bFirst = true, bAims = false;
 		EFootDo After = EFootDo::Hide;       // what a flinch interrupted
 	};
 	TArray<FMind> Minds;                     // one for each enemy
 	FRandomStream Rng{ 1 };
-	int32 NextId = 1, ToCome = 0;
+	int32 NextId = 1, ToCome = 0, Tries = 0;
 	uint32 NextShot = 1;
 	float GraceLeft = 0.f, PauseLeft = 0.f, NextOne = 0.f, DownLeft = 0.f, SlowLeft = 0.f, SlowTo = 1.f, SinceKo = 99.f, Bloom = 0.f, Cool = 0.f, ShoutIn = 0.f;
 	int32 Ammo[2] = { 0, 0 };
@@ -134,6 +135,7 @@ private:
 	void Heal(float Dt);
 	void HurtPlayer(const FVector& From, float Damage);
 	void Send(float Dt);
+	bool Entry(FVector& P);                 // where somebody can come from now
 	bool Bring(EFootKind Kind);
 	void Think(int32 I, float Dt);
 	void ShootBack(int32 I);

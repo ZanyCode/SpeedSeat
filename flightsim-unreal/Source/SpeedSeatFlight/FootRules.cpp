@@ -491,7 +491,7 @@ int32 FFootRules::Put(EFootKind Kind, const FVector& At)
 	return E.Id;
 }
 
-bool FFootRules::Bring(EFootKind Kind)
+bool FFootRules::Entry(FVector& P)
 {
 	// a door near enough to be there soon, but not right in front of his nose
 	int32 Best = INDEX_NONE;
@@ -505,7 +505,6 @@ bool FFootRules::Bring(EFootKind Kind)
 		const double Score = FMath::Abs(Far - 3500.0) + (bSeen ? 3000.0 : 0.0) + Rng.FRandRange(0.f, 2500.f);
 		if (Score < Least) { Least = Score; Best = K; }
 	}
-	FVector P;
 	if (Best != INDEX_NONE)
 	{
 		P = World.Doors[Best];
@@ -518,9 +517,20 @@ bool FFootRules::Bring(EFootKind Kind)
 		if (World.Stand && !World.Stand(P)) return false;
 		if (World.IsFree(Now.Eye, P + FVector(0, 0, 150)) && (Flat(P - Now.Feet) | Flat(Now.Look)) > 0.3) return false;
 	}
-	Put(Kind, P);
-	FindCover(Enemies.Num() - 1);
 	return true;
+}
+
+bool FFootRules::Bring(EFootKind Kind)
+{
+	FVector P;
+	if (!Entry(P)) return false;
+	Put(Kind, P);
+	if (FindCover(Enemies.Num() - 1)) { Tries = 0; return true; }
+	// no way to the player from there: another door in a moment; after many tries he comes anyway
+	if (++Tries > 20) { Tries = 0; return true; }
+	Enemies.Pop();
+	Minds.Pop();
+	return false;
 }
 
 void FFootRules::Do(int32 I, EFootDo What)
@@ -612,6 +622,20 @@ void FFootRules::Think(int32 I, float Dt)
 		if (E.Vel.SizeSquared() > 1.0 && World.IsFree(E.Pos + Up, P + Up + E.Vel.GetSafeNormal() * 35.0) && (!World.Stand || World.Stand(P))) E.Pos = P;
 		E.Vel *= FMath::Max(1.f - Brake * Dt, 0.f);
 	};
+	// out of sight for long: he does not come near or hides too well. He comes from somewhere else, so that nobody has to be searched for
+	if (Phase == EFootPhase::Fight && E.IsUp() && (M.Lost += Dt) > M.LookAt)
+	{
+		FVector P;
+		M.LookAt = M.Lost + 0.5f;
+		if (World.IsFree(Now.Eye, E.Chest) || World.IsFree(Now.Eye, E.Head)) M.Lost = M.LookAt = 0.f;
+		else if (M.Lost > LostAfter && Entry(P) && !World.IsFree(Now.Eye, P + FVector(0, 0, 120)))
+		{
+			const FVector Old = E.Pos;
+			E.Pos = P;
+			if (FindCover(I)) M.Lost = M.LookAt = 0.f;
+			else E.Pos = Old;
+		}
+	}
 	if (Phase == EFootPhase::Won && E.IsUp()) { E.Vel = FVector::ZeroVector; Do(I, EFootDo::GiveUp); }
 
 	switch (E.Do)
