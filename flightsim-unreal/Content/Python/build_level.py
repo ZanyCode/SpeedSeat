@@ -955,12 +955,12 @@ float ins = 1.0 - smoothstep(0.47, 0.495, max(e.x, e.y));
 float4 S = Texture2DSampleLevel(M, MSampler, uv, 0); S = float4(lerp(112.0, S.x * 128.0 - 16.0, ins), 0, lerp(-80.0, S.z * 160.0 - 80.0, ins), (S.w * 2.0 - 1.0) * ins);
 float D = Texture2DSampleLevel(DM, DMSampler, uv, 0).r; D = lerp(30.0, D * D * 30.0, ins);
 float2 far = Texture2DSampleLevel(F, FSampler, float2((p.x * 0.375 + p.y * 0.927) / 4300.0 - 0.0011 * T, (p.y * 0.375 - p.x * 0.927) / 1500.0), 2).rg;
-float2 N = float2(Texture2DSampleLevel(F, FSampler, p / 95.0, 1).g, Texture2DSampleLevel(F, FSampler, p.yx / 430.0 + 0.13, 2).g);
+float2 N = float2(Texture2DSampleLevel(F, FSampler, p / 95.0, 1.0 + 4.0 * smoothstep(40.0, 88.0, dist)).g, Texture2DSampleLevel(F, FSampler, p.yx / 430.0 + 0.13, 2).g);
 {swell_code()}float X = saturate(-S.w);
 H *= smoothstep(400.0, 220.0, dist);
 // the last water runs up the sand and back
 H += 0.17 * (0.5 + 0.5 * sin(T * 0.85 + N.x * 11.0)) * lerp(0.35, 1.0, X) * smoothstep(-15.0, -4.0, S.x) * smoothstep(16.0, 3.0, S.x) * smoothstep(300.0, 150.0, dist)
-  + 0.055 * sin(p.x * 0.47 + p.y * 0.39 + N.x * 21.0) * saturate(1.5 - abs(S.x) * 0.17);          // in arcs of ten metres
+  + 0.055 * sin(p.x * 0.47 + p.y * 0.39 + N.x * 21.0) * saturate(1.5 - abs(S.x) * 0.17) * smoothstep(88.0, 50.0, dist);          // in arcs of ten metres, gone before the points of the grid lie 4 m apart: the edge of the water jumped with every step of the grid
 }}
 """
 

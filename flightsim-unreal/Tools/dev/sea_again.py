@@ -7,6 +7,9 @@ import unreal
 
 OLD = "return smoothstep(190.0, 20.0, DF);"
 NEW = "return max(smoothstep(190.0, 20.0, DF) - smoothstep(190.0, 20.0, D * 100.0), 0.0);"
+# sea_height_code(): the fine ripples end before the grid of the sea becomes too coarse for them
+PARTS = [("float2 N = float2(Texture2DSampleLevel(F, FSampler, p / 95.0, 1).g,", "float2 N = float2(Texture2DSampleLevel(F, FSampler, p / 95.0, 1.0 + 4.0 * smoothstep(40.0, 88.0, dist)).g,"),
+         ("* saturate(1.5 - abs(S.x) * 0.17);", "* saturate(1.5 - abs(S.x) * 0.17) * smoothstep(88.0, 50.0, dist);")]
 MEL = unreal.MaterialEditingLibrary
 
 reg = unreal.AssetRegistryHelpers.get_asset_registry()
@@ -21,6 +24,18 @@ for path in sorted(d for d in seen if d.rsplit("/", 1)[1].startswith(("M_Ocean",
     if not isinstance(mat, unreal.Material):
         continue
     nodes = [e for e in (unreal.find_object(None, f"{path}.{name}:MaterialExpressionCustom_{i}") for i in range(400)) if e]
+    swapped = 0
+    for e in nodes:
+        code = new = str(e.get_editor_property("code"))
+        for a, b in PARTS:
+            new = new.replace(a, b)
+        if new != code:
+            e.set_editor_property("code", new)
+            swapped += 1
+    if swapped:
+        MEL.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    unreal.log(f"sea again: {name}: ripples changed in {swapped} nodes")
     rim = [e for e in nodes if str(e.get_editor_property("code")).strip() == OLD]
     depth = [e for e in nodes if "return lerp(30.0, d * d * 30.0" in str(e.get_editor_property("code"))]
     if len(rim) == 1 and len(depth) == 1:

@@ -1,0 +1,4 @@
+# the edge of the surf while the grid of the sea follows the camera, low and high
+b_dorf@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0
+b_tief@11, -2260, -1420, 14, 60, -8, 75 ; move=25,20,0
+b_hoch@11, -2140, -1560, 110, 112, -18, 70 ; move=-15,37,0
