@@ -22,6 +22,8 @@ public:
 	ACampaignProps();
 	void Build(const FCampMap& Map);
 	void Show(const FFlyingSeat& Seat);
+	/** Its lights: glowing edges, engines, a trail behind every spindle that still works, blinking lamps. Pictures of the fort's effects in one draw call, no real lights. */
+	void Shine(const FFlyingSeat& Seat, const FVector& Eye);
 	/** The button goes in, the lever comes over. */
 	void Press(ECampPlace Which);
 	void Ready();
@@ -39,6 +41,10 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
 	UPROPERTY() TObjectPtr<UStaticMesh> Cone;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Plain;
+	UPROPERTY() TObjectPtr<class UFortSprites> Lights;
+	struct FPast { FVector At; float Time; };
+	TArray<FPast> Trails[FFlyingSeat::Spindles];
+	bool bShone = false;
 	FVector ButtonAt = FVector::ZeroVector;
 	bool bBuilt = false;
 
@@ -89,6 +95,8 @@ public:
 	float StepFor = 0.f;                     // s in this step
 	static constexpr float FailFor = 3.6f;   // s until it goes on at the checkpoint by itself; the pawn puts a wreck back after 4
 	FVector MarkerUe() const;
+	/** The name of the mission stands in the middle; nothing else is to be written there. */
+	bool IsTitle() const { return Game.Phase == ECampPhase::Playing && Game.StepIndex == 0 && Game.Tries == 1 && Game.Time < 5.f; }
 
 private:
 	enum class EMove : uint8 { None, Darken, Wait };
@@ -117,8 +125,9 @@ private:
 	void SetMood(ECampMood M);
 	void RunHunt(float Dt, ACessnaPawn& P);
 	void EndHunt();
+	void Show(const FFlyingSeat& S);
 	void Fall(float Dt);
-	void TourBehind(const FFlyingSeat& S, float Far, float Lower, ACessnaPawn& P) const;
+	void TourBehind(const FFlyingSeat& S, ACessnaPawn& P) const;
 	/** -campaigntour: to the place of the new step, and on to the next one. True = over, the director does nothing more in this frame. */
 	void TourPlace(ACessnaPawn& P);
 	void TourSense(FCampSense& S) const;

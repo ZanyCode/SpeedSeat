@@ -161,13 +161,14 @@ struct FCampSense
 	bool bGaveUp = false;            // the guard has given up: there is nobody left to knock out
 };
 
-/** The finale: a seat of 9.40 m on three spindles that flies, throws tins and loses one spindle after the other. */
+/** The finale: the seat of 9.40 m, switched to XXL. It flies on three spindles, throws tins and loses one spindle after the other. */
 class FFlyingSeat
 {
 public:
 	static constexpr int32 Spindles = 3;      // front left, front right, back, like the real one
 	static constexpr float SpindleHealth = 220.f;      // five missiles or four seconds of cannon (CampaignHunt.h)
-	static constexpr float TinSpeed = 240.f, TinRadius = 18.f, TinLife = 9.f;
+	static constexpr float TinSpeed = 240.f, TinRadius = 18.f, TinLife = 9.f, ThrowsWithin = 1800.f;
+	static constexpr float Size = 4.f;        // times the 9.40 m: smaller than that nobody found it in front of the sea
 
 	struct FTin { FVector Pos, Vel; float Age; };
 
@@ -186,6 +187,8 @@ public:
 	/** A hit at a point in the world goes to the nearest spindle that still works. True = it broke. */
 	bool Hit(const FVector& At, float Damage);
 	FVector SpindlePos(int32 I) const;
+	/** Pos is the middle of its base; what is aimed at is the middle of the whole seat. */
+	FVector Middle() const { return Pos - FVector(0, 0, 4.4 * Size); }
 	int32 Left() const;
 	bool IsBeaten() const { return bActive && Left() == 0; }
 

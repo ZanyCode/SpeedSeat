@@ -9,6 +9,7 @@
 #include "FortLevel.h"
 #include "FortPilot.h"
 #include "FortSound.h"
+#include "FortSprites.h"
 #include "FortState.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
@@ -289,7 +290,7 @@ void UCampaignDirector::Obey(const FCampOrders& O, ACessnaPawn& P)
 	if (O.bPlace)
 	{
 		EndHunt();
-		if (Falling.bActive) { Falling.bActive = false; if (Props) Props->Show(Falling); }
+		if (Falling.bActive) { Falling.bActive = false; Show(Falling); }
 		Goal = O.Start;
 		Move = EMove::Darken;
 		MoveFor = 0.f;
@@ -347,18 +348,25 @@ bool UCampaignDirector::Arrive(ACessnaPawn& P)
 
 // ------------------------------------------------------------------ -campaigntour ---
 
-/** The jet behind the seat, on the same course. */
-void UCampaignDirector::TourBehind(const FFlyingSeat& S, float Far, float Lower, ACessnaPawn& P) const
+/** Every frame: holds the jet 275 m behind the seat and a little above it, with the nose at it, so that it stays in the middle of the picture. */
+void UCampaignDirector::TourBehind(const FFlyingSeat& S, ACessnaPawn& P) const
 {
-	const FVector Along = FVector(S.Vel.X, S.Vel.Y, 0).GetSafeNormal();
-	const float Heading = FMath::RadiansToDegrees(float(FMath::Atan2(Along.Y, Along.X)));
-	P.PlaceForCampaign(ECraft::Jet, S.Pos - Along * Far + FVector(0, 0, Lower), Heading, true);
+	const FVector Flat(S.Vel.X, S.Vel.Y, 0), Along = Flat.GetSafeNormal(1e-6, FVector(1, 0, 0)), Mid = S.Middle();
+	FVector At = Mid - Along * 270.0 - FVector(0, 0, 45.0);
+	At.Z = FMath::Min(At.Z, -330.0);      // not into the mountain while the seat falls
+	const FVector To = Mid - At;
+	const float Yaw = float(FMath::Atan2(To.Y, To.X)), Pitch = float(FMath::Atan2(-To.Z, To.Size2D()));
+	if (!P.IsJet() || P.Model.bCrashed) P.PlaceForCampaign(ECraft::Jet, At, FMath::RadiansToDegrees(Yaw), true);
+	P.Model.PosNed = At;
+	P.Model.Attitude = FQuat(FVector(0, 0, 1), Yaw) * FQuat(FVector(0, 1, 0), Pitch);
+	P.Model.VelBody = P.Model.Attitude.UnrotateVector(Flat);
+	P.Model.Omega = FVector::ZeroVector;
 }
 
 void UCampaignDirector::TourPlace(ACessnaPawn& P)
 {
 	TourPart = -1;
-	if (Game.Phase == ECampPhase::Playing && Falling.bActive) { TourBehind(Falling, 500.f, 120.f, P); return; }
+	if (Game.Phase == ECampPhase::Playing && Falling.bActive) return;      // TourOn follows it
 	if (Game.Phase != ECampPhase::Playing) return;
 	const FCampStep& T = Game.Step();
 	if (T.Start.bSet && !T.Start.bOnlyAgain) return;      // goes there anyway
@@ -404,9 +412,11 @@ bool UCampaignDirector::TourOn(float Dt, ACessnaPawn& P)
 	{
 		if (P.IsWalker()) P.TurnWalk(Dt * 360.f / Tour, 0.f);      // once all the way round
 		const ECampGoal Now = Game.Step().Goal;
+		if (Falling.bActive) TourBehind(Falling, P);
 		if (Now == ECampGoal::Boss)
 		{
 			// whole, with two spindles, with one; then the last one breaks and it falls
+			if (Game.Seat.bActive && Game.Seat.Left() > 0) TourBehind(Game.Seat, P);
 			const int32 Part = FMath::FloorToInt32(StepFor / Tour);
 			if (Part == TourPart || !Game.Seat.bActive) return false;
 			TourPart = Part;
@@ -419,7 +429,6 @@ bool UCampaignDirector::TourOn(float Dt, ACessnaPawn& P)
 				if (UFortState* S = UFortState::Get(this)) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(At), 30.f);
 			}
 			UE_LOG(LogTemp, Display, TEXT("Campaign tour: %s/%s %d spindles left"), Game.Current().Key, Game.Step().Key, Game.Seat.Left());
-			if (Game.Seat.Left() > 0) TourBehind(Game.Seat, 450.f, 15.f, P);
 			return false;
 		}
 		// the soldiers first have to run there from their doors; a fall from 600 m takes its time as well
@@ -466,14 +475,16 @@ void UCampaignDirector::RunHunt(float Dt, ACessnaPawn& P)
 	Q.Height = P.AltitudeAglM;
 	Q.bFireMissile = P.Input.WasPressed("fire_missile");
 	Q.bCannon = P.Input.IsHeld("fire_cannon");
-	Hunt.Step(Dt, Game.Seat, Q);
+	Hunt.Step(Dt, Game.Seat, Q, !IsTitle());
+	// what hits it bursts on its near side, not hidden in the cushion
+	const FVector Mid = ACessnaPawn::NedToUe(Game.Seat.Middle()), Near = (ACessnaPawn::NedToUe(P.Model.PosNed) - Mid).GetSafeNormal() * (350.0 * FFlyingSeat::Size);
 	for (const FFortEvent& E : Hunt.Events)
 	{
 		if (E.Kind == FFortEvent::Launch) S->OnLaunch.Broadcast(E.Threat);
-		else if (E.Kind == FFortEvent::Blast) S->OnBlast.Broadcast(E.Pos, E.Radius);
-		else if (E.Kind == FFortEvent::Round) S->OnRound.Broadcast(E.Pos, E.bOnTarget);
+		else if (E.Kind == FFortEvent::Blast) S->OnBlast.Broadcast(E.Pos + Near, E.Radius * 1.6f);
+		else if (E.Kind == FFortEvent::Round) S->OnRound.Broadcast(E.bOnTarget ? E.Pos + Near : E.Pos, E.bOnTarget);
 	}
-	if (Hunt.Broken >= 0) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(Game.Seat.SpindlePos(Hunt.Broken)), 30.f);
+	if (Hunt.Broken >= 0) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(Game.Seat.SpindlePos(Hunt.Broken)), 40.f);
 	// it loses sparks where a spindle is missing
 	if ((Puff -= Dt) <= 0.f)
 	{
@@ -502,7 +513,7 @@ void UCampaignDirector::RunHunt(float Dt, ACessnaPawn& P)
 	S->Arms.bInRange = A.bInRange;
 	S->Arms.bCannonOn = A.bCannonOn;
 	S->Arms.Aim = A.Aim * 100.0;
-	if (Props) Props->Show(Game.Seat);
+	Show(Game.Seat);
 }
 
 /** Without spindles it is only an armchair: it tumbles down, smoking, and ends with a great bang. */
@@ -517,16 +528,25 @@ void UCampaignDirector::Fall(float Dt)
 	if ((Puff -= Dt) <= 0.f)
 	{
 		Puff = 0.35f;
-		if (S) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(Falling.Pos), 6.f);
+		if (S) S->OnBlast.Broadcast(ACessnaPawn::NedToUe(Falling.Middle()), 16.f);
 	}
 	FHitResult Hit;
 	const bool bGround = GetWorld()->LineTraceSingleByObjectType(Hit, ACessnaPawn::NedToUe(From), ACessnaPawn::NedToUe(Falling.Pos), FFlightObstacles::Solid(), FCollisionQueryParams(SCENE_QUERY_STAT(CampaignFall), false, Pawn()));
 	if (bGround || Falling.Pos.Z >= 0.0)
 	{
-		if (S) S->OnBlast.Broadcast(bGround ? FVector(Hit.ImpactPoint) : ACessnaPawn::NedToUe(Falling.Pos), 45.f);
+		const FVector End = bGround ? FVector(Hit.ImpactPoint) : ACessnaPawn::NedToUe(Falling.Pos);
+		if (S) for (const FVector& Off : { FVector(0, 0, 0), FVector(2200, 900, 400), FVector(-1500, 1900, 200), FVector(-500, -2300, 300) }) S->OnBlast.Broadcast(End + Off, 40.f);
 		Falling.bActive = false;
 	}
-	if (Props) Props->Show(Falling);
+	Show(Falling);
+}
+
+void UCampaignDirector::Show(const FFlyingSeat& S)
+{
+	if (!Props) return;
+	Props->Show(S);
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	Props->Shine(S, Cam ? Cam->GetCameraLocation() : ACessnaPawn::NedToUe(S.Pos));
 }
 
 void UCampaignDirector::EndHunt()
@@ -541,7 +561,7 @@ void UCampaignDirector::EndHunt()
 		S->bPosed = false;
 		S->bHostile = false;
 	}
-	if (Props) Props->Show(FFlyingSeat());
+	Show(FFlyingSeat());
 }
 
 // ------------------------------------------------------------------ sounds ---
@@ -620,17 +640,19 @@ void ACampaignProps::Build(const FCampMap& Map)
 {
 	if (bBuilt) return;
 	bBuilt = true;
-	const FLinearColor Black(0.02f, 0.02f, 0.025f), Orange(0.62f, 0.27f, 0.025f), Iron(0.45f, 0.46f, 0.47f), Red(0.6f, 0.02f, 0.015f), Yellow(0.65f, 0.40f, 0.02f), Green(0.10f, 0.25f, 0.08f), White(0.7f, 0.7f, 0.66f), Hot(1.f, 0.45f, 0.08f);
+	const FLinearColor Black(0.02f, 0.02f, 0.025f), Orange(0.62f, 0.27f, 0.025f), Iron(0.45f, 0.46f, 0.47f), Red(0.6f, 0.02f, 0.015f), Yellow(0.65f, 0.40f, 0.02f), Green(0.10f, 0.25f, 0.08f), White(0.7f, 0.7f, 0.66f), Hot(1.f, 0.45f, 0.08f),
+		Cloth(0.80f, 0.05f, 0.03f), Cream(0.85f, 0.80f, 0.66f), Gold(0.95f, 0.50f, 0.04f);      // light and strong: the sea and the sky behind it are dark
 	Seat = Node(Root);
+	Seat->SetRelativeScale3D(FVector(FFlyingSeat::Size));
 	if (!Model(Seat, TEXT("SM_CampSeat")))
 	{
-		Shape(Seat, Cube, { 0, 0, 2.2 }, { 6.5, 6.0, 0.5 }, Iron);
-		Shape(Seat, Cube, { 0.4, 0, 3.4 }, { 4.6, 3.6, 1.0 }, Black);
-		Shape(Seat, Cube, { 0.4, -2.0, 4.0 }, { 4.4, 0.6, 1.6 }, Orange);
-		Shape(Seat, Cube, { 0.4, 2.0, 4.0 }, { 4.4, 0.6, 1.6 }, Orange);
-		Shape(Seat, Cube, { -2.3, 0, 6.2 }, { 0.9, 3.8, 6.2 }, Black, FRotator(8.f, 0, 0));
-		Shape(Seat, Cube, { -2.4, 0, 8.6 }, { 1.0, 2.2, 1.4 }, Orange, FRotator(8.f, 0, 0));
-		Shape(Seat, Cube, { 3.0, 0, 4.4 }, { 0.4, 0.5, 4.2 }, Iron);
+		Shape(Seat, Cube, { 0, 0, 2.2 }, { 6.5, 6.0, 0.5 }, Cream);
+		Shape(Seat, Cube, { 0.4, 0, 3.4 }, { 4.6, 3.6, 1.0 }, Cloth);
+		Shape(Seat, Cube, { 0.4, -2.0, 4.0 }, { 4.4, 0.6, 1.6 }, Gold);
+		Shape(Seat, Cube, { 0.4, 2.0, 4.0 }, { 4.4, 0.6, 1.6 }, Gold);
+		Shape(Seat, Cube, { -2.3, 0, 6.2 }, { 0.9, 3.8, 6.2 }, Cloth, FRotator(8.f, 0, 0));
+		Shape(Seat, Cube, { -2.4, 0, 8.6 }, { 1.0, 2.2, 1.4 }, Gold, FRotator(8.f, 0, 0));
+		Shape(Seat, Cube, { 3.0, 0, 4.4 }, { 0.4, 0.5, 4.2 }, Cream);
 		Shape(Seat, Cylinder, { 2.5, 0, 6.4 }, { 2.6, 2.6, 0.3 }, Black, FRotator(65.f, 0, 0));
 		for (const double Y : { -2.3, 2.3 }) for (const double X : { -2.4, 2.4 }) Shape(Seat, Cone, { X, Y, 1.0 }, { 1.3, 1.3, 1.9 }, Iron);
 	}
@@ -639,11 +661,11 @@ void ACampaignProps::Build(const FCampMap& Map)
 	for (const FVector& At : { FVector(3, -3, 0), FVector(3, 3, 0), FVector(-3, 0, 0) })
 	{
 		USceneComponent* N = Node(Seat);
-		N->SetRelativeLocation(At * 100.0);
+		N->SetRelativeLocation(At * 100.0);      // the seat is scaled as a whole
 		if (!Model(N, TEXT("SM_CampSpindle")))
 		{
-			Shape(N, Cylinder, { 0, 0, 0 }, { 0.5, 0.5, 4.2 }, White);
-			Shape(N, Cylinder, { 0, 0, -2.0 }, { 1.0, 1.0, 0.5 }, Yellow);
+			Shape(N, Cylinder, { 0, 0, 0 }, { 0.8, 0.8, 5.4 }, White);
+			Shape(N, Cylinder, { 0, 0, -2.6 }, { 1.5, 1.5, 0.6 }, Yellow);
 		}
 		Spindles.Add(N);
 	}
@@ -655,8 +677,20 @@ void ACampaignProps::Build(const FCampMap& Map)
 			Shape(N, Cylinder, { 0, 0, 0 }, { 1.5, 1.5, 2.0 }, Iron);
 			Shape(N, Cylinder, { 0, 0, 0 }, { 1.54, 1.54, 1.3 }, Green);
 		}
+		N->SetRelativeScale3D(FVector(2.2));
 		N->SetVisibility(false, true);
 		Tins.Add(N);
+	}
+	if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortFx.M_FortFx"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Mat, this);
+		Look->SetScalarParameterValue(TEXT("Fire"), 5.f);
+		Lights = NewObject<UFortSprites>(this);
+		Lights->SetMobility(EComponentMobility::Movable);
+		Lights->SetupAttachment(Root);
+		Lights->SetWorldLocation(ACessnaPawn::NedToUe(Map[ECampPlace::Island]));      // near enough for numbers of 32 bits
+		Lights->Material = Look;
+		Lights->RegisterComponent();
 	}
 	Button = Node(Root);
 	ButtonAt = ACessnaPawn::NedToUe(Map[ECampPlace::SiloButton]);
@@ -703,4 +737,102 @@ void ACampaignProps::Show(const FFlyingSeat& S)
 		if (Tins[i]->IsVisible() != bTin) Tins[i]->SetVisibility(bTin, true);
 		if (bTin) Tins[i]->SetWorldLocationAndRotation(ACessnaPawn::NedToUe(S.Tins[i].Pos), FRotator(S.Tins[i].Age * 400.f, S.Tins[i].Age * 90.f, 0));
 	}
+}
+
+void ACampaignProps::Shine(const FFlyingSeat& S, const FVector& Eye)
+{
+	if (!Lights || (!S.bActive && !bShone)) return;
+	TArray<FFortSprite> Out;
+	if (!S.bActive) for (TArray<FPast>& T : Trails) T.Reset();
+	else
+	{
+		const FVector Base = Lights->GetComponentLocation();
+		const FTransform Body = Seat->GetComponentTransform();
+		const float Now = float(GetWorld()->GetTimeSeconds());
+		constexpr float Spot = -2.f, Glare = -3.f;      // the shapes of cell 28, as in FootFx.cpp
+		auto Light = [&](const FVector& At, float HalfM, const FLinearColor& C, float Heat, float Shape) -> FFortSprite&
+		{
+			FFortSprite& L = Out.AddDefaulted_GetRef();
+			L.Pos = FVector3f(At - Base);
+			L.Half = HalfM * 100.f;
+			L.Cell = L.NextCell = 28.f;
+			L.Tint = FLinearColor(C.R, C.G, C.B, 1.f);
+			L.Heat = Heat;
+			L.Glow = Shape;
+			L.Soft = 60.f;
+			return L;
+		};
+		// never thinner than about a pixel, however far away it is
+		auto Line = [&](const FVector& A, const FVector& B, float HalfM, const FLinearColor& C, float Heat)
+		{
+			const FVector Way = (B - A) * 0.5, Mid = A + Way;
+			const float Half = FMath::Max(HalfM, float(FVector::Dist(Mid, Eye)) * 0.01f * 0.0013f);
+			Light(Mid, Half, C, Heat, Spot).Axis = FVector3f(Way * 1.3);
+		};
+		auto At = [&](double X, double Y, double Z) { return Body.TransformPosition(FVector(X, Y, Z) * 100.0); };      // m, of the seat of 9.40 m
+		const bool bFlies = S.Left() > 0;
+		if (bFlies)
+		{
+			// the outline of the armchair
+			const FLinearColor Warm(1.f, 0.66f, 0.26f);
+			for (const double Y : { -1.0, 1.0 })
+			{
+				Line(At(-1.8, 2.05 * Y, 3.2), At(-2.65, 2.05 * Y, 9.3), 0.9f, Warm, 1.5f);
+				Line(At(-2.8, 2.05 * Y, 3.0), At(-3.25, 2.05 * Y, 9.2), 0.9f, Warm, 1.5f);
+				Line(At(2.7, 2.35 * Y, 4.9), At(-1.8, 2.35 * Y, 4.9), 0.9f, Warm, 1.5f);
+				Line(At(3.35, 3.1 * Y, 2.2), At(-3.35, 3.1 * Y, 2.2), 0.9f, Warm, 1.5f);
+			}
+			Line(At(-2.8, -2.0, 9.4), At(-2.8, 2.0, 9.4), 0.9f, Warm, 1.5f);
+			for (const double X : { -3.35, 3.35 }) Line(At(X, -3.1, 2.2), At(X, 3.1, 2.2), 0.9f, Warm, 1.5f);
+			// engines
+			int32 I = 0;
+			for (const double Y : { -2.3, 2.3 })
+				for (const double X : { -2.4, 2.4 })
+				{
+					const float Beat = 1.f + 0.13f * FMath::Sin(Now * 31.f + 1.7f * I++);
+					Light(At(X, Y, -0.6), 9.f * Beat, FLinearColor(1.f, 0.42f, 0.10f), 0.8f, Glare);
+					Line(At(X, Y, 0.4), At(X, Y, -4.2 * Beat), 2.2f, FLinearColor(1.f, 0.62f, 0.25f), 2.6f);
+				}
+			// blinking lamps, red and white in turn
+			const bool bRed = FMath::Fmod(Now, 1.f) < 0.5f;
+			const float Blink = FMath::Square(FMath::Max(FMath::Sin(Now * 2.f * UE_PI * 2.f - UE_HALF_PI) * 0.5f + 0.5f, 0.f));
+			const FLinearColor Lamp = bRed ? FLinearColor(1.f, 0.05f, 0.03f) : FLinearColor(0.9f, 0.95f, 1.f);
+			const FVector Corners[] = { bRed ? At(-2.85, -2.1, 9.6) : At(-2.85, 2.1, 9.6), bRed ? At(3.4, 3.2, 2.3) : At(3.4, -3.2, 2.3), bRed ? At(-3.4, 3.2, 2.3) : At(-3.4, -3.2, 2.3) };
+			for (const FVector& C : Corners)
+			{
+				const float Far = float(FVector::Dist(C, Eye)) * 0.01f;
+				Light(C, FMath::Max(5.f, Far * 0.012f), Lamp, 1.5f * Blink, Glare);
+				Light(C, FMath::Max(1.f, Far * 0.003f), Lamp, 4.f * Blink, Spot);
+			}
+			// it is about to throw
+			if (S.Warning > 0.f) Light(At(0.4, 0, 5.0), 14.f * S.Warning, FLinearColor(1.f, 0.10f, 0.04f), 1.2f * S.Warning * (0.7f + 0.3f * FMath::Sin(Now * 40.f)), Glare);
+		}
+		else Light(At(0, 0, 4.4), 24.f + 3.f * FMath::Sin(Now * 23.f), FLinearColor(1.f, 0.30f, 0.06f), 1.3f, Glare);      // falling: only the fire
+
+		// a trail for every spindle: blue while it is whole, red when it has nearly had enough, and none once it is broken
+		constexpr float Lasts = 1.7f, Every = 0.09f;
+		for (int32 I = 0; I < FFlyingSeat::Spindles; ++I)
+		{
+			TArray<FPast>& T = Trails[I];
+			const FVector Here = ACessnaPawn::NedToUe(S.SpindlePos(I));
+			if (S.Health[I] <= 0.f || (T.Num() && FVector::DistSquared(T.Last().At, Here) > FMath::Square(10000.0))) T.Reset();
+			if (S.Health[I] <= 0.f) continue;
+			if (!T.Num() || Now - T.Last().Time >= Every) T.Add({ Here, Now });
+			while (T.Num() && Now - T[0].Time > Lasts) T.RemoveAt(0);
+			const FLinearColor C = FMath::Lerp(FLinearColor(1.f, 0.10f, 0.03f), FLinearColor(0.16f, 0.62f, 1.f), S.Health[I] / FFlyingSeat::SpindleHealth);
+			Light(Here, 5.5f, C, 1.3f, Glare);
+			Line(At(I == 2 ? -3.0 : 3.0, I == 2 ? 0.0 : I == 0 ? -3.0 : 3.0, -3.2), At(I == 2 ? -3.0 : 3.0, I == 2 ? 0.0 : I == 0 ? -3.0 : 3.0, 1.9), 2.2f, C, 2.4f);
+			// each piece reaches over the next one, so that the soft ends add up to an even line
+			for (int32 K = 0; K < T.Num(); ++K)
+			{
+				const FVector End = K + 2 < T.Num() ? T[K + 2].At : Here;
+				if (FVector::DistSquared(End, T[K].At) < 100.0) continue;
+				const float Left = 1.f - (Now - T[K].Time) / Lasts;
+				Line(T[K].At, End, 0.7f + 0.9f * Left, C, 2.2f * Left);
+			}
+		}
+		for (const FFlyingSeat::FTin& Tin : S.Tins) Light(ACessnaPawn::NedToUe(Tin.Pos), 6.f, FLinearColor(0.5f, 1.f, 0.25f), 0.8f, Glare);
+	}
+	bShone = Out.Num() > 0;
+	Lights->Show(MoveTemp(Out));
 }

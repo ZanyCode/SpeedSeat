@@ -304,16 +304,16 @@ namespace CampStory      // named: Unreal compiles several files as one
 		FCampMission M;
 		M.Key = TEXT("finale");
 		M.Name = TEXT("Donnerwetter");
-		M.Brief = TEXT("General Gewitter fliegt. Auf einem neun Meter vierzig hohen Stuhl, mit Düsen und zweihundert Dosen Bohnen an Bord. Drei Spindeln halten ihn zusammen: vorne links, vorne rechts, hinten.");
+		M.Brief = TEXT("General Gewitter fliegt, und er hat den Hebel auf XXL gestellt: achtunddreißig Meter Stuhl, mit Düsen und zweihundert Dosen Bohnen an Bord. Drei Spindeln halten ihn zusammen: vorne links, vorne rechts, hinten.");
 		M.Craft = ECraft::Jet;
-		M.Hour = 18.2f;
+		M.Hour = 17.7f;      // the sun still stands over the sea behind the player and lights the seat; after 18:00 it was a dark spot in front of dark water
 		M.ParTime = 400.f;
 		M.Bonus = ECampBonus::NoHit;
 		M.BonusText = TEXT("Keine Bohnen auf der Scheibe");
 
 		M.Step(TEXT("sitz"), TEXT("Triff die drei Spindeln des Riesensitzes")).To(G::Boss, P::Boss).Begin(ECraft::Jet, P::Island, 90.f, 800.f, 6000.f).With(ECampMood::Friendly).Fresh()
-			.Says(General, TEXT("Seht her! Ich bremse, und der Ozean bremst mit! Ich lenke, und die Wolken lenken mit!"))
-			.Says(Oma, TEXT("Kind, das ist mein Entwurf. Ich weiß, wo er schwach ist: Ohne Spindeln ist es nur ein Sessel."))
+			.Says(General, TEXT("Seht her! Ich habe den Hebel auf XXL gestellt! Ich bremse, und der Ozean bremst mit!"))
+			.Says(Oma, TEXT("XXL? Der Hebel war für die Beinlänge! Kind, ziel auf die Spindeln: Ohne die ist es nur ein Sessel."))
 			.Says(Oma, TEXT("Wenn er mit Bohnen wirft, flieg eine Kurve. Die Dosen können nur geradeaus."))
 			.Each(General, TEXT("Hoppla! Er hängt! Blitz, warum hängt er? … Blitz? Ach ja. Gekündigt."))
 			.Each(General, TEXT("Noch eine Spindel! Die ist Omas Lieblingsspindel, das sehe ich am Etikett! Nicht schießen!"))
