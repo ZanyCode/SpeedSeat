@@ -31,13 +31,13 @@ WISHES = [
     ("landing_craft_b", -191.6, -285, 90, {"fix": True, "z": SEA}), ("rubber_boat_b", -193.0, -122, 90, {"fix": True, "z": SEA}), ("landing_craft", -191.6, -215, 270, {"fix": True, "z": SEA}),
     ("searchlight", -206, -90, 0), ("fire_point", -208, -160, 0), ("pipe_stack", -244, -150, 0, {"r": 20}), ("toilets", -256, -310, 90, {"r": 20}), ("dustbins", -246, -230, 0), ("bike_rack", -250, -90, 0),
     # ---- airfield: tower, quarters of the pilots, what stands round the apron
-    ("control_tower", -847, 420, 180, {"r": 40}), ("nissen_hut", -698, 190, 180, {"r": 40}), ("nissen_hut_b", -698, 214, 180, {"r": 40}), ("bar_hut_b", -698, 240, 180, {"r": 40}), ("tow_tractor_b", -717.0, 262.0, 90, {"fix": True}), ("baggage_cart", -717.1, 257.8, 88, {"fix": True}),
-    ("baggage_cart_b", -716.9, 253.8, 91, {"fix": True}), ("ammo_bunker", -690, 900, 180, {"r": 90}), ("lorry_open", -700, 880, 90, {"r": 50}), ("generator_light", -716, 320, 180, {"r": 30}), ("garden_gnomes", -700, 226, 180, {"r": 30}), ("washing_line", -690, 200, 0, {"r": 30}),
-    ("fire_point_b", -716, 400, 180, {"r": 20}), ("lorry_workshop", -716, 560, 180, {"r": 30}), ("troop_carrier_b", -700, 590, 180, {"r": 40}), ("searchlight_trailer", -838, 590, 180, {"r": 20}),
+    ("control_tower", -847, 420, 180, {"r": 40}), ("nissen_hut", -800, 560, 180, {"r": 40}), ("nissen_hut_b", -800, 574, 180, {"r": 40}), ("bar_hut_b", -806, 588, 180, {"r": 40}), ("tow_tractor_b", -717.0, 262.0, 90, {"fix": True}), ("baggage_cart", -717.1, 257.8, 88, {"fix": True}),
+    ("baggage_cart_b", -716.9, 253.8, 91, {"fix": True}), ("ammo_bunker", -690, 900, 180, {"r": 90}), ("lorry_open", -700, 880, 90, {"r": 50}), ("generator_light", -716, 320, 180, {"r": 30}), ("garden_gnomes", -814, 566, 180, {"r": 30}), ("washing_line", -786, 566, 0, {"r": 30}),
+    ("fire_point_b", -716, 400, 180, {"r": 20}), ("lorry_workshop", -716, 560, 180, {"r": 30}), ("troop_carrier_b", -790, 600, 90, {"r": 40}), ("searchlight_trailer", -838, 590, 180, {"r": 20}),
     # ---- shooting range east of the camp fence or wherever a level strip of 40 m is free
     ("shooting_range", -620, 380, 0, {"r": 120, "strip": 32}),
     # ---- barriers on the roads: pillbox, blocks, spikes
-    ("pillbox_b", -655, -322, 200, {"r": 70, "slope": 0.7}), ("pillbox_b", -340, -195, 90, {"r": 30}), ("pillbox_b", 262, 446, 0, {"r": 70, "slope": 0.8}), ("road_spikes_sign_b", -660, -312, 0, {"r": 20}), ("road_spikes_sign_b", -360, -170, 0, {"r": 20}),
+    ("pillbox_b", -655, -322, 200, {"r": 70, "slope": 0.7}), ("pillbox_b", -340, -195, 90, {"r": 30}), ("pillbox_b", 262, 446, 0, {"r": 70, "slope": 0.8}), ("road_spikes_sign_b", -634, -309, 155, {"r": 8}), ("road_spikes_sign_b", -360, -170, 0, {"r": 20}),
     *[("barrier_block", -634 + 2.6 * i, -318 + 1.2 * i, 20, {"r": 12}) for i in range(4)], *[("barrier_block", -345 + 1.5 * i, -165 + 2.6 * i, 60, {"r": 12}) for i in range(4)],
     # ---- command post at the bunker, radio station on the summit
     ("command_post_b", 404, 270, 180, {"r": 40}), ("radio_station_b", 785, 585, 200, {"r": 50}), ("tank", 420, 400, 200, {"r": 30}), ("field_kitchen_b", 418, 282, 90, {"r": 30}), ("searchlight", 410, 380, 180, {"r": 20}), ("tank", -360, 222, 0, {"r": 50, "slope": 0.7}),
