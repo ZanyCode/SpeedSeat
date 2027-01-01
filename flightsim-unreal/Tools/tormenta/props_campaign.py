@@ -2,18 +2,19 @@
 import math
 
 import textures as TX
-from kit import BLACKP, DECAL, LAMP, LAMPO, LAMPR, RED, RUBBER, S, STEEL, V, WHITE, model, rect, soften
+from kit import BLACKP, DECAL, LAMP, LAMPO, LAMPR, RED, RUBBER, S, STEEL, V, WHITE, inset, model, rect, soften
 
 ALU = S("steel", (.95, .96, .97), wear=0)
-IRON = S("paint", (.10, .105, .11), wear=.8)
-SHELL = S("plastic", (.10, .105, .115), wear=0)
-LEATHER, WEAVE, OCHRE = S("plastic", (.075, .076, .086), wear=0), S("canvas", (.16, .165, .18), wear=0), S("canvas", (.78, .36, .035), wear=0)
+IRON = S("plastic", (.10, .105, .11), wear=.8)            # enamel: smooth, worn at the edges only
+SHELL = S("burlap", (.15, .155, .17), scale=.7, wear=0)     # woven carbon
+LEATHER, WEAVE, OCHRE = S("cast", (.085, .086, .097), scale=.35, wear=0), S("canvas", (.16, .165, .18), wear=0), S("canvas", (.78, .36, .035), wear=0)
 BELT, THREAD = S("canvas", (.66, .27, .025), wear=0), S("plastic", (.72, .60, .38), wear=0)
-SUN = S("paint", (.72, .43, .035), wear=.8)
+SUN = S("plastic", (.72, .43, .035), wear=.8)
+POLISH, BRASS, GREASE = S("steel", (1, 1, 1), scale=6, wear=0), S("steel", (1, .50, .12), scale=8, wear=0), S("plastic", (.060, .040, .018), wear=0)
 BLUE, GREEN = S("paint", (.05, .15, .42)), S("paint", (.05, .30, .09))
 GLOW = S("plastic", (.10, .75, .35), 2, wear=0)
-TIN = S("steel", (1, .99, .95), wear=0)
-PAPER = S("paint", (.42, .13, .075), wear=0)               # worn print of the label
+TIN = S("steel", (1, .99, .95), scale=5, wear=0)
+PAPER, CREAM = S("plastic", (.72, .05, .03), wear=0), S("plastic", (.72, .64, .44), wear=0)      # print of the label and its back
 SAUCE, BEAN = S("plastic", (.42, .085, .02), wear=0), S("plastic", (.34, .105, .035), wear=0)
 
 
@@ -30,14 +31,14 @@ def circle(r, n, x=0.0, y=0.0):
     return [(p[0] + x, p[1] + y) for p in ring(r, 0, n)]
 
 
-def skin(t, P, us, vs, st, smooth=55):
+def skin(t, P, us, vs, st, smooth=55, worn=None):
     """curved sheet over P(u, v) at the given u and v (outside = du x dv); st(u, v) -> surface of a face"""
     t.begin()
     G = [[V(P(u, v)) for v in vs] for u in us]
     for i in range(len(us) - 1):
         for j in range(len(vs) - 1):
             s = st((us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2) if callable(st) else st
-            t.poly([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]], s, smooth=smooth)
+            t.poly([G[i][j], G[i + 1][j], G[i + 1][j + 1], G[i][j + 1]], s, smooth=smooth, worn=worn((us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2) if worn else 0)
     t.end()
 
 
@@ -106,7 +107,7 @@ def coil(t, r, z0, z1, pitch, st, core):
     if t.lod == 2:
         t.turn([(r * .92, z0), (r * .92, z1)], st, 10)
         return
-    m = t.seg(13)
+    m = t.seg(28)
     n = round((z1 - z0) / pitch) * m
     at = lambda i, q, f: V((q * math.cos(2 * math.pi * i / m), q * math.sin(2 * math.pi * i / m), min(z1, max(z0, z0 + pitch * (i / m + f - 1)))))      # noqa: E731
     prof = [(r * .74, 0), (r, .17), (r, .50), (r * .74, .67), (r * .74, 1)]
@@ -160,14 +161,20 @@ def pleat(v, v0, v1, step):
     return abs(math.sin(math.pi * (v - v0) / step)) ** .55 if v0 < v < v1 else 0.0
 
 
+def puff(u, v, v0, step):
+    """wings are sewn from stuffed panels, with a few creases across them"""
+    a = abs(u)
+    return (.060 * abs(math.sin(math.pi * (v - v0) / step)) ** .55 + .014 * math.sin(v * 11 + 5 * math.sin(a * 9))) * ease((a - SPLIT - .03) / .12) * ease((1 - a) / .10)
+
+
 def back(u, z):
     x, w, b = curve(BACK, z)
-    return V((x - wing(u, b) - (.02 + .055 * pleat(z, 4.0, 7.36, .42)) * ease((SPLIT - abs(u)) / .10), u * w, z + .06 * wing(u, b)))
+    return V((x - wing(u, b) - puff(u, z, 4.42, .84) * ease((7.4 - z) / .3) - (.02 + .055 * pleat(z, 4.0, 7.36, .42)) * ease((SPLIT - abs(u)) / .10), u * w, z + .06 * wing(u, b)))
 
 
 def pan(u, x):
     z, w, b = curve(PAN, x)
-    return V((x, u * w, max(3.60, z + wing(u, b) + (.02 + .050 * pleat(x, -1.9, 1.18, .44)) * ease((SPLIT - abs(u)) / .10))))
+    return V((x, u * w, max(3.60, z + wing(u, b) + puff(u, x, -1.46, .88) * ease((x + 2.3) / .4) + (.02 + .050 * pleat(x, -1.9, 1.18, .44)) * ease((SPLIT - abs(u)) / .10))))
 
 
 def belly(u, x):
@@ -194,11 +201,13 @@ def cushions(t):
     f = ((0, .14, .50, .86), (0, .5), (0,))[t.lod]
     zs = [3.98] + [4.0 + .42 * (k + q) for k in range(8) for q in f] + few(t, [7.42, 7.62, 7.80, 7.95, 8.15, 8.35, 8.55, 8.75, 8.92, 9.06, 9.18, 9.30], 2, 4)
     xs = few(t, [-2.42, -2.39, -2.36, -2.28, -2.18, -2.05], 2, 4) + [-1.9 + .44 * (k + q) for k in range(7) for q in f] + [1.18, 1.33]
+    scuff = lambda u, v: .38 if .66 < abs(u) < .86 else 0      # noqa: E731
+
     def col(u, v):
         a = abs(u)
         return LEATHER if a > SPLIT else OCHRE if .30 < a < .42 else WEAVE
-    skin(t, back, us[::-1], zs, lambda u, z: LEATHER if z > 7.40 else col(u, z))
-    skin(t, lambda x, u: pan(u, x), xs, us, lambda x, u: col(u, x))
+    skin(t, back, us[::-1], zs, lambda u, z: LEATHER if z > 7.40 else col(u, z), worn=scuff)
+    skin(t, lambda x, u: pan(u, x), xs, us, lambda x, u: col(u, x), worn=lambda x, u: scuff(u, x))
     for P, a, b, sg in ((back, 3.98, 9.28, "x"), (pan, -2.42, 1.33, "z")):
         for s in (-1, 1):
             at = lambda q, o, h: P(s * SPLIT + o, q) + normal(P, s * SPLIT + o, q, sg) * h      # noqa: E731
@@ -213,6 +222,33 @@ def cushions(t):
                         w = m.cross((q - p).normalized()) * .013
                         t.poly([p - w, q - w, q + w, p + w], THREAD)
                 t.end()
+
+
+def seams(t):
+    """cross seams of the wings with their stitches, and a patch that somebody has sewn on"""
+    def stitches(at, n, w=.012):
+        t.begin()
+        for j in range(n):
+            p, q, r = at((j + .2) / n), at((j + .75) / n), at((j + .5) / n)
+            d = (q[0] - p[0]).normalized()
+            m = r[1].cross(d) * w
+            t.poly([p[0] - m, q[0] - m, q[0] + m, p[0] + m], THREAD)
+        t.end()
+    for P, sg, vs in ((back, "x", (4.42, 5.26, 6.10, 6.94)), (pan, "z", (-1.46, -.58, .30))):
+        for v in vs:
+            for s in (-1, 1):
+                at = lambda u, dv, h: (P(s * u, v + dv) + normal(P, s * u, v + dv, sg) * h, normal(P, s * u, v + dv, sg))      # noqa: E731
+                n = (12, 5, 2)[t.lod]
+                t.tube([at(.60 + .32 * i / n, 0, .0)[0] for i in range(n + 1)], [.006] + [.020] * (n - 1) + [.006], LEATHER.dark(.45), 5)
+                if t.lod == 0:
+                    for o in (-.07, .07):
+                        stitches(lambda k: at(.60 + .32 * k, o, .016), 11)
+    for s, v0, v1, st in ((1, 5.42, 5.90, S("burlap", (.60, .10, .05), scale=.5, wear=0)), (-1, 4.60, 5.06, S("burlap", (.10, .28, .45), scale=.5, wear=0))):
+        at = lambda u, v, h: (back(s * u, v) + normal(back, s * u, v, "x") * h, normal(back, s * u, v, "x"))      # noqa: E731
+        t.grid(lambda a, b: at(.70 + .13 * (a if s < 0 else 1 - a), v0 + (v1 - v0) * b, .022)[0], 5, 5, st)
+        if t.lod == 0:
+            for f in (lambda k: at(.706 + .118 * k, v0 + .03, .034), lambda k: at(.706 + .118 * k, v1 - .03, .034), lambda k: at(.708, v0 + (v1 - v0) * k, .034), lambda k: at(.822, v0 + (v1 - v0) * k, .034)):
+                stitches(f, 7, .014)
 
 
 def hard_parts(t):
@@ -236,6 +272,18 @@ def hard_parts(t):
         for y in (-q, q):
             p = shell(y / curve(BACK, z)[1], z)
             bolt(t, p - V((.01, 0, 0)), (1, y * .3, -.2), .085)
+    for z in (7.78, 7.92, 8.06, 8.20):                      # pressed ribs, joint of the two halves of the shell, rivets round the edge
+        t.tube([shell(-.50 + .1 * i, z) for i in range(11)], [.01] + [.045] * 9 + [.01], IRON, 6)
+    for z in (4.72, 6.28):
+        t.tube([shell(-.97 + .097 * i, z) for i in range(21)], .022, BLACKP, 5)
+        for i in range(12):
+            u = -.88 + .16 * i
+            p = shell(u, z + .10)
+            bolt(t, p, (1, u * .6, 0), .028)
+    for s in (-1, 1):
+        for i in range(13):
+            z = 4.2 + .38 * i
+            bolt(t, shell(s * .93, z), (.75, s * .66, 0), .032)
     t.decal("c_speedseat", shell(0, 7.30), (0, 1, 0), (.28, 0, 1), 1.72, bend=True, lift=.03)
     t.decal("c_xxl", shell(0, 6.72), (0, 1, 0), (.28, 0, 1), 1.50, bend=True, lift=.02)
     t.decal("emblem", shell(0, 5.40), (0, 1, 0), (.30, 0, 1), 1.25, bend=True, lift=.02)
@@ -384,7 +432,10 @@ def frame(t):
             w = 2.0 - .55 * (x + 3.25) / 6.3
             for o in (-.24, .24):
                 bolt(t, (x + o, w + .15 - o * .09, 3.24), (0, 1, 0), .055)
-        t.decal("c_wunder", (1.13, 1.775, 3.24), (-1, .087, 0), (0, 0, 1), 1.5, .27)
+        with t.on((1.13, 1.768, 3.24), (-1, .087, 0), (0, 0, 1)):
+            t.plate(rect(-.80, .80, -.15, .15, .03), .016, SUN, e=.005)
+            t.decal("c_wunder", (0, 0, .016), (1, 0, 0), (0, 1, 0), 1.5, .27)
+            t.bolts([(a, b) for a in (-.775, .775) for b in (-.11, .11)], .018, h=.03)
     for x, w in ((-2.3, 1.95), (0, 1.70), (2.25, 1.50)):
         t.box(x - .21, x + .21, -w, w, 3.10, 3.34, ALU, e=.04, solid=False)
     for x in (-1.5, .9):                                    # rails of the seat
@@ -477,7 +528,7 @@ def camp_seat(t):
     clean(t)
     top = 2.90
     with t.at(yaw=180, scale=SCALE), t.at(-MID, 0, -BASE):
-        cushions(t), hard_parts(t), belts(t), wheel(t), pedals(t), frame(t), plumbing(t, top), extras(t)
+        cushions(t), seams(t), hard_parts(t), belts(t), wheel(t), pedals(t), frame(t), plumbing(t, top), extras(t)
         for s in t.sides():
             socket(t, -2.3, 1.90, 3.08)
             nozzle(t, 2.3, 1.48, top)
@@ -489,6 +540,47 @@ def camp_seat(t):
 
 
 # ================================================================== spindle
+def motor(t, n):
+    """upright motor on the +x side of the foot: fins, fan cover with grille, terminal box; its cable goes into the foot"""
+    enamel = S("plastic", (.085, .15, .18), wear=.8)
+    t.plate(soften([(.60, -.30), (1.34, -.30), (1.56, -.12), (1.56, .12), (1.34, .30), (.60, .30)], .08), .05, SUN, e=.012)
+    t.plate(soften([(.30, -.34), (1.16, -.26), (1.16, .26), (.30, .34)], .05), .22, SUN, e=.03, z=.27)
+    with t.at(1.16, 0, 0):
+        for a in (-.9, .9):
+            bolt(t, (.34 * math.cos(a), .34 * math.sin(a), .05), (0, 0, 1), .032)
+        if t.lod == 2:
+            t.turn([(.38, .04), (.38, 1.10), (.28, 1.18)], enamel, 15)
+        else:
+            t.turn([(.27, .04), (.33, .05), (.345, .08), (.345, .20), (.32, .24), (.315, .27)], enamel, 40, caps=False)
+            t.turn([(.31, .20), (.31, 1.0)], enamel.dark(.6), 32, caps=False)
+        t.turn([(.36, .25), (.415, .255), (.425, .27), (.425, .49), (.415, .505), (.36, .51)], SUN, 40, caps=False, smooth=30)        # clamp of the arm
+        for i in range(36 if t.lod == 0 else 0):
+            a = 2 * math.pi * i / 36
+            with t.on((0, 0, 0), (math.cos(a), math.sin(a), 0), (-math.sin(a), math.cos(a), 0)):
+                t.box(.30, .392, -.009, .009, .53, .985, enamel, e=0, skip=("x-",))
+        t.turn([(.36, .97), (.395, .975), (.405, .99), (.405, 1.09), (.395, 1.13), (.37, 1.163), (.335, 1.18), (.30, 1.18), (.29, 1.165), (.29, 1.12), (0, 1.12)], enamel, 40, caps=False, smooth=50, sts=[enamel] * 8 + [BLACKP] * 2)
+        t.turn([(.406, 1.03), (.410, 1.035), (.410, 1.065), (.406, 1.07)], RED, 40, caps=False)
+        for r in (.10, .16, .22, .28) if t.lod == 0 else ():     # grille of the fan
+            t.tube([(x, y, 1.168) for x, y, _ in ring(r, 0, 24)], .008, POLISH, 4, closed=True)
+        for i in range(6):
+            a = math.pi / 3 * i
+            t.rod((0, 0, 1.158), (.31 * math.cos(a), .31 * math.sin(a), 1.158), .009, POLISH, 5)
+            bolt(t, (.34 * math.cos(a + .5), .34 * math.sin(a + .5), 1.178), (0, 0, 1), .014)
+        t.turn([(.06, 1.15), (.06, 1.175), (.045, 1.183), (0, 1.185)], RED, 16, caps=False)
+        # terminal box with lid and cable
+        t.box(-.15, .15, .30, .49, .60, .90, enamel, e=.02)
+        t.box(-.165, .165, .49, .525, .585, .915, SUN, e=.012)
+        for x in (-.135, .135):
+            for z in (.615, .885):
+                bolt(t, (x, .525, z), (0, 1, 0), .012)
+        t.decal("s_24v", (0, .526, .80), (-1, 0, 0), (0, 0, 1), .24)
+        t.decal("c_type", (0, .526, .685), (-1, 0, 0), (0, 0, 1), .20, lift=.005)
+        t.rod((-.07, .41, .61), (-.07, .41, .53), .042, STEEL, 12)
+    a, b = V((.50, .44, .36)), V((.70, .60, .36))
+    t.tube([(1.09, .41, .56), (1.09, .42, .40), (1.06, .52, .20), (.90, .66, .22), b, a], .026, RUBBER, 10, bend=.12)
+    t.rod(a, a.lerp(b, .45), .045, STEEL, 12, e=.006)
+
+
 @model(4.3)
 def camp_spindle(t):
     """threaded spindle of the seat with its motor, 4 m, upright, origin in its middle; the flange at the top fits the three nuts below the seat"""
@@ -503,26 +595,24 @@ def camp_spindle(t):
         for i in range(8):
             a = math.pi / 4 * i + .2
             bolt(t, (.775 * math.cos(a), .775 * math.sin(a), .178), (0, 0, 1), .05)
-        # motor beside it, belt cover between them
-        with t.at(1.16, 0, 0):
-            P = [(.34, .02), (.37, .05), (.37, .16)]
-            for i in range(5):
-                z = .17 + .17 * i
-                P += [(.33, z), (.33, z + .07), (.41, z + .075), (.41, z + .155)]
-            P += [(.37, 1.02), (.37, 1.12), (.30, 1.19), (.10, 1.20)]
-            t.turn(P if t.lod < 2 else [(.40, .02), (.40, 1.12), (.28, 1.20)], IRON, 18, smooth=30)
-            t.turn([(.376, 1.03), (.382, 1.04), (.382, 1.10), (.376, 1.11)], RED, 14, caps=False)
-            t.box(-.15, .15, .30, .52, .45, .80, SUN, e=.03)
-            t.tube([(0, .50, .62), (0, .68, .62), (-.05, .80, .35), (-.20, .84, .07), (-.50, .80, .06)], .05, RUBBER, 8, bend=.15)
-            t.decal("s_24v", (.0, .522, .62), (-1, 0, 0), (0, 0, 1), .26)
-        with t.at(0, 0, .60):
-            o = soften([(.30, -.34), (1.16, -.24), (1.42, -.12), (1.42, .12), (1.16, .24), (.30, .34)], .1)
-            t.plate(o, .22, SUN, e=.03)
-        coil(t, .262, .94, 3.62, .235, ALU, STEEL.but(col=(.60, .58, .54)))
+        for i in range(6):                                  # ribs of the casting
+            a = math.pi / 3 * i + math.pi / 6
+            with t.on((0, 0, 0), (math.cos(a), math.sin(a), 0), (0, 0, 1)):
+                t.plate([(.60, .53), (.70, .50), (.70, .56), (.645, .74), (.52, .87), (.40, .90), (.40, .84)], .05, SUN, z=-.025, e=.012)
+        for s in t.sides():                                 # filler plug for the oil
+            with t.on((0, .645, .60), (-1, 0, 0), (0, -.28, 1)):
+                t.turn([(.075, -.02), (.075, .03), (.06, .04), (.06, .035)], STEEL, 24, caps=False)
+                t.turn([(.055, .03), (.045, .075), (0, .08)], BRASS, 6, caps=False, smooth=0)
+            t.decal("s_oel", (-.20, .59, .68), (-1, -.3, 0), (0, -.5, 1), .22, bend=True, lift=.01)
+        motor(t, n)
+        coil(t, .262, .94, 3.62, .235, POLISH, GREASE)
+        t.turn([(.27, .95), (.36, .955), (.38, .98), (.38, 1.03), (.35, 1.06), (.27, 1.07)], RUBBER, 28, smooth=40)        # wiper at the foot
+        t.turn([(.27, 2.93), (.40, 2.93), (.445, 2.96), (.445, 3.07), (.40, 3.10), (.27, 3.10)], BRASS, 6 if t.lod < 2 else 15, smooth=0)      # six-sided brass nut
         # nut: red wiper ring, barrel, flange that is screwed to the seat
-        t.turn([(.27, 3.10), (.35, 3.12), (.35, 3.23), (.27, 3.25)], RED, 20, smooth=30)
-        nut = [(.30, 3.24), (.42, 3.24), (.45, 3.28), (.45, 3.66), (.58, 3.69), (.605, 3.72), (.605, 3.85), (.58, 3.88), (.44, 3.90), (.40, 3.93), (.40, 4.0)]
+        t.turn([(.27, 3.10), (.34, 3.11), (.35, 3.13), (.35, 3.22), (.34, 3.25), (.27, 3.25)], RED, 28, smooth=40)
+        nut = [(.30, 3.24), (.42, 3.24), (.45, 3.28), (.45, 3.66), (.58, 3.69), (.605, 3.72), (.605, 3.85), (.58, 3.88), (.44, 3.90), (.40, 3.93), (.40, 3.985), (.385, 4.0), (.31, 4.0), (.295, 3.985), (.295, 3.93), (0, 3.93)]
         t.turn(nut if t.lod < 2 else [(.45, 3.24), (.45, 3.66), (.605, 3.72), (.605, 3.85), (.40, 4.0)], SUN, 26, smooth=35)
+        t.turn([(.262, 3.92), (.262, 3.96), (.235, 3.985), (.05, 3.985), (.03, 3.965), (0, 3.965)], POLISH, 28, caps=False, smooth=40)      # upper end of the spindle
         for i in range(6):
             a = math.pi / 3 * i + .5
             bolt(t, (.515 * math.cos(a), .515 * math.sin(a), 3.69), (0, 0, -1), .045)
@@ -537,49 +627,80 @@ def camp_spindle(t):
 def camp_tin(t):
     """oversized bean tin, body 2 m high, origin in its middle, lid rolled up with its key, dented. Lies about or is thrown"""
     clean(t)
-    R, n = .72, (28, 20, 12)[t.lod]
+    R, n = .72, (40, 24, 12)[t.lod]
 
     def body(a, z, lift=0.0):
-        r = R + lift
-        q = (z + .02) / .2323                               # beads in the sheet; the joint of the label lies in a groove
-        if abs(z) < .84:
-            r -= .016 * math.cos(2 * math.pi * q) + .004
+        r, q = R + lift, (abs(z) - .715) / .095
+        if 0 < q < 2:                                       # beads in the sheet, above and below the paper
+            r -= .024 * math.sin(math.pi * q) ** 2
         da = (a - math.radians(-62) + math.pi) % (2 * math.pi) - math.pi        # dent from the last landing
-        g = math.exp(-(da / .30) ** 2 - ((z + .22) / .26) ** 2)
-        r -= .17 * g - .030 * math.exp(-(da / .5) ** 2 - ((z + .22) / .45) ** 2)
+        r -= (.13 if t.lod < 2 else 0) * math.exp(-(da / .36) ** 2 - ((z + .22) / .30) ** 2) - .022 * math.exp(-(da / .6) ** 2 - ((z + .22) / .5) ** 2)
         return (r * math.cos(a), r * math.sin(a), z)
     A = [2 * math.pi * i / n for i in range(n + 1)]
-    skin(t, body, A, [-.92, -.84] + few(t, [-.717 + .0581 * i for i in range(25)], 2, 6) + [.84, .92], lambda a, z: PAPER if -.717 < z < .677 and t.lod < 2 else TIN, 60)
+    Z0, Z1 = -.708, .700                                    # edges of the label
+    bare = lambda a, z: z < -.28 and ((a + math.pi / 2) % math.pi) / math.pi < .19      # noqa: E731, corner torn off
+    bead = few(t, [.715 + .0238 * i for i in range(9)], 2, 8)
+    rows = [-.925] + [-z for z in bead[::-1]] + few(t, [Z0 + (Z1 - Z0) * i / 12 for i in range(13)], 3) + bead + [.925] if t.lod < 2 else [-.925, .925]
+    skin(t, body, A, rows, lambda a, z: PAPER if Z0 < z < Z1 and t.lod < 2 and not bare(a, z) else TIN, 80)
     for m in (-1, 1):                                       # rolled seams at both ends
-        t.turn([(R - .06, m * .93), (R - .03, m * 1.0), (R + .02, m * .995), (R + .032, m * .94), (R, m * .91)][::m], TIN, n, caps=False, smooth=70)
-    t.turn([(0, -.95), (R - .28, -.95), (R - .25, -.935), (R - .06, -.935)][::-1], TIN, n, caps=False)
-    k = n // 2
+        if t.lod == 2:
+            t.turn([(R - .06, m * .93), (R, m * 1.0), (R + .036, m * .92)][::m], TIN, 34, caps=False, smooth=80)
+            continue
+        t.turn([(R - .06, m * .93), (R - .045, m * .975), (R - .02, m * .997), (R + .008, m * .998), (R + .030, m * .98), (R + .036, m * .95), (R + .022, m * .922), (R, m * .91)][::m], TIN, n, caps=False, smooth=80)
+    t.turn([(0, -.95), (R - .28, -.95), (R - .25, -.935), (R - .06, -.935)][::-3 if t.lod else -1], TIN, n, caps=False)
     lift = (.006, .012, .035)[t.lod]
+    zm = (Z0 + Z1) / 2
     for a in (-math.pi / 2, math.pi / 2):
-        for name, z0, z1 in (("bean_lo", -.717, -.02), ("bean_up", -.02, .677)):
-            band(t, name, lambda q, z: body(q, z, lift), a, a + math.pi, z0, z1, k, (12, 6, 2)[t.lod])
-    # contents
-    t.turn([(0, .93), (R * .5, .925), (R - .01, .88)][::-1], SAUCE, n, caps=False)
-    t.turn([(R - .012, .80), (R - .05, .93)][::-1], TIN.dark(.8), n, caps=False)
-    N = 18 if t.lod == 0 else 11
+        for name, z0, z1 in (("bean_lo", Z0, zm), ("bean_up", zm, Z1)):
+            band(t, name, lambda q, z: body(q, z, lift), a, a + math.pi, z0, z1, n // 2, (6, 2, 1)[t.lod])      # the far ones stay below what thin() allows, it would tear the picture
+
+        def curl(u, v):                                     # paper rolled up along the tear
+            k = (.05 + .10 * u, .775 + .17 * u)
+            p, c = V(body(a + math.pi * k[0], Z1 + (Z0 - Z1) * k[1], .008)), .015 + .007 * u + .003 * math.sin(9 * u)
+            o = V((p.x, p.y, 0)).normalized()
+            d = (V((0, 0, -.6)) + o.cross(V((0, 0, 1))) * .8).normalized()
+            return p + d * c * math.sin(4.6 * v) + o * c * (1 - math.cos(4.6 * v))
+        t.grid(curl, 8, 8, CREAM, smooth=80) if t.lod == 0 else None
+    # contents: beans half sunk in sauce
+    t.turn([(0, .985), (.22, .98), (.44, .955), (R - .06, .93), (R - .01, .90)][::-1 if t.lod < 2 else -2], SAUCE, n, caps=False, smooth=80)
+    N = (26, 5, 0)[t.lod]
     for i in range(N):
-        r, a = (R - .14) * math.sqrt((i + .5) / N), i * 2.4
+        r, a = (R - .15) * math.sqrt((i + .5) / N), i * 2.4
         x, y = r * math.cos(a), r * math.sin(a)
         if x < -.12:
             continue
-        with t.at(x, y, .925 + .12 * max(0, 1 - r / .5) + t.rnd.uniform(0, .03), yaw=t.rnd.uniform(0, 360), roll=t.rnd.uniform(-25, 25), pitch=t.rnd.uniform(-20, 20)), t.warp(lambda p: (p.x, p.y + 3.0 * p.x * p.x, p.z)):
-            t.ball((0, 0, 0), .062, BEAN.dark(t.rnd.uniform(.7, 1.3)), 8, squash=(1.75, 1.05, .9))
+        with t.at(x, y, .985 - .10 * (r / R) ** 2 + t.rnd.uniform(0, .025), yaw=t.rnd.uniform(0, 360), roll=t.rnd.uniform(-20, 20), pitch=t.rnd.uniform(-12, 12)), t.warp(lambda p: (p.x, p.y + 3.2 * p.x * p.x, p.z)):
+            t.turn([(.062 * math.sin(q) ** .8 if 0 < k < 6 else 0, -.108 * math.cos(q)) for k, q in [(k, math.pi * k / 6) for k in range(7)]], BEAN.dark(t.rnd.uniform(.8, 1.35)), 10, axis="x", caps=False, smooth=85)
 
-    def drip(u, v):                                         # sauce over the edge
-        z = .55 + .47 * v
-        a = math.radians(24) + (u - .5) * (.13 + .21 * v * v) * min(1, v / .14) ** .5
-        x, y, _ = body(a, min(.9, z), .016 + (.030 if z < .9 else .042) * math.sin(math.pi * u))
-        return (x, y, z)
-    t.grid(drip, 6, 7, SAUCE)
+    def drip(a, low, w, pinch):
+        """sauce that ran over the edge: thin skin, thick drop at its end"""
+        Q = [(R - .13, .93), (R - .06, .985), (R - .01, 1.010), (R + .03, 1.0), (R + .046, .95), (R + .022, .88), (R + .010, .80)]
+        Q += [(R + .010, .80 + (low - .80) * i / 8) for i in range(1, 9)]
+        m = len(Q) - 1
+
+        def f(u, v):
+            i = min(m, round(v * m))
+            p, q = Q[max(0, i - 1)], Q[min(m, i + 1)]
+            d = math.hypot(q[0] - p[0], q[1] - p[1])
+            nr, nz = (p[1] - q[1]) / d, (q[0] - p[0]) / d
+            b = min(1, max(0, (i - 6) / (m - 6)))           # 0..1 along the drop
+            k = (1.7 - .7 * min(1, i / 6)) * (1 - pinch * ease(b / .5) + (pinch + .15) * ease((b - .45) / .35)) * (max(0, 1 - ((b - .80) / .20) ** 2) ** .5 if b > .80 else 1)
+            h = (.018 + .034 * ease((b - .4) / .4)) * (k if b > .80 else 1)
+            c, s = math.cos(math.pi * u), math.sin(math.pi * u)
+            r, z = Q[i][0] + nr * h * s, Q[i][1] + nz * h * s
+            g = a + w * k * c / R
+            if z < .80:
+                e = V(body(g, z))
+                r += math.hypot(e.x, e.y) - R
+            return (r * math.cos(g), r * math.sin(g), z)
+        t.grid(f, 8, m, SAUCE, smooth=85) if t.lod < 2 else None
+    drip(math.radians(63), .18, .062, .45)
+    drip(math.radians(48), .66, .045, .15)
+    drip(math.radians(-20), .74, .050, .05)
     # lid rolled up by a key
     W = lambda x: math.sqrt(max(0, (R - .05) ** 2 - x * x))      # noqa: E731
     x0 = -.28
-    skin(t, lambda x, v: (x, W(x) * (2 * v - 1), .945), few(t, [-R + .05, -.63, -.55, -.42, x0], 2, 2), (0, .25, .5, .75, 1), TIN)
+    skin(t, lambda x, v: (x, W(x) * (2 * v - 1), .945), few(t, [-R + .05, -.63, -.55, -.42, x0], 2, 2), (0, .25, .5, .75, 1), TIN, 80)
     P = []
     for i in range((40, 18, 8)[t.lod] + 1):             # spiral
         a = i / (40, 18, 8)[t.lod] * 2 * math.pi * 2.3
@@ -603,35 +724,113 @@ def striped_edge(t, w, h, b, z):
 
 def mushroom(t, r, z):
     """the button itself on a collar: local z towards the viewer"""
-    t.turn([(r * 1.42, z), (r * 1.42, z + .05), (r * 1.34, z + .08), (r * 1.14, z + .085), (r * 1.10, z + .05), (r * .8, z + .05)], STEEL, 36, caps=False, smooth=35)
-    t.turn([(r * .80, z + .04), (r * .80, z + .12)], BLACKP, 24, caps=False)
-    t.turn([(r * .78, z + .11), (r * .97, z + .115), (r, z + .135), (r, z + .17), (r * .96, z + .20), (r * .84, z + .228), (r * .62, z + .248), (r * .34, z + .258), (0, z + .262)], S("plastic", (.55, .012, .008), wear=0), 36, caps=False, smooth=70)
+    t.turn([(r * 1.44, z), (r * 1.44, z + .035), (r * 1.42, z + .052), (r * 1.37, z + .064), (r * 1.30, z + .068), (r * 1.17, z + .068), (r * 1.12, z + .062), (r * 1.10, z + .05), (r * 1.10, z + .01), (r * .8, z + .01)], POLISH, 56, caps=False, smooth=50)
+    t.turn([(r * 1.10, z + .03), (r * 1.03, z + .055), (r * .96, z + .03), (r * .90, z + .055), (r * .80, z + .05), (r * .80, z + .12)], RUBBER, 36, caps=False, smooth=70)      # rubber bellows
+    t.turn([(r * .78, z + .11), (r * .97, z + .115), (r, z + .135), (r, z + .17), (r * .96, z + .20), (r * .84, z + .228), (r * .62, z + .248), (r * .34, z + .258), (0, z + .262)], S("plastic", (.55, .012, .008), wear=0), 48, caps=False, smooth=70)
+
+
+def slotted(t, x, y, z, r):
+    """round screw head with a slot"""
+    with t.at(x, y, z, yaw=t.rnd.uniform(0, 180)):
+        t.turn([(r, 0), (r, r * .3), (r * .7, r * .55), (0, r * .6)], STEEL, 10, caps=False)
+        t.box(-r * .8, r * .8, -r * .12, r * .12, r * .5, r * .64, BLACKP, e=0) if t.lod == 0 else None
+
+
+def button_back(t):
+    """what nobody should see: folded rim, ribs, housing of the switch, cable box; local z away from the front"""
+    for s in (-1, 1):
+        t.box(min(s * .585, s * .545), max(s * .585, s * .545), -.645, .645, -.005, .045, SUN, e=.008)
+        t.box(-.545, .545, min(s * .645, s * .605), max(s * .645, s * .605), -.005, .045, SUN, e=.008)
+        for y in (-.44, .44):                               # brackets with their screws
+            t.plate(soften([(s * .30, y - .05), (s * .545, y - .05), (s * .545, y + .05), (s * .30, y + .05)], .02), .020, STEEL, z=.030, e=.004)
+            with t.at(s * .36, y, .050):
+                t.bolts([(.0001, 0), (s * .11, 0)], .024, n=6, h=.018)
+    for y in (-.50, .18):
+        t.box(-.545, .545, y - .035, y + .035, -.005, .035, SUN, e=.010)
+    with t.at(0, -.14, 0):
+        t.turn([(.245, -.005), (.245, .030), (.225, .050), (.10, .055), (.10, .075), (.085, .085), (0, .085)], IRON, 36, caps=False, smooth=40)
+        t.bolts([(.20 * math.cos(a), .20 * math.sin(a)) for a in (.4, 1.45, 2.5, 3.54, 4.6, 5.63)], .016, h=.062)
+    t.box(-.20, .16, .27, .52, -.005, .075, S("plastic", (.30, .32, .31), wear=.8), e=.012)
+    t.box(-.21, .17, .26, .53, .072, .084, S("plastic", (.30, .32, .31), wear=.8), e=.005)
+    for x in (-.185, .145):
+        for y in (.285, .505):
+            slotted(t, x, y, .084, .014)
+    t.decal("s_24v", (-.02, .43, .084), (1, 0, 0), (0, 1, 0), .22)
+    t.decal("c_type", (-.02, .345, .084), (1, 0, 0), (0, 1, 0), .18)
+    for x, y, st in ((-.11, -.06, RED), (-.05, -.08, RUBBER), (.05, -.07, BLUE)):          # cables from the box to the switch
+        t.rod((x, .262, .038), (x, .235, .038), .022, STEEL, 10)
+        t.tube([(x, .25, .038), (x * 1.5, .16, .050), (x * 1.4, .06, .068), (x * .4, y, .070)], .012, st, 7, bend=.06)
+    t.tube([(.16, .40, .035), (.28, .40, .035), (.45, .32, .035), (.47, .0, .035), (.47, -.60, .030)], .020, RUBBER, 10, bend=.10)
+    for y in (-.05, -.34):
+        t.box(.435, .505, y - .015, y + .015, -.003, .060, STEEL, e=.004)
+
+
+def cage(t):
+    """wire cage over the button, hinged at its lower edge and folded down; a chain holds it. Somebody has already been here"""
+    hy, hz = -.535, .100
+    for s in (-1, 1):
+        t.box(s * .24 - .055, s * .24 + .055, hy - .055, hy - .010, .043, .060, STEEL, e=.004)      # leaf on the plate, its knuckle, pin
+        t.box(s * .24 - .055, s * .24 + .055, hy - .028, hy - .008, .050, hz, STEEL, e=.004)
+        for k in (-1, 0, 1):
+            t.rod((s * .24 + k * .040 - .018, hy, hz), (s * .24 + k * .040 + .018, hy, hz), .021, STEEL if k else SUN, 12, e=.003)
+    with t.on((0, hy, hz), (1, 0, 0), (0, -.10, 1)):        # lying open: local y away from the wall, local z up
+        for s in (-1, 1):
+            t.box(s * .24 - .018, s * .24 + .018, .005, .05, -.008, .008, SUN, e=.003)
+        loop = lambda w, a, b, z: [(-w, a, z), (w, a, z), (w, b, z), (-w, b, z)]      # noqa: E731
+        t.tube(loop(.33, .045, .60, 0), .016, SUN, 8, bend=.06, closed=True)
+        for x in (-.22, -.11, 0, .11, .22):
+            t.tube([(x, .045, 0), (x, .065, -.11), (x, .58, -.11), (x, .60, 0)], .009, SUN, 6, bend=.05)
+        for y in (.16, .27, .38, .49):
+            t.tube([(-.33, y, 0), (-.31, y, -.11), (.31, y, -.11), (.33, y, 0)], .009, SUN, 6, bend=.05)
+        t.box(-.04, .04, .600, .665, -.006, .006, STEEL, e=.003)        # hasp with an open padlock
+        t.box(-.035, .035, .628, .652, -.095, -.040, BRASS, e=.006)
+        t.tube([(-.020, .640, -.045), (-.020, .640, .020), (.020, .640, .020), (.020, .640, -.018)], .0065, POLISH, 7, bend=.018)
+    a, b = V((.47, -.20, .055)), V((.335, hy - .035, hz + .33))      # chain from the plate to the rim of the cage
+    bolt(t, (a.x, a.y, .045), (0, 0, 1), .022)
+    n = (16, 6, 2)[t.lod]
+    P = [a.lerp(b, i / n) - V((0, .10 * math.sin(math.pi * i / n), 0)) for i in range(n + 1)]
+    for i, (p, q) in enumerate(zip(P[:-1], P[1:])):
+        if t.lod:
+            t.rod(p, q, .008, STEEL, 4)
+            continue
+        d, side = (q - p).normalized(), V((1, 0, 0)) if i % 2 else V((0, 1, 0))
+        w, L = d.cross(side).normalized() * .011, (q - p).length / 2 + .005
+        t.tube([(p + q) / 2 + d * L * math.cos(k) + w * math.sin(k) for k in [math.pi / 4 * (h + .5) for h in range(8)]], .0045, STEEL, 4, closed=True)
 
 
 @model(1.9)
 def camp_button(t):
-    """big red button on a striped wall plate, 1.2 x 1.32 m, back at x = 0; its cage hangs open. For the command post or a bunker"""
+    """big red button on a striped wall plate, 1.2 x 1.32 m, back at x = 0 (ribs and cables stick 9 cm into the wall); its cage is folded down. For the command post or a bunker"""
     clean(t)
     with t.on((0, 0, 0), (0, 1, 0), (0, 0, 1)):             # local x to the right, y up, z off the wall
         t.plate(rect(-.60, .60, -.66, .66, .05), .045, SUN, e=.012)
         striped_edge(t, 1.14, 1.26, .13, .045)
-        t.bolts([(a * .535, b * .595) for a in (-1, 1) for b in (-1, 1)], .032)
-        t.plate(rect(-.42, .42, -.49, .21, .06), .09, IRON, e=.02, z=.045)
+        for a in (-1, 1):
+            for b in (-1, 1):
+                bolt(t, (a * .535, b * .595, .046), (0, 0, 1), .026)
+        t.plate(rect(-.42, .42, -.49, .21, .06), .09, IRON.but(col=(.15, .16, .165)), e=.02, z=.045)
         with t.at(0, -.14, 0):
             mushroom(t, .225, .135)
-        t.plate(rect(-.40, .40, .255, .625, .03), .018, WHITE, e=.006, z=.062)
-        for a in (-.36, .36):
-            t.rod((a, .44, .044), (a, .44, .064), .03, STEEL, 8)
-        t.decal("c_druecken", (0, .44, .081), (1, 0, 0), (0, 1, 0), .72)
-        # cage over the button, swung down: somebody has already been here
-        for s in (-1, 1):
-            t.rod((s * .30, -.505, .15), (s * .40, -.505, .15), .022, STEEL, 8)
-            t.box(min(s * .345, s * .375), max(s * .345, s * .375), -.53, -.48, .125, .15, STEEL, e=.006)
-        with t.at(0, -.505, .15, roll=-38):
-            t.tube([(-.33, 0, 0), (-.33, .02, .36), (.33, .02, .36), (.33, 0, 0)], .016, SUN, 7, bend=.08)
-            for x in (-.165, 0, .165):
-                t.tube([(x, .0, .0), (x, .02, .36)], .010, SUN, 6)
-            t.tube([(-.33, .01, .18), (.33, .01, .18)], .010, SUN, 6)
+            for i in range(8):
+                a = math.pi / 4 * i + .2
+                slotted(t, .278 * math.cos(a), .278 * math.sin(a), .202, .011)
+        for a in (-.375, .375):
+            for b in (-.445, .165):
+                slotted(t, a, b, .135, .018)
+        with t.at(-.345, .03, .135):                        # lamp: ready
+            t.turn([(.036, 0), (.036, .012), (.029, .016), (.027, .012)], POLISH, 20, caps=False)
+            t.turn([(.028, .010), (.026, .030), (.016, .040), (0, .043)], LAMPR, 20, caps=False)
+        t.plate(rect(-.40, .40, .255, .625, .03), .018, WHITE.but(sl="plastic"), e=.006, z=.062)
+        t.plate(rect(-.385, .385, .270, .610, .022), .004, RED.but(sl="plastic"), e=0, z=.079, holes=[rect(-.370, .370, .285, .595, .016)])
+        for a in (-.33, .33):
+            for b in (.30, .58):
+                t.rod((a, b, .044), (a, b, .064), .02, STEEL, 8)
+        t.decal("c_nicht", (0, .520, .080), (1, 0, 0), (0, 1, 0), .32, lift=.0015)
+        t.decal("c_druecken", (0, .370, .080), (1, 0, 0), (0, 1, 0), .66, lift=.0015)
+        cage(t)
+    with t.on((0, 0, 0), (0, -1, 0), (0, 0, 1)):
+        button_back(t)
+    t.solid([(x, y, z) for x in (0, .25) for y in (-.6, .6) for z in (-.66, .66)])
 
 
 # ================================================================== lever
@@ -658,36 +857,70 @@ def fan(a0, a1, r, n):
     return [(r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
 
-def warning(t, x, z):
-    """sign on two stalks in front of the lever, leaning back"""
-    for s in (-.19, .19):
-        t.tube([(x, s, .03), (x, s, z - .10), (x - .02, s, z)], .011, STEEL, 7, bend=.03)
-    with t.on((x + .005, 0, z), (0, 1, 0), (-.25, 0, 1)):
+def warning(t, x, y, z):
+    """sign on a post beside the lever, held by an arm on the base plate"""
+    t.box(x - .05, x + .05, .16, y + .07, .035, .049, SUN, e=.004)
+    for q in (.20, .26):
+        bolt(t, (x, q, .049), (0, 0, 1), .014)
+    t.rod((x, y, .045), (x, y, .075), .045, SUN, 16, r2=.030)
+    t.tube([(x, y, .05), (x, y, z + .08)], .019, STEEL, 12)
+    with t.on((x + .030, y, z), (0, 1, 0), (-.16, 0, 1)):
+        for v in (-.07, .07):
+            t.box(-.045, .045, v - .014, v + .014, -.050, -.002, STEEL, e=.004)
         t.plate(rect(-.31, .31, -.15, .15, .025), .012, SUN, e=.004)
-        t.decal("c_ziehen", (0, 0, .012), (1, 0, 0), (0, 1, 0), .60, .275, lift=.003)
+        t.plate(rect(-.295, .295, -.135, .135, .018), .004, BLACKP, e=0, z=.011, holes=[rect(-.285, .285, -.125, .125, .013)])
+        t.decal("c_auf", (0, .070, .012), (1, 0, 0), (0, 1, 0), .46, lift=.0015)
+        t.decal("c_ziehen", (0, -.045, .012), (1, 0, 0), (0, 1, 0), .48, lift=.0015)
+        for a in (-.255, .255):
+            bolt(t, (a, .0, .012), (0, 0, 1), .010)
 
 
 @model(1.6)
 def camp_lever(t):
     """red floor lever in a toothed quadrant on a base plate, 1.4 m high, sign towards +x. For the command post or a bunker"""
     floor_plate(t, .96, .62)
+    cast = S("plastic", (.065, .125, .115), wear=.8)
     with t.at(0, 0, .15):
-        n = (14, 7, 4)[t.lod]
-        slot = fan(52, 128, .50, n) + fan(128, 52, .435, n)
+        n = (18, 7, 4)[t.lod]
+        pol = lambda r, a: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))      # noqa: E731
+        slot = fan(50, 130, .50, n) + fan(130, 50, .435, n)
+        web = fan(38, 142, .575, n) + [pol(.17, 168), (-.15, -.10), (.15, -.10), pol(.17, 12)]
+        k = 48 if t.lod == 0 else 16
         teeth = []
-        for i in range(25 if t.lod == 0 else 9):
-            a = 140 - 100 * i / (24 if t.lod == 0 else 8)
-            teeth += [((.60 if i % 2 else .578) * math.cos(math.radians(a)), (.60 if i % 2 else .578) * math.sin(math.radians(a)))]
-        o = teeth + [(.13, -.10), (-.13, -.10)]
-        for s in t.sides():
-            t.prism(o, .035, .055, IRON, e=.005, holes=[slot[::-1]])
-            t.prism([(-.24, -.115), (.24, -.115), (.24, -.095), (.12, -.07), (-.12, -.07), (-.24, -.095)], .035, .20, IRON, e=.006)
-            for x in (-.17, .17):
-                bolt(t, (x, .13, -.085), (0, 0, 1), .020)
-        t.rod((0, -.085, 0), (0, .085, 0), .045, STEEL, 14, e=.008)
-        t.box(-.19, .19, -.061, -.055, .19, .255, WHITE, e=.002)
-        t.decal("c_scale", (0, -.061, .2225), (1, 0, 0), (0, 0, 1), .37, .058, lift=.002)
-        with t.at(pitch=-24):
+        for i in range(k // 2):                             # hooked teeth with a flat top
+            a, w = 141 - 102 * i / (k // 2), 102 / (k // 2)
+            teeth += [pol(.590, a), pol(.622, a - .30 * w), pol(.622, a - .55 * w), pol(.590, a - .80 * w)]
+        for _ in t.sides():
+            t.prism(web, .035, .058, cast, e=.006, holes=[slot[::-1]])
+            rim = inset(web, .035)                          # cast rim, ribs, hub
+            t.prism(web[n + 1:] + [web[0], rim[0]] + rim[:n:-1] + [rim[n], web[n]], .056, .078, cast, e=.007)
+            for a in (76, 104):
+                p, q, w = pol(.10, a), pol(.425, a), pol(.011, a - 90)
+                t.prism([(p[0] + w[0], p[1] + w[1]), (q[0] + w[0], q[1] + w[1]), (q[0] - w[0], q[1] - w[1]), (p[0] - w[0], p[1] - w[1])], .056, .072, cast, e=.005)
+            t.prism(teeth + fan(39, 141, .515, n), .056, .076, POLISH, e=.004)          # toothed segment, screwed on
+            for a in (46, 68, 90, 112, 134):
+                x, z = pol(.552, a)
+                bolt(t, (x, .076, z), (0, 1, 0), .013)
+            for name, a, st in (("c_aus", 118, GREEN), ("c_an", 90, SUN), ("c_oh", 62, RED)):      # each at its position of the lever
+                x, z = pol(.365, a)
+                u, v = V((math.sin(math.radians(a)), 0, -math.cos(math.radians(a)))), V((math.cos(math.radians(a)), 0, math.sin(math.radians(a))))
+                with t.on((x, .058, z), -u, v):
+                    t.plate(rect(-.083, .083, -.052, .052, .006), .009, st.but(sl="plastic"), e=.002)
+                    t.decal(name, (0, 0, .009), (1, 0, 0), (0, 1, 0), .160, .099, lift=.002)
+                x, z = pol(.428, a)
+                t.prism([pol(.420, a), pol(.436, a + 1.3), pol(.436, a - 1.3)], .057, .064, LAMPO, e=0)
+            t.turn([(.095, .056), (.095, .082), (.080, .092), (.055, .094)], cast, 28, axis="y", caps=False, smooth=40)
+            t.turn([(.055, .088), (.055, .104), (.046, .112), (0, .113)], POLISH, 24, axis="y", caps=False, smooth=40)
+            for i in range(6):
+                a = math.pi / 3 * i
+                bolt(t, (.074 * math.cos(a), .092, .074 * math.sin(a)), (0, 1, 0), .007)
+            t.turn([(.10, .0585), (.135, .0587)], GREASE, 20, axis="y", caps=False, arc=(140, 290))           # grease pressed out of the hub
+            t.prism([(-.26, -.115), (.26, -.115), (.26, -.095), (.13, -.06), (-.13, -.06), (-.26, -.095)], .035, .20, cast, e=.006)
+            for x in (-.19, .19):
+                bolt(t, (x, .14, -.085), (0, 0, 1), .020)
+        t.rod((0, -.085, 0), (0, .085, 0), .045, STEEL, 20, e=.008)
+        with t.at(pitch=-28):
             handle(t, 1.34, .034)
-            t.box(-.012, .012, -.056, .056, .445, .49, STEEL, e=.003)
-    warning(t, .37, .235)
+            t.box(-.012, .012, -.066, .066, .445, .49, POLISH, e=.003)
+            t.box(.045, .085, -.082, .082, .610, .640, POLISH, e=.005)        # catch, lies in the teeth
+    warning(t, -.30, .56, .60)

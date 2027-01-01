@@ -49,9 +49,9 @@ def draw(d, name, x, y, w, h, font):
         d.text((x + w / 2, y + .26 * h), "IM MANÖVER", font=font(int(h * .105)), fill=W, anchor="mm")
         d.text((x + w / 2, y + .92 * h), "BAND 14", font=font(int(h * .10)), fill=W, anchor="mm")
     elif name == "zahn":                                       # smile
-        d.arc((x + .08 * w, y - .30 * h, x + .92 * w, y + .72 * h), 15, 165, fill=K, width=12)
+        d.arc((x + .08 * w, y - .30 * h, x + .92 * w, y + .72 * h), 15, 165, fill=K, width=24)
         for s in (-1, 1):
-            oval(.5 + s * .18, .22, .06, .10, fill=K)
+            oval(.5 + s * .18, .22, .085, .13, fill=K)
     elif name == "tempo5":                                      # speed limit: 5, with a tortoise below
         d.text((x + .5 * w, y + .36 * h), "5", font=font(int(h * .62)), fill=K, anchor="mm")
         d.chord((x + .24 * w, y + .66 * h, x + .70 * w, y + 1.06 * h), 180, 360, fill=K)

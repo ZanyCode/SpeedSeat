@@ -4,11 +4,16 @@ import math
 import numpy as np
 from PIL import Image, ImageDraw
 
+# the order matters: textures.py rubs all markings off with one big noise, and letters that have to stay whole lie where it is calm
 ROWS = [
-    (176, [("bean_up", 560, "@bean_up", None, None), ("bean_lo", 560, "@bean_lo", None, None), ("lace", 192, "@lace", None, None), ("c_ziehen", 384, "@ziehen", None, None), ("c_druecken", 352, "@druecken", None, None)]),
-    (80, [("c_wunder", 448, "WUNDERWAFFE Nr. 1", "k", "y"), ("c_brause", 448, "TREIBSTOFF: BRAUSE", "r", "w"), ("c_scale", 512, "@scale", None, None), ("c_xxl", 192, "XXL", "y", None), ("c_speedseat", 448, "SPEEDSEAT", "y", None)]),
+    (176, [("c_auf", 256, "@auf", None, None), ("lace", 192, "@lace", None, None), ("bean_up", 512, "@bean_up", None, None), ("c_xxl", 192, "XXL", "y", None), ("c_speedseat", 384, "@speedseat", None, None),
+           ("bean_lo", 512, "@bean_lo", None, None)]),
+    (80, [("c_druecken", 256, "@druecken", None, None), ("c_brause", 384, "TREIBSTOFF: BRAUSE", "r", "w"), ("c_aus", 128, "@aus", None, None), ("c_an", 128, "@an", None, None), ("c_nicht", 128, "@nicht", None, None), ("c_wunder", 384, "WUNDERWAFFE Nr. 1", "k", "y"),
+          ("c_type", 128, "@type", None, None), ("c_ziehen", 256, "@ziehen", None, None), ("c_oh", 128, "@oh", None, None)]),
 ]
 RED, CREAM, BLACK, YEL = (158, 26, 20, 255), (236, 222, 184, 255), (26, 24, 20, 255), (240, 178, 36, 255)
+
+LINES = {"nicht": ("NICHT", RED), "druecken": ("DRÜCKEN!", RED), "auf": ("AUF KEINEN FALL", BLACK), "ziehen": ("ZIEHEN!", BLACK), "speedseat": ("SPEEDSEAT", YEL)}
 
 
 def text(d, cx, cy, w, h, s, font, fill, edge=None, e=0):
@@ -55,7 +60,7 @@ def label(w, h, font):
     d.chord((bx - w * .18, by - h * .24, bx + w * .18, by + h * .17), 0, 180, fill=(74, 80, 46, 255), outline=BLACK, width=8)
     d.rounded_rectangle((bx - w * .195, by - h * .055, bx + w * .195, by - h * .010), 14, fill=(98, 104, 62, 255), outline=BLACK, width=7)
     text(d, bx, by + h * .065, w * .20, h * .06, "FÜR HELDEN", font, CREAM)
-    text(d, bx + w * .02, h * .895, w * .34, h * .055, "1 PORTION = 1 KOMPANIE", font, CREAM)
+    text(d, w * .625, h * .895, w * .33, h * .055, "1 PORTION = 1 KOMPANIE", font, CREAM)
     # the proud bean: cape, body, arms on the hips, face, helmet
     s = h * .222
     d.polygon([(cx - s * .2, cy - s * .45), (cx + s * .45, cy - s * .35), (cx + s * 1.25, cy + s * 1.0), (cx + s * .72, cy + s * .86), (cx + s * .35, cy + s * 1.08)], fill=YEL, outline=BLACK, width=8)
@@ -75,6 +80,10 @@ def label(w, h, font):
     d.pieslice((cx - s * .68, hy - s * .74, cx + s * .74, hy + s * .74), 180, 360, fill=(92, 98, 50, 255), outline=BLACK, width=10)
     d.rounded_rectangle((cx - s * .82, hy - s * .09, cx + s * .88, hy + s * .07), 18, fill=(70, 76, 38, 255), outline=BLACK, width=8)
     text(d, cx + s * .03, hy - s * .38, s * .5, s * .36, "1", font, YEL, BLACK, 5)
+    # the corner at the seam is torn off down to the tin
+    tear = [(0, .70), (.022, .725), (.030, .765), (.060, .785), (.066, .83), (.098, .85), (.112, .895), (.142, .925), (.150, .97), (.17, 1.01)]
+    d.polygon([(0, 1.02 * h)] + [(x * w + 16, y * h - 12) for x, y in tear], fill=(226, 212, 176, 255))
+    d.polygon([(-2, 1.02 * h)] + [(x * w - 2, y * h) for x, y in tear], fill=(0, 0, 0, 0))
     return im
 
 
@@ -96,13 +105,14 @@ def draw(d, name, x, y, w, h, font):
         a = np.asarray(im, np.float32).copy()
         a[..., :3] *= (.92 / (.80 + .28 * n))[..., None]
         d._image.paste(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA"), (x, y))
-    elif name in ("druecken", "ziehen"):
-        bg, ink = ((232, 226, 206, 255), RED) if name == "druecken" else (YEL, BLACK)
-        d.rectangle((x, y, x + w - 1, y + h - 1), fill=bg)
-        d.rounded_rectangle((x + 14, y + 14, x + w - 15, y + h - 15), 20, outline=ink, width=9)
-        rows = (("NICHT", .31, .30), ("DRÜCKEN!", .67, .32)) if name == "druecken" else (("AUF KEINEN FALL", .28, .20), ("ZIEHEN!", .65, .40))
-        for s, q, k in rows:
-            text(d, cx, y + h * q, w * .84, h * k, s, font, ink)
+    elif name in LINES:
+        t, ink = LINES[name]
+        text(d, cx, cy, w * .96, h * .84, t, font, ink, ink, 2 if name == "speedseat" else 0)
+    elif name == "type":                                   # type plate of a motor
+        d.rectangle((x, y, x + w - 1, y + h - 1), fill=(176, 172, 156, 255))
+        d.rectangle((x + 6, y + 6, x + w - 7, y + h - 7), outline=BLACK, width=4)
+        for i, t in enumerate(("TYP OMA 3", "24 V · 2 PS", "NICHT ÖLEN")):
+            text(d, cx, y + h * (.25 + .25 * i), w * .84, h * .17, t, font, BLACK)
     elif name == "lace":                                   # crocheted doily: rings, spokes and scallops, everything between is open
         r, c = h * .485, (236, 232, 218, 255)
         for i in range(24):
@@ -117,9 +127,9 @@ def draw(d, name, x, y, w, h, font):
             a = 2 * math.pi * i / 8
             px, py = cx + r * .17 * math.cos(a), cy + r * .17 * math.sin(a)
             d.ellipse((px - r * .08, py - r * .08, px + r * .08, py + r * .08), fill=c)
-    elif name == "scale":                                  # scale of the lever
-        d.rectangle((x, y, x + w - 1, y + h - 1), fill=(232, 226, 206, 255))
-        for i, (s, c, t) in enumerate((("AUS", (60, 96, 52, 255), CREAM), ("AN", YEL, BLACK), ("OH NEIN", RED, CREAM))):
-            q = x + w * (.012 + .329 * i)
-            d.rectangle((q, y + 10, q + w * .318, y + h - 11), fill=c)
-            text(d, q + w * .159, cy, w * .27, h * .46, s, font, t)
+    else:                                                  # positions of the lever
+        rows, c, t = {"aus": (("AUS",), (44, 92, 42, 255), CREAM), "an": (("AN",), YEL, BLACK), "oh": (("OH", "NEIN!"), (176, 24, 18, 255), CREAM)}[name]
+        d.rectangle((x, y, x + w - 1, y + h - 1), fill=CREAM)
+        d.rectangle((x + 8, y + 8, x + w - 9, y + h - 9), fill=c)
+        for i, r in enumerate(rows):
+            text(d, cx, y + h * (i + .5 if len(rows) == 1 else .30 + .40 * i), w * .80, h * (.58 if len(rows) == 1 else .32), r, font, t)

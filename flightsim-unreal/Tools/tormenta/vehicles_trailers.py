@@ -1,10 +1,12 @@
 """Trailers of the camp: field kitchen, drinking water, searchlight, boats. Origin on the ground under the axle; towing eye in front at 0.90 m."""
 import math
 
+import bpy
+
 from kit import (BLACKP, CAMO, CANVAS, DARK, GLASS, LAMP, LAMPO, LAMPR, OLIVE, RED, RUBBER, S, STEEL, TREAD, WHITE, WOOD, YELLOW, inset, model, rect,
                  soften)
-from vehicles_landing import inflatable
-from vehicles_lorry import BRASS, HOOP, MAHOGANY, OAK, ROPE, STICK, _sq, bucket, coil, duck, jerrycan, ladder, manhole, tank, tyre
+from vehicles_landing import WEB, inflatable, lash, webbing
+from vehicles_lorry import BRASS, HOOP, MAHOGANY, OAK, ROPE, STICK, _sq, bucket, coil, duck, jerrycan, ladder, manhole, oval, tank, tyre
 
 IRON = S("steel", (.20, .195, .185), wear=0)
 TIN = S("steel", (.62, .61, .58), wear=0)
@@ -62,7 +64,11 @@ def chassis(t, x0, x1, b, z, axles=(0,), r=.42, y=.86, w=.24, eye=2.5, guards=Tr
     with t.at(eye - .52, .0, 0):                                      # support wheel with crank
         t.rod((0, 0, .24), (0, 0, 1.10), .030, STEEL, 9)
         t.rod((0, 0, .62), (0, 0, 1.02), .040, CAMO, 10)
-        t.tube([(0, 0, 1.10), (0, .0, 1.14), (.12, 0, 1.14), (.12, 0, 1.22)], .010, STEEL, 5)
+        t.rod((0, 0, 1.08), (0, 0, 1.15), .020, DARK, 8)               # crank
+        t.box(-.02, .13, -.016, .016, 1.125, 1.145, STEEL, e=.003)
+        t.rod((.115, 0, 1.14), (.115, 0, 1.24), .016, BLACKP, 8)
+        q = (eye - .52 - x1 + .10) / (eye - .20 - x1)                   # clamp between the arms of the drawbar
+        t.box(-.06, .06, *(s * (b - .03 + (.09 - b) * q) for s in (-1, 1)), z - .08 + (.96 - z) * q, z - .02 + (.96 - z) * q, DARK, e=.006)
         for q in (-1, 1):
             t.box(-.02, .02, q * .05 - .006, q * .05 + .006, .09, .30, DARK, e=0)
         with t.at(0, 0, .13):
@@ -117,9 +123,13 @@ def stove_door(t, w=.36, h=.26, glow=True):
     """cast door in the xy plane, origin in its middle"""
     t.plate(rect(-w / 2 - .03, w / 2 + .03, -h / 2 - .03, h / 2 + .03, .04), .014, IRON, e=.005, back=False)
     t.plate(rect(-w / 2, w / 2, -h / 2, h / 2, .03), .026, IRON.dark(.7), e=.007, z=.012, back=False)
-    for i in range(4):
-        x = -w * .30 + w * .20 * i
-        t.box(x - .012, x + .012, -h * .32, -h * .05, .036, .040, LAMPO if glow else BLACKP, e=0)
+    slots = [rect(x - .014, x + .014, -h * .36, h * .02, .012, 2) for x in [-w * .30 + w * .20 * i for i in range(4)]]
+    t.plate(rect(-w / 2 + .03, w / 2 - .05, -h * .42, h * .08, .02), .012, IRON, e=.003, z=.038, holes=slots, back=False, inner=BLACKP)
+    t.box(-w * .36, w * .36, -h * .37, h * .03, .037, .0385, S("rust", (.05, .012, .004), shade=.5), e=0)
+    for i in range(9 if glow and t.lod == 0 else 0):                  # embers behind the grate: uneven, brightest below
+        q = (i * .618) % 1
+        t.ball((-w * .30 + w * .20 * (i % 4), -h * .32 + h * .22 * (i // 4) * q, .039), .012 + .006 * q, LAMPO if i % 3 else LAMPR, 6, squash=(1, 1.3, .35))
+    t.decal("grime", (-w * .05, h * .24, .0385), (1, 0, 0), (0, 1, 0), w * .8, h * .5)
     for y in (-h * .3, h * .3):
         t.rod((-w / 2 - .01, y - .03, .03), (-w / 2 - .01, y + .03, .03), .012, IRON, 7)
     t.tube([(w * .36, .0, .038), (w * .36, 0, .075), (w * .36 + .09, .03, .075)], .008, IRON, 5)
@@ -235,32 +245,44 @@ def field_kitchen(t):
             t.ball((-.06 + .05 * (i % 3), -.05 + .09 * (i // 3), .28 + .015 * (i % 2)), .036, S("plastic", (.36, .24, .11), wear=0), 7, squash=(1.2, .9, .8))
     # roof of canvas on four poles
     X0, X1, Y, H, E = -1.42, 1.22, 1.12, 2.62, 2.18
+    BAR = STEEL.but(col=(.32, .31, .28))
     for s in t.sides():
         for x in (X0, X1):
             t.rod((x, .58, Z - .03), (x, .58, Z + .25), .026, CAMO, 8)
             t.tube([(x, .58, Z + .1), (x, .58, 1.55), (x, Y, E)], .018, STEEL.but(col=(.32, .31, .28)), 7, bend=.20)
+        t.tube([(X0, Y, E - .01), (X1, Y, E - .01)], .016, BAR, 7)
         n = 7
-        for i in range(n):
-            w = (X1 - X0) / n
-            o = [(0, 0), (0, -.10), (w * .25, -.15), (w * .5, -.165), (w * .75, -.15), (w, -.10), (w, 0)]
-            with t.on((X1 - w * i, Y + .01, E - .035 * math.sin(math.pi * (i + .5) / n)), (-1, 0, 0), (0, 0, 1)):
-                t.plate(o, .008, (CANVAS, S("canvas", (.48, .22, .05), wear=0))[i % 2], e=0, z=-.004)
+        for i in range(n):                                            # valance: each flap hangs a little differently
+            w, q = (X1 - X0) / n, t.rnd.uniform(-.02, .06)
+            t.grid(lambda u, v: (X0 + w * (i + u), Y + .016 + (q + .025 * math.sin(6 * u + i)) * v * v, E + .005 - v * (.085 + .075 * math.sin(math.pi * u) ** .8)), 8, 4,
+                   (CANVAS, S("canvas", (.48, .22, .05), wear=0))[i % 2], smooth=70, thick=.005)
 
-    def roof(u, v, k=0.0):
+    def roof(u, v, k=0.0):                                            # sags between its three hoops, folds run from the ridge to the eaves
         y = 2 * v - 1
         x = X0 + (X1 - X0) * u
-        return (x, Y * y, E + (H - E) * (1 - abs(y) ** 1.25) - .055 * math.sin(math.pi * u) * (.3 + abs(y)) - .04 * math.sin(math.pi * abs(y)) - k)
-    t.grid(roof, 10, 16, CANVAS, smooth=70)
-    t.grid(lambda u, v: roof(u, 1 - v, (.012, .03, .09)[t.lod]), 8, 10, CANVAS.dark(.6), smooth=70)
-    for x in (X0, X1):
-        t.tube([(x, Y * (i / 8 - 1), roof(0, i / 16)[2] - .02) for i in range(17)], .016, STEEL.but(col=(.32, .31, .28)), 6)
-    t.tube([(X0, 0, H - .02), (X1, 0, H - .02)], .016, STEEL.but(col=(.32, .31, .28)), 6)
+        free = abs(math.sin(2 * math.pi * u)) * (1 - abs(y) ** 8)
+        sag = free * (.055 + .030 * math.sin(math.pi * abs(y))) + .012 * free * math.sin(31 * u + 3 * y * abs(y)) + .05 * math.sin(math.pi * abs(y)) * (.6 + .4 * math.cos(4 * math.pi * u))
+        return (x, Y * y, E + (H - E) * (1 - abs(y) ** 1.25) - sag - k)
+    t.grid(roof, 28, 20, CANVAS, smooth=70)
+    t.grid(lambda u, v: roof(u, 1 - v, (.012, .03, .09)[t.lod]), 16, 12, CANVAS.dark(.6), smooth=70)
+    for x in (X0, (X0 + X1) / 2, X1):
+        t.tube([(x, Y * (i / 8 - 1), roof(0, i / 16)[2] - .02) for i in range(17)], .016, BAR, 6)
+    for u in (.245, .495, .745):                                      # seams of the lengths of cloth
+        t.grid(lambda a, b: tuple(p + q for p, q in zip(roof(u + .010 * a, b), (0, 0, .004))), 1, 20, CANVAS.dark(.75), smooth=70)
+    for s in t.sides():                                               # lashed to the front and back hoops
+        for x in (X0 - .004, X1 + .004):
+            for i in range(0 if t.lod else 5):
+                z_ = roof(0, .56 + .09 * i)[2]
+                t.tube([(x + .02 * math.cos(a) * (1 if x > 0 else -1), Y * (.12 + .18 * i), z_ - .012 + .030 * math.sin(a)) for a in [math.pi / 4 * j for j in range(8)]], .005, ROPE, 4, closed=True)
+    t.tube([(X0, 0, H - .03), (X1, 0, H - .03)], .016, BAR, 6)
     with t.at(.83, 0, H - .04):                                       # sheet where the hot pipe goes through
         t.turn([(.27, -.03), (.27, .02), (.10, .09)], HOOP, 16, caps=False)
-    with t.at(X1 - .02, .60, 1.50):                                   # menu
-        with t.on((.0, .0, 0), (.25, 1, 0), (0, 0, 1)):
-            t.plate(rect(-.02, .56, -.16, .16, .01), .018, WOOD, e=.005)
-            t.decal("w_menu", (.27, 0, .019), (1, 0, 0), (0, 1, 0), .52, .27)
+    with t.at(X1 + .035, .50, 1.42):                                  # menu, clamped to the front of the pole
+        with t.on((.0, .0, 0), (.10, 1, 0), (0, 0, 1)):
+            t.plate(rect(-.04, .76, -.21, .21, .015), .020, WOOD, e=.005)
+            t.decal("w_menu", (.36, 0, .021), (1, 0, 0), (0, 1, 0), .72, .36)
+            for y in (-.10, .10):
+                t.box(.05, .13, y - .012, y + .012, -.06, .002, DARK, e=.003)
     with t.on((X0 - .006, 0, E - .02), (0, -1, 0), (0, 0, 1)):        # name board at the back
         t.plate(rect(-.80, .80, -.10, .10, .02), .02, CAMO, e=.005)
         t.decal("w_gulasch", (0, 0, .021), (1, 0, 0), (0, 1, 0), 1.45)
@@ -290,6 +312,23 @@ def spoked(t, x, y, r, side):
             t.turn([(.10, q - .014), (.106, q - .012), (.106, q + .012), (.10, q + .014)], IRON, 14, axis="y", caps=False)
 
 
+def lettering(t, text, x0, side, radius, w, h):
+    """raised letters round a barrel along x: middle at x0, on the side +y or -y, w long and h high"""
+    cu = bpy.data.curves.new("letters", "FONT")
+    cu.body, cu.align_x, cu.align_y, cu.extrude, cu.resolution_u = text, "CENTER", "CENTER", .05, 2
+    ob = bpy.data.objects.new("letters", cu)
+    bpy.context.collection.objects.link(ob)
+    bpy.context.view_layer.update()
+    kx, ky = w / ob.dimensions.x, h / ob.dimensions.y
+
+    def lay(p):
+        x = x0 - side * p.x * kx
+        r, a = radius(x) + p.z * .14, p.y * ky / radius(x)
+        return (x, side * r * math.cos(a), r * math.sin(a))
+    with t.warp(lay):
+        t.take(ob, S("paint", (.74, .56, .22), wear=.2), smooth=30)
+
+
 @model(4.6)
 def field_kitchen_b(t):
     """the real goulash cannon: an old gun carriage with a stove for a breech and the barrel for a chimney; 2.9 m high"""
@@ -307,6 +346,8 @@ def field_kitchen_b(t):
     with t.at(2.57, 0, .90):
         t.tube([(.075 * math.cos(a), .075 * math.sin(a), 0) for a in [math.pi / 6 * i for i in range(12)]], .024, DARK, 7, closed=True)
         t.rod((-.40, 0, 0), (-.07, 0, 0), .040, DARK, 10)
+    for x, y, z_ in ((1.62, .36, .73), (2.05, .19, .82)):              # cross members of the drawbar
+        t.rod((x, -y, z_), (x, y, z_), .026, CAMO, 8)
     t.rod((2.05, 0, .03), (2.05, 0, .84), .028, STEEL, 9)             # leg under the drawbar
     with t.at(2.05, 0, 0):
         t.turn([(.10, 0), (.10, .014), (.03, .045)], DARK, 12)
@@ -319,8 +360,28 @@ def field_kitchen_b(t):
         for y in (-.30, .30):
             with t.on((0, y + .02, 0), (1, 0, 0), (0, 0, 1)):
                 t.plate([(p[0] * 1.02, p[1] * 1.02) for p in o], .04, BRASS, e=.006)
+        for s in t.sides():                                           # boiler plate on each side: rivets, weld, maker's plate, drain cock, soot
+            with t.on((0, .42, 0), (-1, 0, 0), (0, 0, 1)):
+                t.plate(rect(-.40, .40, -.28, .28, .07), .012, IRON.dark(1.35), e=.004, back=False)
+                t.bolts([(x, y) for x in [-.36 + .09 * i for i in range(9)] for y in (-.25, .25)] + [(x, y) for x in (-.37, .37) for y in (-.16, -.08, 0, .08, .16)], .011, IRON, h=.018)
+                t.box(-.007, .007, -.24, .24, .010, .017, TIN.dark(.6), e=0)
+                t.plate(rect(-.30, -.10, .05, .17, .012), .018, BRASS, e=.003, back=False)
+                t.decal("s_serial", (-.20, .11, .019), (1, 0, 0), (0, 1, 0), .17)
+                with t.at(.20, .10, .012):
+                    t.turn([(.072, 0), (.072, .022), (.062, .026), (.0, .026)], BRASS, 18, caps=False)
+                    t.decal("dial", (0, 0, .027), (1, 0, 0), (0, 1, 0), .118)
+                t.rod((.20, -.20, .0), (.20, -.20, .09), .016, BRASS, 8)
+                t.tube([(.20, -.20, .07), (.20, -.20, .11), (.20, -.28, .11)], .013, BRASS, 7, bend=.02)
+                t.box(.165, .235, -.165, -.150, .06, .075, BRASS, e=.003)
+                t.decal("grime", (.02, .16, .013), (1, 0, 0), (0, 1, 0), .75, .30)
+        for a in range(2, 22):                                        # rivets along the two hoops
+            p = o[a]
+            if t.lod == 0 and p[1] > -.30:
+                for y in (-.32, .28):
+                    t.ball((p[0] * 1.02, y, p[1] * 1.02), .012, BRASS, 6)
     with t.on((1.245, 0, .96), (0, 1, 0), (0, 0, 1)):
         stove_door(t, .44, .34)
+        t.decal("grime", (0, .26, .002), (1, 0, 0), (0, 1, 0), .62, .26)
     with t.at(.72, 0, 1.385):
         t.plate(rect(-.50, .50, -.42, .42, .10), .03, TIN, e=.008)
     kettle(t, .74, 0, 1.41, .35, 68, 0)
@@ -330,12 +391,17 @@ def field_kitchen_b(t):
         t.turn([(.10, -.16), (.235, -.10), (.245, .0), (.235, .10), (.262, .12), (.262, .18), (.225, .20), (.205, .75), (.228, .77), (.228, .84), (.198, .86), (.170, 1.62), (.190, 1.64), (.190, 1.69), (.172, 1.71), (.185, 1.84), (.222, 1.93), (.222, 1.98),
                 (.155, 2.0)], BRONZE, 26, axis="x", caps=False)
         t.turn([(.158, 1.985), (.0, 1.986)], BLACKP.but(shade=.3), 20, axis="x", caps=False)
-        for s in t.sides():
-            t.decal("w_gulasch", (1.22, .21, 0), (-1, 0, 0), (0, 0, 1), .74, bend=True)
-        with t.at(2.02, 0, .20, pitch=-28):                           # rain lid on a hinge
-            with t.at(0, 0, -.20):
-                t.turn([(0, 0), (.225, 0), (.225, .02), (0, .05)], HOOP, 20, axis="x", caps=False)
-            t.rod((.01, -.06, .03), (.01, .06, .03), .016, BRASS, 7)
+        for q in (1, -1):                                             # cast letters, polished by many hands
+            lettering(t, "GULASCHKANONE", 1.24, q, lambda x: .205 - .035 * (x - .75) / .87, .74, .150)
+        for y in (-.05, .05):                                         # rain lid on a hinge with two lugs and a strap across
+            t.prism([(1.95, .19), (2.05, .19), (2.05, .262), (1.99, .262)], y - .010, y + .010, BRASS, e=.003)
+        t.rod((2.025, -.085, .240), (2.025, .085, .240), .014, STEEL, 8)
+        with t.at(2.025, 0, .24, pitch=-34):
+            with t.at(.008, 0, -.24):
+                t.turn([(0, 0), (.225, 0), (.225, .02), (.15, .035), (0, .045)], HOOP, 24, axis="x", caps=False)
+                t.prism([(.022, .245), (.040, .245), (.055, .0), (.030, -.20), (.018, -.20), (.040, .0)], -.022, .022, BRASS, e=.003)
+                t.tube([(.045, -.05, -.10), (.09, -.05, -.10), (.09, .05, -.10), (.045, .05, -.10)], .009, BRASS, 6, bend=.02)
+            t.rod((0, -.034, 0), (0, .034, 0), .020, BRASS, 8)
         for x in (.5,):                                               # handles, like dolphins
             for y in (-.07, .07):
                 t.tube([(x - .14, y, .20), (x - .08, y, .28), (x + .08, y, .28), (x + .14, y, .20)], .016, BRASS, 6, bend=.04)
@@ -352,12 +418,17 @@ def field_kitchen_b(t):
         t.ball((-.86, 0, 0), .10, STICK, 12, squash=(1.35, .28, 1))
     # dumplings, stacked like cannonballs
     with t.at(1.34, 0, .60):
-        dough = S("plaster", (.72, .62, .42), wear=0)
-        t.box(-.14, .15, -.34, .34, 0, .03, WOOD, e=.005)
+        dough = S("plastic", (.70, .55, .29), wear=0)
+        t.box(-.14, .17, -.37, .37, 0, .03, WOOD, e=.005)
+        t.box(.15, .172, -.37, .37, .03, .085, WOOD, e=.004)
+        for y in (-1, 1):
+            t.box(-.14, .15, *sorted((y * .35, y * .37)), .03, .085, WOOD, e=.004)
         for lay, (nx, ny) in enumerate(((2, 5), (1, 4))):
             for i in range(nx):
                 for j in range(ny):
-                    t.ball(((i - (nx - 1) / 2) * .125, (j - (ny - 1) / 2) * .125, .092 + .095 * lay), .063, dough, 10)
+                    k = t.rnd.uniform(.90, 1.06)
+                    with t.at((i - (nx - 1) / 2) * .125, (j - (ny - 1) / 2) * .130, .090 + .088 * lay, yaw=t.rnd.uniform(0, 90), roll=t.rnd.uniform(-25, 25)):
+                        t.ball((0, 0, 0), .065 * k, dough, 10, squash=(1.06, .97, .88))
     for i, y in enumerate((-.30, -.15, .0, .15, .30)):
         with t.at(-.335 + .0, y, .93, yaw=180 if i % 2 else 160):
             ladle(t, .30 + .05 * (i % 3), .045, fork=i == 2)
@@ -406,7 +477,13 @@ def water_trailer_b(t):
     Z = .68
     chassis(t, -1.40, 1.20, .52, Z, r=.42, y=.88, eye=2.45)
     C, A, B = Z + .66, .80, .56
-    tank(t, -1.22, 1.05, A, B, C, CAMO, (-1.02, .86), n=26)
+    tank(t, -1.22, 1.05, A, B, C, CAMO, (-1.02, .86), n=40)
+    for x in (-1.22, -.40, .30, 1.05):                                # welds, rows of rivets beside the two in the middle
+        t.loft([oval(x + d, A + h, B + h, C, t.seg(40)) for d, h in ((-.010, -.002), (-.005, .006), (.005, .006), (.010, -.002))], CAMO.dark(.85), caps=(False, False), smooth=60)
+    for x in (-.34, .36) if t.lod == 0 else ():
+        for p in oval(x, A, B, C, 44):
+            if p[2] > C - .42:
+                t.ball(p, .009, CAMO, 5)
     for x in (-.85, .68):
         q = [(y, C + .01 - B * max(0, 1 - (abs(y) / A) ** 2.5) ** .4) for y in [-.60 + 1.2 * i / 10 for i in range(11)]]
         with t.on((x + .05, 0, 0), (0, 1, 0), (0, 0, 1)):
@@ -414,26 +491,36 @@ def water_trailer_b(t):
     wh = S("paint", (.16, .30, .40))
     for s in t.sides():
         t.decal("wasser", (-.28, A, C + .06), (-1, 0, 0), (0, 0, 1), 1.15, bend=True)
-        t.decal("w_durst", (-.28, A, C - .24), (-1, 0, 0), (0, 0, 1), .85, bend=True)
+        t.decal("w_durst", (-.28, A, C - .20), (-1, 0, 0), (0, 0, 1), 1.22, bend=True)
         t.decal("emblem", (.58, A, C + .05), (-1, 0, 0), (0, 0, 1), .34, bend=True)
         t.tube([(-.95, .60, C + B - .10), (-.95, .72, C + B + .02), (.78, .72, C + B + .02), (.78, .60, C + B - .10)], .013, wh, 6, bend=.06)      # rail
+        t.decal("m_nass", (-.12, A * .93, C + .33), (-1, 0, 0), (0, -.35, 1), .62, .30, bend=True)
     manhole(t, -.12, 0, C + B + .01, .24, wh)
     t.tube([(.55, 0, C + B - .02), (.55, 0, C + B + .16), (.55, .12, C + B + .16), (.55, .12, C + B + .08)], .020, STEEL, 7, bend=.04)
     tap_rail(t, -1.50, 0, .98, 5, .58)
     ladder(t, (1.24, -.30, Z), (1.14, -.30, C + B - .10), .30, 4, wh, .014)
     # hand pump on the frame in front, hose, filter drum
-    with t.at(1.12, .26, Z):
-        t.turn([(.10, 0), (.10, .02), (.06, .04), (.06, .34), (.075, .35), (.075, .39), (.02, .42), (.012, .56)], RED, 12)
-        t.tube([(0, 0, .52), (-.05, 0, .56), (.20, 0, .62), (.40, 0, .58)], .011, DARK, 6)
-        t.tube([(0, .06, .22), (0, .16, .22), (0, .22, .12), (-.10, .25, .05)], .022, RUBBER, 7, bend=.04)
+    t.box(1.16, 1.48, .12, .44, Z + .0, Z + .035, TREAD, e=.005)
+    with t.at(1.33, .29, Z + .035):
+        t.turn([(.10, 0), (.10, .02), (.06, .04), (.06, .34), (.075, .35), (.075, .39), (.03, .42), (.03, .46), (.014, .46)], RED, 16)
+        t.rod((0, 0, .42), (0, 0, .60), .011, STEEL, 7)
+        for y in (-.022, .022):                                       # fork and long lever
+            t.prism([(-.10, .36), (-.06, .36), (-.045, .62), (-.085, .62)], y - .005, y + .005, RED, e=.002)
+        t.tube([(-.065, 0, .59), (.0, 0, .595), (.20, 0, .55), (.44, 0, .40)], .013, DARK, 7, bend=.08)
+        t.rod((.44, 0, .40), (.53, 0, .345), .020, MAHOGANY, 8)
+        t.rod((-.065, -.03, .59), (-.065, .03, .59), .010, STEEL, 6)
+        t.tube([(0, -.05, .24), (0, -.17, .24), (-.03, -.25, .20), (-.16, -.26, .14)], .022, RUBBER, 8, bend=.05)
     with t.at(1.62, 0, .86):
         coil(t, .17, 3, .020, RUBBER)
     t.box(1.36, 1.88, -.17, .17, .80, .855, WOOD, e=.006)
     bucket(t, -1.66, .30, 0, full=S("plastic", (.10, .14, .16), 3, wear=0))
-    with t.at(1.15, -.02, C + .30):
-        t.tube([(-.02, -.10, .0), (.06, -.10, .0), (.06, -.10, .06)], .007, STEEL, 5)
-        towel = S("canvas", (.50, .47, .38), wear=0)
-        t.grid(lambda u, v: (.065 + .012 * math.sin(u * 14), -.20 + .20 * u, -.48 + .50 * v), 8, 3, towel, smooth=70, thick=.008)
+    with t.at(1.155, .36, C + .02):                                   # gauge glass between two cocks
+        for z_ in (-.26, .26):
+            t.rod((-.06, 0, z_), (.045, 0, z_), .016, BRASS, 8)
+            t.rod((.03, 0, z_ - .03), (.03, 0, z_ + .03), .018, BRASS, 8)
+        t.rod((.03, 0, -.24), (.03, 0, .08), .011, S("plastic", (.10, .25, .32), wear=0), 8)
+        t.rod((.03, 0, .08), (.03, 0, .24), .011, S("plastic", (.45, .50, .50), wear=0), 8)
+    t.decal("m_nass", (1.17, .0, C - .05), (0, 1, 0), (0, 0, 1), .5, .6, bend=True)
 
 
 @model(4.2)
@@ -441,7 +528,7 @@ def water_trailer(t):
     """drinking water in the largest can on the island: 2.1 m long, on one axle"""
     Z = .68
     chassis(t, -1.35, 1.25, .46, Z, r=.42, y=.82, eye=2.45)
-    st = S("paint", (.30, .36, .38))
+    st = S("paint", (.075, .175, .265))
     H, L, w = 1.55, 1.10, .46
     o = soften([(-L, 0), (L, 0), (L, H - .30), (L - .55, H), (-L, H)], [.14, .14, .16, .20, .16], 4)
     with t.at(-.02, 0, Z + .03):
@@ -449,23 +536,39 @@ def water_trailer(t):
         for s in t.sides():
             t.prism([(a * 1.006, b * 1.004) for a, b in o], .0, .025, st, e=.008)      # weld around the middle
             with t.on((0, w, 0), (-1, 0, 0), (0, 0, 1)):
-                fr = soften([(-.86, .22), (.86, .22), (.86, H - .22), (-.52, H - .22), (-.86, H - .40)], .10)
+                fr = soften([(-.80, .20), (.80, .20), (.80, 1.16), (-.80, 1.16)], .10)
                 t.plate(fr, .030, st, e=.012, back=False, holes=[inset(fr, .09)])
-                for a, b in (((-.72, .36), (.72, H - .36)), ((-.72, H - .52), (.72, .36))):
+                for a, b in (((-.68, .32), (.68, 1.04)), ((-.68, 1.04), (.68, .32))):
                     with t.at(*a, 0, yaw=math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))):
                         t.plate(rect(0, math.dist(a, b), -.05, .05, .05), .032 if a[1] < .5 else .029, st, e=.012, back=False)
-                t.decal("wasser", (0, .12, .002), (1, 0, 0), (0, 1, 0), .92)
-                t.decal("emblem", (0, .76, .034), (1, 0, 0), (0, 1, 0), .44)
-                t.decal("w_durst", (-.06, H - .11, .002), (1, 0, 0), (0, 1, 0), .95)
+                t.decal("wasser", (.02, 1.27, .002), (1, 0, 0), (0, 1, 0), 1.24, .20)
+                t.decal("emblem", (0, .68, .034), (1, 0, 0), (0, 1, 0), .44)
+                t.decal("w_durst", (.14, H - .115, .002), (1, 0, 0), (0, 1, 0), 1.06, .115)
+                t.decal("m_dreck", (0, .17, .002), (1, 0, 0), (0, 1, 0), 2.0, .28)
+                t.decal("m_nass", (-.45, .80, .002), (1, 0, 0), (0, 1, 0), .42, .5)
         for y in (-.27, 0, .27):                                      # its three handles
             t.tube([(-.80, y, H - .03), (-.74, y, H + .20), (.10, y, H + .20), (.16, y, H - .03)], .038, st, 9, bend=.09)
         with t.at(.86, 0, H - .13, pitch=29):                         # cap with lever
             t.turn([(.17, -.04), (.17, .05), (.21, .06), (.21, .13), (.17, .15), (0, .16)], BRASS, 20, caps=False)
             t.tube([(-.21, -.08, .10), (-.30, -.08, .14), (-.30, .08, .14), (-.21, .08, .10)], .016, STEEL, 6, bend=.04)
-    for x in (-.95, .85):                                             # straps that hold it down
-        t.box(x - .03, x + .03, -w - .012, w + .012, Z - .01, Z + .05, DARK, e=.004)
-        for q in t.sides():
-            t.box(x - .03, x + .03, w + .002, w + .016, Z - .04, Z + .24, DARK, e=.003)
+        for x0, a in ((L, 1), (-L, -1)):                              # both ends: pressed fields, plate, streaks
+            with t.on((x0, 0, 0), (0, a, 0), (0, 0, 1)):
+                for q in (-1, 1):
+                    f = rect(*sorted((q * .07, q * .36)), .46 if a < 0 else .18, 1.10, .07)
+                    t.plate(f, .020, st, e=.008, back=False, holes=[inset(f, .045)])
+                t.decal("m_nass", (-.20, .95, .003), (1, 0, 0), (0, 1, 0), .30, .6)
+                t.decal("m_dreck", (.0, .20, .003), (1, 0, 0), (0, 1, 0), .8, .24)
+        with t.at(L, .215, 0):                                        # gauge glass
+            for z_ in (.32, .96):
+                t.rod((-.01, 0, z_), (.065, 0, z_), .018, BRASS, 8)
+                t.rod((.05, 0, z_ - .035), (.05, 0, z_ + .035), .020, BRASS, 8)
+            t.rod((.05, 0, .35), (.05, 0, .76), .013, S("plastic", (.16, .42, .52), wear=0), 8)
+            t.rod((.05, 0, .76), (.05, 0, .93), .013, S("plastic", (.50, .55, .55), wear=0), 8)
+            t.decal("w_draught", (.003, .075, .62), (0, 1, 0), (0, 0, 1), .11, .46)
+    for x, top in ((-.97, H), (.93, H - .30 * .40)):                  # straps that hold it down
+        P = [(y * (w + .008 - .05 * k), Z + .03 + top + .010 - .05 * (1 - k)) for y in (-1, 1) for k in (0, 1)]
+        t.box(x - .04, x + .04, -w - .07, w + .07, Z - .03, Z + .03, DARK, e=.004)
+        lash(t, x, P, (w + .045, Z + .03), (-w - .045, Z + .03), .06)
     tap_rail(t, -1.34, 0, .98, 3, .34)
     bucket(t, -1.50, .25, 0)
     with t.at(1.62, 0, .86):
@@ -476,18 +579,39 @@ def water_trailer(t):
 
 
 # ------------------------------------------------------------------ searchlights
-def genset(t, L, B, H):
+def genset(t, L, B, H, st=CAMO):
     """motor and generator under a hood: louvres, panel, exhaust; origin on the floor in the middle"""
     t.box(-L / 2, L / 2, -B / 2, B / 2, 0, .06, DARK, e=.008)
     o = [(-B / 2, .06), (B / 2, .06), (B / 2, H - .10), (B / 2 - .10, H), (-B / 2 + .10, H), (-B / 2, H - .10)]
-    t.loft([[(x, y, z) for y, z in o] for x in (-L / 2 + .02, L / 2 - .02)], CAMO, smooth=30)
+    t.loft([[(x, y, z) for y, z in o] for x in (-L / 2 + .02, L / 2 - .02)], st, smooth=30)
+    with t.on((L / 2 - .02, 0, .06), (0, 1, 0), (0, 0, 1)):           # front: radiator behind slats, door with hinges, lamp, warning
+        a, b, top = -B / 2 + .05, B / 2 - .05, H - .20
+        t.box(a, a + B * .42, .06, top, 0, .003, BLACKP.but(shade=.4), e=0)
+        f = rect(a - .015, a + B * .42 + .015, .045, top + .015, .02)
+        t.plate(f, .022, st, e=.005, back=False, holes=[inset(f, .03)])
+        for i in range(0 if t.lod else int((top - .10) / .045)):
+            t.box(a + .012, a + B * .42 - .012, .085 + .045 * i, .093 + .045 * i, .002, .022, STEEL, e=.002)
+        c = a + B * .42 + .05
+        t.plate(rect(c, b, .045, top + .015, .03), .018, st, e=.006, back=False)
+        for y in (.12, top - .06):
+            t.rod((b + .008, y - .035, .014), (b + .008, y + .035, .014), .011, STEEL, 7)
+            t.box(b - .07, b, y - .018, y + .018, .018, .024, STEEL, e=.002)
+        t.box(c + .025, c + .055, top * .48, top * .48 + .09, .018, .040, STEEL, e=.005)
+        t.decal("warn_tri", ((c + b) / 2 + .015, top * .62, .019), (1, 0, 0), (0, 1, 0), min(.17, top * .36))
+        t.decal("s_24v", ((c + b) / 2 + .01, top * .26, .019), (1, 0, 0), (0, 1, 0), (b - c) * .62)
+        t.decal("m_dreck", (0, .09, .003), (1, 0, 0), (0, 1, 0), B * .9, .12)
+        t.rod((0, top + .045, .0), (0, top + .045, .03), .045, BLACKP, 14), t.ball((0, top + .045, .028), .036, LAMP, 12, squash=(1, 1, .4))
+    for s in t.sides():
+        with t.on((0, B / 2 - .05, H - .05), (-1, 0, 0), (0, -1, 1)):  # catches of the hood on its bevel
+            for x in (-L * .3, L * .3):
+                t.box(x - .02, x + .02, -.05, .05, .0, .018, STEEL, e=.004)
     for s in t.sides():
         with t.on((0, B / 2, .06), (-1, 0, 0), (0, 0, 1)):
             for i in range(7 if t.lod == 0 else 0):
                 y = .10 + .055 * i
-                t.box(-L * .36, L * .05, y, y + .012, 0, .018, CAMO, e=.004)
+                t.box(-L * .36, L * .05, y, y + .012, 0, .018, st, e=.004)
                 t.box(-L * .35, L * .04, y - .018, y, 0, .002, BLACKP.but(shade=.4), e=0)
-            t.plate(rect(L * .10, L * .40, .08, H - .24, .03), .010, CAMO, e=.005, back=False)
+            t.plate(rect(L * .10, L * .40, .08, H - .24, .03), .010, st, e=.005, back=False)
             t.box(L * .34, L * .38, .22, .30, .010, .028, STEEL, e=.004)
     with t.on((-L / 2 + .02, 0, .06), (0, -1, 0), (0, 0, 1)):
         t.decal("panel", (0, H * .55, .002), (1, 0, 0), (0, 1, 0), B * .66)
@@ -535,6 +659,23 @@ def searchlight_trailer(t):
             t.turn(P, CAMO, 36, axis="x", caps=False, sts=[CAMO] * 6 + [BRASS] * 5)
             n = t.seg(36)                                             # hollow mirror and the inside of the rim
             t.loft([[(x, q * math.cos(2 * math.pi * i / n), q * math.sin(2 * math.pi * i / n)) for i in range(n)] for q, x in ((R - .035, .40), (R - .035, .20), (.58, .02), (.32, -.10), (.04, -.14))], MIRROR, caps=(False, False), smooth=70)
+            for i in range(12):                                       # ribs over the back of the shell
+                a = 2 * math.pi * (i + .5) / 12
+                t.tube([(x, q * math.cos(a), q * math.sin(a)) for x, q in ((-.505, .20), (-.452, .44), (-.25, .685), (-.02, .765), (.335, .765))], .014, CAMO, 6)
+            for x, q in ((-.452, .435), (-.02, .762)):
+                t.tube([(x, q * math.cos(a), q * math.sin(a)) for a in [math.pi / 18 * i for i in range(36)]], .013, CAMO, 6, closed=True)
+            with t.on((-.62, 0, 0), (0, -1, 0), (0, 0, 1)):           # lid to the arc lamp: bolts, bar, maker's plate
+                t.turn([(.235, -.12), (.235, -.06), (.215, -.05), (.16, .0), (.15, .022), (0, .030)], CAMO, 24, caps=False)
+                t.bolts([(.20 * math.cos(a), .20 * math.sin(a)) for a in [math.pi / 5 * i for i in range(10)]], .016, h=.012)
+                t.tube([(-.09, .05, .02), (-.09, .05, .07), (.09, .05, .07), (.09, .05, .02)], .012, STEEL, 7, bend=.02)
+                t.box(-.075, .075, -.085, -.015, .020, .032, BRASS, e=.003)
+                t.decal("s_serial", (0, -.05, .033), (1, 0, 0), (0, 1, 0), .13)
+            with t.on((-.66, 0, -.40), (0, -1, 0), (-.25, 0, 1)):      # the warning, large, on brackets
+                t.plate(rect(-.66, .66, -.13, .13, .03), .014, YELLOW, e=.004)
+                t.decal("w_licht", (0, 0, .0145), (1, 0, 0), (0, 1, 0), 1.28, .235)
+                for x in (-.36, .36):
+                    t.box(x - .02, x + .02, -.03, .03, -.24, .0, STEEL, e=.004)
+                t.bolts([(x, y) for x in (-.62, .62) for y in (-.10, .10)], .012, h=.024)
             for i in range(0 if t.lod else 14):                       # rivets, cooling slots
                 a = 2 * math.pi * i / 14
                 with t.at(.17, (R + .0) * math.cos(a), (R + .0) * math.sin(a), roll=math.degrees(a) - 90):
@@ -579,7 +720,7 @@ def searchlight_trailer_b(t):
     chassis(t, -1.20, 1.30, .54, Z, r=.40, y=.86, eye=2.50)
     t.box(-1.20, 1.30, -.54, .54, Z, Z + .03, TREAD, e=.005)
     with t.at(.10, 0, Z + .03):
-        genset(t, 1.40, .96, .86)
+        genset(t, 1.40, .96, .86, OLIVE)
     for s in t.sides():
         for x, d in ((-1.05, -.55), (1.05, .30)):
             t.tube([(x, .50, Z - .05), (x + d, 1.40, Z - .05)], .038, CAMO, 8)
@@ -604,47 +745,82 @@ def searchlight_trailer_b(t):
     t.box(mx - .22, mx + .22, -.22, .22, Z + .03, Z + .09, DARK, e=.008)
     t.keep = True                                                     # the lamps are what one sees from afar
     with t.at(mx, 0, 5.75):
-        t.rod((0, 0, 0), (0, 0, .30), .04, STEEL, 9)
-        for z in (.05, .30):
-            t.box(-.03, .03, -.72, .72, z - .025, z + .025, CAMO, e=.006)
+        t.rod((0, 0, 0), (0, 0, .46), .04, STEEL, 9)
+        for z in (.05, .42):
+            t.box(-.03, .03, -.80, .80, z - .025, z + .025, CAMO, e=.006)
             for y in (-.55, 0, .55):
-                with t.at(-.06, y, z + .02, yaw=180 + y * 40, pitch=24):
-                    t.loft([[(x, a * w, b * h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for x, w, h in ((-.10, .08, .05), (.06, .20, .115), (.10, .20, .115))], CAMO, smooth=20, caps=(True, False))
-                    t.box(.07, .095, -.185, .185, -.10, .10, LAMP, e=.004)
+                with t.at(-.10, y, z + .02, yaw=180 + y * 40, pitch=24):
+                    t.loft([[(x, a * w, b * h) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for x, w, h in ((-.10, .12, .07), (-.02, .15, .085), (.07, .235, .135), (.12, .235, .135))], OLIVE, smooth=20, caps=(True, False))
+                    t.box(.085, .105, -.215, .215, -.115, .115, LAMP, e=.004)
+                    for q in (-1, 1):                                 # rim, and a grid before the glass
+                        t.box(.10, .135, *sorted((q * .215, q * .245)), -.145, .145, YELLOW, e=.005)
+                        t.box(.10, .135, -.245, .245, *sorted((q * .115, q * .145)), YELLOW, e=.005)
+                    for q in (-.11, 0, .11) if t.lod == 0 else ():
+                        t.rod((.128, q, -.12), (.128, q, .12), .005, STEEL, 4)
+                    for q in range(0 if t.lod else 6):                # cooling fins
+                        t.box(-.145, -.02, -.105 + .042 * q - .004, -.105 + .042 * q + .004, -.075, .085, OLIVE.dark(.8), e=0)
+                    t.tube([(.03, -.20, 0), (.03, -.275, 0), (-.17, -.275, -.02), (-.17, .275, -.02), (.03, .275, 0), (.03, .20, 0)], .014, STEEL, 6, bend=.03)
+                    t.tube([(-.10, .04, -.05), (-.17, .06, -.12), (-.16, .12, -.14), (-.10, .20, -.06)], .010, RUBBER, 5)
     t.keep = False
     for a in (55, 180, 305):                                          # guys
         b = math.radians(a)
-        t.tube([(mx, 0, 4.5), (mx + 2.0 * math.cos(b), 2.0 * math.sin(b), .05)], .007, STEEL, 4)
-        with t.at(mx + 2.0 * math.cos(b), 2.0 * math.sin(b), 0, yaw=a, pitch=-25):
-            t.rod((0, 0, -.05), (0, 0, .14), .014, STEEL, 5)
+        g = lambda q, d=0.0: (mx + 2.0 * q * math.cos(b), 2.0 * q * math.sin(b), 4.5 - 4.38 * q - d)      # noqa: E731
+        t.tube([g(i / 8, .10 * math.sin(math.pi * i / 8)) for i in range(9)], .009, STEEL, 5)
+        t.rod(g(.90, .03), g(.955, .02), .020, BRASS, 8)               # turnbuckle
+        with t.at(mx + 2.0 * math.cos(b), 2.0 * math.sin(b), 0, yaw=a):
+            t.box(-.14, .14, -.14, .14, .0, .018, DARK, e=.004)
+            t.tube([(-.05, 0, .015), (-.04, 0, .10), (.01, 0, .13), (.04, 0, .10), (.05, 0, .015)], .012, STEEL, 6, bend=.03)
+            for x, y in ((-.10, -.10), (.10, -.10), (.10, .10), (-.10, .10)):
+                t.rod((x * .9, y * .9, -.05), (x * 1.15, y * 1.15, .10), .013, HOOP, 7)
+                t.rod((x * 1.14, y * 1.14, .095), (x * 1.16, y * 1.16, .108), .024, HOOP, 7)
+        k = g(.80, .055)                                              # rag, so that nobody runs into it
+        t.grid(lambda u, v: (k[0] + .02 * math.sin(7 * v), k[1] + (u - .5) * (.10 + .05 * v) + .03 * v, k[2] - .26 * v + .03 * math.sin(6 * u) * v), 4, 5, S("canvas", (.60, .20, .03), wear=0), smooth=70, thick=.004)
     t.tube([(mx + .17, .17, Z + .2), (mx + .30, .30, 1.0), (mx + .22, .28, 1.9), (mx + .15, .15, 2.7)], .016, RUBBER, 6)
     for s in t.sides():
-        t.decal("w_licht", (.50, .482, Z + .30), (-1, 0, 0), (0, 0, 1), .5)
+        t.decal("w_licht", (.33, .482, Z + .70), (-1, 0, 0), (0, 0, 1), .84)
     t.solid([(x, y, z) for x in (mx - .2, mx + .2) for y in (-.2, .2) for z in (Z, 5.7)])
     t.solid([(x, y, z) for x in (-.6, .8) for y in (-.5, .5) for z in (Z, 1.6)])
 
 
 # ------------------------------------------------------------------ boat trailers
 def cradle(t, x0, x1, b, Z):
-    """keel rollers and padded side supports"""
-    for x in (x0 + .2, x0 + 1.2, x1 - .3):
-        with t.at(x, 0, Z + .06):
-            t.turn([(.035, -.13), (.075, -.12), (.045, 0), (.075, .12), (.035, .13)], S("plastic", (.62, .20, .03), wear=0), 14, axis="y")
+    """keel rollers and padded side supports for the inflatable boat at Z + .31"""
+    for x, z in ((x0 + .2, Z + .09), (x0 + 1.2, Z + .09), (1.50, Z + .285)):
+        t.box(x - .03, x + .03, -b + .05, b - .05, Z - .09, Z - .03, CAMO, e=.006)
+        with t.at(x, 0, z):
+            t.turn([(.035, -.13), (.075, -.12), (.045, 0), (.075, .12), (.035, .13)], S("plastic", (.62, .20, .03), wear=0), 18, axis="y")
+            t.rod((0, -.17, 0), (0, .17, 0), .014, STEEL, 7)
             for y in (-.15, .15):
-                t.box(-.03, .03, y - .006, y + .006, -.10, .04, STEEL, e=0)
+                t.box(-.03, .03, y - .006, y + .006, Z - .05 - z, .03, STEEL, e=0)
     for s in t.sides():
-        t.rod((x0 + .25, b - .02, Z + .15), (x0 + .25, b - .02, Z - .05), .02, STEEL, 7)
-        t.rod((x1 - .5, b - .02, Z + .17), (x1 - .5, b - .02, Z - .05), .02, STEEL, 7)
-        t.box(x0 + .10, x1 - .35, b - .06, b + .04, Z + .10, Z + .17, CANVAS.dark(.6), e=.02)
+        for x in (x0 + .25, x1 - .9):
+            t.rod((x, b - .02, Z + .20), (x, b - .02, Z - .07), .022, STEEL, 8)
+            t.rod((x, b - .02, Z - .08), (x, b - .02, Z + .06), .034, CAMO, 9)
+        t.box(x0 + .10, x1 - .75, b - .07, b + .05, Z + .18, Z + .262, CANVAS.dark(.6), e=.02)
 
 
 def bow_post(t, x, Z, h):
-    """post with hand winch and the strap to the bow"""
-    t.prism([(x - .05, Z - .08), (x + .05, Z - .08), (x + .02, Z + h), (x - .05, Z + h)], -.045, .045, CAMO, e=.008)
-    with t.at(x - .02, 0, Z + h + .02):
-        t.turn([(.09, -.05), (.03, -.04), (.03, .04), (.09, .05)], STEEL, 14, axis="y", caps=True)
-        t.tube([(0, .05, 0), (0, .12, 0), (.12, .12, .08), (.12, .20, .08)], .009, STEEL, 5)
-        t.rod((.12, .17, .08), (.12, .27, .08), .016, BLACKP, 7)
+    """post on the drawbar with a rest for the bow, hand winch and its strap to the ring of the boat"""
+    t.box(x - .07, x + .07, -.30, .30, Z - .10, Z - .04, CAMO, e=.006)
+    t.prism([(x - .06, Z - .06), (x + .06, Z - .06), (x + .03, Z + h), (x - .05, Z + h)], -.045, .045, CAMO, e=.008)
+    t.prism([(x + .05, Z - .05), (x + .20, Z - .05), (x + .05, Z + .22)], -.008, .008, CAMO, e=.003)      # gusset
+    t.tube([(x - .02, 0, 1.06), (x - .22, 0, 1.06), (2.345, 0, 1.09)], .024, CAMO, 8, bend=.05)
+    with t.at(2.325, 0, 1.105):
+        t.turn([(.02, -.13), (.060, -.12), (.040, 0), (.060, .12), (.02, .13)], RUBBER, 16, axis="y")
+    with t.at(x - .01, 0, Z + h + .09):
+        for y in (-.075, .075):                                       # cheeks, drum with the strap on it, gear wheel, crank
+            t.prism(soften([(-.09, -.12), (.09, -.12), (.10, .02), (.04, .09), (-.04, .09), (-.10, .02)], .03), y - .004, y + .004, STEEL, e=.002)
+        t.turn([(.02, -.07), (.060, -.068), (.060, .068), (.02, .07)], WEB, 18, axis="y")
+        t.turn([(.0, .082), (.085, .082), (.085, .094), (.03, .094), (.03, .11), (0, .11)], DARK, 22, axis="y", caps=False)
+        for i in range(0 if t.lod else 22):
+            with t.at(0, .082, 0, pitch=360 / 22 * i):
+                t.box(-.006, .006, 0, .012, .083, .094, DARK, e=0)
+        t.rod((.07, .05, .045), (.07, .135, .045), .012, STEEL, 8)
+        t.prism([(.055, .035), (.075, .030), (.215, .10), (.205, .125)], .128, .138, STEEL, e=.003)
+        t.rod((.205, .13, .112), (.205, .25, .112), .019, BLACKP, 9)
+        webbing(t, [(-.01, 0, .062), (2.40 - x, 0, 1.262 - Z - h - .09)], .05, axis=(0, 1, 0))
+        with t.at(2.395 - x, 0, 1.262 - Z - h - .09):
+            t.tube([(.01, 0, 0), (-.02, 0, .0), (-.055, 0, .02), (-.04, 0, .05)], .009, STEEL, 6, bend=.015)
 
 
 @model(6.2)
@@ -653,11 +829,13 @@ def boat_trailer(t):
     Z = .58
     chassis(t, -1.75, 2.15, .50, Z, r=.36, y=.98, w=.20, eye=3.45, legs=False)
     cradle(t, -1.75, 2.15, .50, Z)
-    bow_post(t, 2.55, .80, .55)
+    bow_post(t, 2.72, .80, .40)
     with t.at(.10, 0, Z + .31):
-        inflatable(t)
-    for x in (-.95, .95):                                             # belts over the tubes
-        t.tube([(x, -.52, Z), (x, -1.06, Z + .42), (x, -.72, Z + .74), (x, .72, Z + .74), (x, 1.06, Z + .42), (x, .52, Z)], .012, S("canvas", (.55, .20, .03), wear=0), 5, bend=.12)
+        inflatable(t, tilt=0)
+    P = [(q * .71 + .245 * math.cos(a), Z + .44 + .245 * math.sin(a)) for q in (-1, 1) for a in [math.pi / 12 * i for i in range(24)]]
+    P += [(q * .924 + .034 * math.cos(a), Z + .339 + .034 * math.sin(a)) for q in (-1, 1) for a in [math.pi / 3 * i for i in range(6)]] + [(q * .60, Z + .722) for q in (-1, 1)]
+    for x in (-1.10, .62):                                            # lashed down over the tubes
+        lash(t, x, P, (.56, Z - .05), (-.56, Z - .05), .06)
     t.box(-2.55, -2.52, -.62, .62, Z - .05, Z + .09, WHITE, e=.005)   # lamp board behind the motor
     t.decal("stripes_rw", (-2.552, 0, Z + .02), (0, -1, 0), (0, 0, 1), .62, .10)
     for s in t.sides():

@@ -125,6 +125,8 @@ def main():
     val = lambda o, d: next((ARGS[i + 1] for i, a in enumerate(ARGS) if a == o and i + 1 < len(ARGS) and not ARGS[i + 1].startswith("--")), d)      # noqa: E731
     used = {i + 1 for i, a in enumerate(ARGS) if a in ("--pics", "--lod", "--res", "--out", "--samples")}
     want = [n for i, a in enumerate(ARGS) if not a.startswith("--") and i not in used for n in a.split(",")]
+    if "--help" in opt:
+        return print(__doc__)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     M = models()

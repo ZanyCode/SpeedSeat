@@ -1,14 +1,15 @@
 """Defences, guard posts and the training ground: things that fill the open ground, many of them in rows."""
 import math
+import random
 
-from kit import (BLACKP, BURLAP, CANVAS, DARK, EARTH, GLASS, GREY, LAMP, LAMPR, OLIVE, PLY, RED, RUBBER, RUST, S, STEEL, V, WHITE, WOOD, WOODP, YELLOW, area2, model,
+from kit import (BLACKP, BURLAP, CANVAS, DARK, EARTH, GLASS, GREY, LAMP, LAMPR, OLIVE, PLY, RED, RUBBER, RUST, S, STEEL, TREAD, V, WHITE, WOOD, WOODP, YELLOW, area2, model,
                  rect, soften)
 
 TIMBER = S("painted_wood", (.30, .245, .175), wear=0)          # grey, sun-bleached wood
 TIMBER2 = S("painted_wood", (.225, .17, .11), wear=0)
-BAND = S("painted_wood", (.55, .33, .05), wear=0)               # the yellow tops of the obstacle course
-CUT = S("plywood", wear=0)                                      # sawn end
-ROPE = S("burlap", (.62, .47, .27), wear=0)
+BAND = S("paint", (.55, .33, .05), wear=0)                      # the yellow tops of the obstacle course
+ROPE = S("burlap", (.62, .47, .27), wear=0, scale=.35)          # so small that the cloth looks like twisted rope
+TRUNK = S("log", wear=0)                                        # what log() makes of TIMBER and TIMBER2
 GEO = S("canvas", (.46, .38, .25), wear=0)                      # cloth in the baskets
 WIRE = S("steel", (.42, .41, .39), wear=0)
 RWIRE = S("steel", (.26, .17, .12), wear=0)
@@ -17,44 +18,75 @@ STRAW = S("canvas", (.40, .33, .14), wear=0)
 THATCH = S("burlap", (.50, .36, .15), wear=0)
 SAND = S("plaster", (.60, .47, .29), wear=0)
 REDP, WHITEP = S("painted_wood", (.40, .045, .03), wear=0), S("painted_wood", (.66, .63, .55), wear=0)
-OLDCONC = S("concrete", (.47, .435, .36), wear=0, scale=.75)
-GOLD = S("paint", (.62, .36, .05), wear=0)
+OLDCONC = S("cast", (.47, .435, .365), wear=0, scale=.55)
+REDW, WHITEW = S("paint", (.40, .045, .03), wear=.3), S("paint", (.62, .60, .53), wear=.3)
+GOLD = S("steel", (.95, .56, .10), wear=0)
 
+ZINC = S("rust", (.17, .16, .145), wear=0)                      # old galvanized wire
+CAST_ = S("cast", (.44, .38, .29), wear=0)                     # pebbles
+OLIVEB, TANB = S("painted_wood", (.125, .140, .060), wear=0), S("painted_wood", (.33, .23, .11), wear=0)      # boards with old paint
+PIPE = S("steel", (.30, .30, .28), wear=0)                    # stove pipe
+TYRE = S("rubber", (.55, .55, .55), wear=0)
 
 # ------------------------------------------------------------ shared pieces
-def log(t, a, b, r, r2=None, st=TIMBER, n=9, bow=0.0, rings=1):
-    """round timber with the grain along it, bevelled sawn ends; bow = how far its middle is off the line"""
-    a, b, r2, rings = V(a), V(b), r if r2 is None else r2, min(rings, 2 - t.lod)
-    L, x, m = (b - a).length, (b - a).normalized(), t.seg(n)
-    k = 1 / 1.6
-    q = [(0, .86), (.02 / L, 1)] if not t.lod else [(0, 1)]
-    P = q + [(i / (rings + 1), 1) for i in range(1, rings + 1)] + [(1 - u, f) for u, f in reversed(q)]
-    sd = t.rnd.random()
-    t.begin()
+def log(t, a, b, r, r2=None, st=TIMBER, n=9, bow=0.0, rings=1, band=None, tread=False):
+    """round timber: crooked, never quite round, with stubs of branches and sawn ends, dirty at its foot. bow = how far its middle is off the line;
+    band = (from, to): painted stretch, in metres from b; tread: worn light on top"""
+    a, b, r2 = V(a), V(b), r if r2 is None else r2
+    L, x = (b - a).length, (b - a).normalized()
+    if st.sl in ("painted_wood", "wood") and r >= .022 and L > 1.1 * r:
+        st = TRUNK.but(shade=(.74 if st is TIMBER2 else .97) * t.rnd.uniform(.88, 1.03))
+    m, rnd = t.seg(n + 2 if r > .05 else n), t.rnd
+    k = 1 / (.8 if st.sl == "log" else 1.6)
+    up = L * x.z > .3 and a.z < .25                             # stands on the ground
+    U = {0.0, 1.0} | {i / (rings + 1) for i in range(1, min(rings, 2 - t.lod) + 1)}
+    if t.lod == 0:
+        q = min(6, int(L / .5)) if r > .03 else 1
+        U |= {(i + rnd.uniform(-.2, .2)) / (q + 1) for i in range(1, q + 1)} | {.016 / L, 1 - .016 / L}
+    if t.lod < 2:
+        U |= ({1 - w / L for w in band} if band else set()) | ({min(.4, .16 / x.z / L), min(.5, .34 / x.z / L)} if up else set())
+    U = sorted(U)
+    U = [u for i, u in enumerate(U) if i == 0 or u == 1 or u - U[i - 1] > .012 / L and 1 - u > .012 / L]
+    ph = [rnd.uniform(0, 6.28) for _ in range(5)]
+    c0, sd = min(.016, .010 * L) * (r > .03), rnd.random()
     with t.on(a, x, x.orthogonal()):
         R = []
-        for u, f in P:
-            rr, off = (r + (r2 - r) * u) * f, bow * math.sin(math.pi * u)
-            R.append([(u * L, rr * math.cos(2 * math.pi * j / m) + off, rr * math.sin(2 * math.pi * j / m)) for j in range(m)])
+        for i, u in enumerate(U):
+            q = (r + (r2 - r) * u) * (.86 if t.lod == 0 and u in (0, 1) else 1 + .03 * math.sin(u * L * 4 + ph[0]))
+            w = math.sin(math.pi * u)
+            ox, oy = bow * w + c0 * w * math.sin(u * L * 2.6 + ph[1]), c0 * w * math.cos(u * L * 2.1 + ph[2])
+            R.append([(u * L, q * (1 + e) * math.cos(f) + ox, q * (1 + e) * math.sin(f) + oy) for f, e in
+                      ((2 * math.pi * j / m, .035 * math.sin(4 * math.pi * j / m + ph[3] + u * L) + .02 * math.sin(6 * math.pi * j / m + ph[4] + u * L * 2)) for j in range(m))])
+        t.begin()
         per = 2 * math.pi * r * k / m
         for i, (A, B) in enumerate(zip(R[:-1], R[1:])):
+            h = (1 - (U[i] + U[i + 1]) / 2) * L
+            s = BAND if band and t.lod < 2 and band[1] < h < band[0] else st
+            z = a.z + (L - h) * x.z
+            if up and s is st and t.lod < 2:
+                s = st.but(shade=st.shade * (.58 if z < .14 else .78 if z < .32 else 1))
             for j in range(m):
                 p = (j + 1) % m
-                u0, u1 = P[i][0] * L * k + sd, P[i + 1][0] * L * k + sd
-                t.poly([A[j], A[p], B[p], B[j]], st, uv=[(u0, j * per), (u0, (j + 1) * per), (u1, (j + 1) * per), (u1, j * per)], smooth=60)
-        t.poly(R[0][::-1], CUT.but(shade=.7))
-        t.poly(R[-1], CUT.but(shade=.7))
-    t.end()
+                u0, u1, e = U[i] * L * k + sd, U[i + 1] * L * k + sd, s
+                if tread:
+                    nz = (t.m.to_3x3() @ V((0, math.cos(2 * math.pi * (j + .5) / m), math.sin(2 * math.pi * (j + .5) / m)))).z
+                    e = s.but(shade=min(1, s.shade * (.80 + .34 * max(0, nz) ** 2)))
+                t.poly([A[j], A[p], B[p], B[j]], e, uv=[(u0, j * per), (u0, (j + 1) * per), (u1, (j + 1) * per), (u1, j * per)], smooth=60)
+        end = WOOD.but(shade=min(1, st.shade * 1.1))
+        t._end(R[0][::-1], end)
+        t._end(R[-1], end)
+        t.end()
+        if t.lod == 0 and .055 < r < .15 and up:
+            for _ in range(1 if L < 1.5 else 2):                # sawn-off branches
+                u, f = rnd.uniform(.25, .7), rnd.uniform(0, 6.28)
+                d, o = V((.35, math.cos(f), math.sin(f))).normalized(), V((u * L, bow * math.sin(math.pi * u), 0))
+                t.rod(o + d * r * .7, o + d * (r + .030), r * .36, st, 7, r2=r * .26)
 
 
 def post(t, x, y, h, r=.075, st=TIMBER, band=True, z=0.0, lean=(0, 0), solid=True):
     """round post with the yellow top of the obstacle course"""
     top = (x + lean[0], y + lean[1], h)
-    log(t, (x, y, z), top, r * 1.05, r, st, 9, bow=t.rnd.uniform(-.012, .012))
-    if band and t.lod < 2:
-        d = V(top) - V((x, y, z))
-        u = d.normalized()
-        t.rod(V(top) - u * .30, V(top) - u * .13, r * 1.03, BAND, 9, caps=False)
+    log(t, (x, y, z), top, r * 1.05, r, st, 9, bow=t.rnd.uniform(-.012, .012), band=(.30, .13) if band else None)
     if solid:
         t.solid([(x + a * r, y + b * r, q) for a in (-1, 1) for b in (-1, 1) for q in (z, h)])
 
@@ -76,32 +108,98 @@ def lash(t, c, axis, r, w=.09, n=5):
         return
     c, x = V(c), V(axis).normalized()
     if t.lod:
-        t.rod(c - x * w / 2, c + x * w / 2, r + .008, ROPE, 8, caps=False)
+        t.rod(c - x * w / 2, c + x * w / 2, r + .010, ROPE, 8, caps=False)
         return
+    q, d = r * 1.03 + .008, min(.012, w / n * .55)
     with t.on(c, x, x.orthogonal()):
-        P = [((-.5 + i / (n * 7)) * w, (r + .008) * math.cos(i * math.pi / 3.5), (r + .008) * math.sin(i * math.pi / 3.5)) for i in range(n * 7 + 1)]
-        t.tube(P, .009, ROPE, 3)
+        t.tube([((-.5 + i / (n * 10)) * w, q * math.cos(i * math.pi / 5), q * math.sin(i * math.pi / 5)) for i in range(n * 10 + 1)], max(.0125, d), ROPE, 4)
+
+
+def cross(t, p, d, r, q, e, s, k=2):
+    """rope holding two crossing bars together, pulled tight round both, k turns on each diagonal; bar = middle, direction, radius"""
+    if t.lod == 2:
+        return
+    p, q, d, e = V(p), V(q), V(d).normalized(), V(e).normalized()
+    n = d.cross(e).normalized()
+    c, g = (p + q) / 2, (q - p).dot(n) / 2
+    for w in ((d + e).normalized(), (d - e).normalized()):
+        v = n.cross(w)
+        if abs(d.dot(v)) < .62:                                 # too flat an angle, the rope would slip off
+            continue
+        for i in range(k if t.lod == 0 else 1):
+            o = (i - (k - 1) / 2) * .026
+            P = []                                              # both bars cut by the plane of the rope, and the line round the two
+            for x, h, m, mid in ((d, -g, r, p), (e, g, s, q)):
+                f = max(.25, abs(x.dot(v)))
+                along = (mid - c).dot(w) + (o - (mid - c).dot(v)) * x.dot(w) / x.dot(v) if abs(x.dot(v)) > .1 else 0
+                P += [(along + (m * 1.03 + .008) / f * math.cos(a * math.pi / 5), h + (m * 1.03 + .008) * math.sin(a * math.pi / 5)) for a in range(10)]
+            P.sort()
+            H = []
+            for S_ in (P, P[::-1]):
+                L = []
+                for z in S_:
+                    while len(L) > 1 and (L[-1][0] - L[-2][0]) * (z[1] - L[-2][1]) - (L[-1][1] - L[-2][1]) * (z[0] - L[-2][0]) <= 0:
+                        L.pop()
+                    L.append(z)
+                H += L[:-1]
+            t.tube([c + v * o + w * a + n * b for a, b in H], .0135, ROPE, 4, closed=True)
+
+
+def smooth_line(P, k=4):
+    """points of a soft curve through the points P"""
+    P = [V(p) for p in P]
+    Q = [P[0] * 2 - P[1], *P, P[-1] * 2 - P[-2]]
+    return [(b * 2 + (c - a) * u + (a * 2 - b * 5 + c * 4 - d) * u * u + (b * 3 - a - c * 3 + d) * u ** 3) / 2
+            for a, b, c, d in zip(Q, Q[1:], Q[2:], Q[3:]) for u in (i / k for i in range(k))] + [P[-1]]
+
+
+def skin(t, fn, nu, nv, st, lu, lv, smooth=70):
+    """like t.grid, lu x lv metres large, with its own surface for each face: st(u, v)"""
+    nu, nv = max(1, round(nu * (1, .5, .25)[t.lod])), max(1, round(nv * (1, .5, .25)[t.lod]))
+    P = [[V(fn(i / nu, j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
+    from textures import TILE
+    a, b = t.rnd.random(), t.rnd.random()
+    t.begin()
+    for i in range(nu):
+        for j in range(nv):
+            s = st((i + .5) / nu, (j + .5) / nv)
+            k = 1 / (TILE[s.sl] * s.scale)
+            q = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
+            for f in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):  # not flat: split here, or a back side made by the kit would be split the other way
+                t.poly([P[x][y] for x, y in f], s, uv=[(x / nu * lu * k + a, y / nv * lv * k + b) for x, y in f], smooth=smooth)
+    t.end()
 
 
 def sack(t, x, y, z, yaw=0, L=.60, W=.34, H=.19, st=BURLAP, nu=5, nv=6):
-    """filled sandbag with few triangles, for walls of many"""
+    """filled sandbag with few triangles, for walls of many; the ends are flat where it is sewn. nu >= 8: for near by, with folds and a tied ear"""
     r = t.rnd
     st = st.but(col=tuple(c * r.uniform(.80, 1.12) for c in st.col))
+    fine = nu >= 8 and t.lod == 0
     nu, nv = ((nu, nv), (2, 4), (1, 4))[t.lod]
     ph = r.uniform(0, 6)
     with t.at(x, y, z, yaw=yaw + r.uniform(-4, 4), roll=r.uniform(-4, 4)):
         R = []
         for i in range(nu + 1):
             u = -1 + 2 * i / nu
-            f = max(.45, (1 - abs(u) ** 3.2) ** .5) if t.lod < 2 else .9
+            g = (1 - abs(u) ** 2.6) ** .5 if abs(u) < 1 else 0
+            f, w = (max(.24, g), max(.80, .78 + .25 * g)) if t.lod < 2 else (.9, .9)
             ring = []
             for j in range(nv):
                 a = 2 * math.pi * (j + .5) / nv
                 c, s = math.cos(a), math.sin(a)
-                q = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3) * (1 + .05 * math.sin(3 * a + ph + 3 * u))
-                ring.append((u * L / 2, q * c * W / 2 * (.6 + .4 * f), H / 2 + q * s * H / 2 * f - .015 * (1 - u * u) * (s > 0)))
+                q = (abs(c) ** 2.6 + abs(s) ** 2.6) ** (-1 / 2.6) * (1 + .05 * math.sin(3 * a + ph + 3 * u))
+                if fine:                                        # creases that run in from the sewn ends
+                    q *= 1 + .075 * abs(u) ** 1.5 * math.sin(a * 5 + ph) + .03 * math.sin(7 * u + 2 * a + ph)
+                ring.append((u * L / 2 + .02 * math.sin(ph + c * 2) * abs(u), q * c * W / 2 * w, H * (.36 + .14 * f) + q * s * H / 2 * f - .022 * math.cos(u * 2.2 + ph * .2) * (s > 0)))
             R.append(ring)
         t.loft(R, st, smooth=80)
+        if fine:
+            for s in (-1, 1):                                   # seam along the end, one corner tied off
+                t.tube([(s * L * .5, W * .40 * k, H * .41 + .006 * math.sin(k * 9)) for k in (-1, -.5, 0, .5, 1)], .009, st.dark(.7), 4)
+            p = V((L * .49, W * .38, H * .42))
+            t.rod(p, p + V((.030, .022, .004)), .020, st, 6, r2=.011)
+            t.rod(p + V((.030, .022, .004)), p + V((.075, .050, -.012)), .011, st, 6, r2=.026)
+            t.rod(p + V((.026, .019, .004)), p + V((.036, .026, .003)), .015, ROPE, 6)
 
 
 def inner(t, prof, st, n, **k):
@@ -111,19 +209,19 @@ def inner(t, prof, st, n, **k):
 
 
 def weed(t, x, y, z, n=9, h=.22, st=LEAF):
-    """tuft of grass: bent blades with both sides"""
+    """tuft of grass: thin arched blades of different length, some of them dry"""
     if t.lod == 2:
         return
     t.begin()
+    n = round(n * 1.6)
     for i in range(0, n, 1 + t.lod):
-        a, k = i * 2.4 + t.rnd.random(), t.rnd.uniform(.5, 1.1)
-        c, s, w = math.cos(a), math.sin(a), .0075
-        p = [(x - s * w, y + c * w, z), (x + s * w, y - c * w, z)]
-        m = [(x + c * h * .16 * k + s * w * .8, y + s * h * .16 * k - c * w * .8, z + h * .62 * k), (x + c * h * .16 * k - s * w * .8, y + s * h * .16 * k + c * w * .8, z + h * .62 * k)]
-        e = (x + c * h * .48 * k, y + s * h * .48 * k, z + h * .95 * k)
-        for q in ([*p, *m], [m[1], m[0], e]):
-            t.poly(q, st)
-            t.poly(q[::-1], st)
+        a, k, o = i * 2.4 + t.rnd.random(), t.rnd.uniform(.4, 1.15), t.rnd.uniform(.25, .75)
+        c, s, w, q0 = math.cos(a), math.sin(a), .0048 * (1 + t.lod), .05 * t.rnd.random()
+        X = lambda d, e, up: (x + c * (q0 + h * o * d) - s * w * e, y + s * (q0 + h * o * d) + c * w * e, z + h * k * up)      # noqa: E731
+        g = STRAW if i % 5 == 3 else st.but(shade=t.rnd.uniform(.65, 1))
+        for q in ([X(0, 1, 0), X(0, -1, 0), X(.30, -1, .68), X(.30, 1, .68)], [X(.30, 1, .68), X(.30, -1, .68), X(1, 0, .86)]):
+            t.poly(q, g, smooth=70)
+            t.poly(q[::-1], g, smooth=70)
     t.end()
 
 
@@ -132,17 +230,56 @@ def heap(t, x, y, rx, ry, h, st=EARTH, z=-.03, nu=10, nv=3, power=1.6):
     if t.lod == 2:
         return
     ph = t.rnd.uniform(0, 6)
-
-    nu = t.seg(nu)
+    nu, nv = t.seg(nu + 4), nv + 1
 
     def ring(v):
         A = [2 * math.pi * i / nu for i in range(nu)]
-        q = [(1 - v) * (1 + .13 * math.sin(3 * a + ph) + .07 * math.sin(7 * a + ph * 2)) for a in A]
-        return [(x + rx * k * math.cos(a), y + ry * k * math.sin(a), z + h * (1 - (1 - v) ** power)) for a, k in zip(A, q)]
+        q = [(1 - v) * (1 + .14 * math.sin(2 * a + ph) + .09 * math.sin(3 * a + ph * 2 + v * 2) + .04 * math.sin(5 * a + ph)) for a in A]
+        return [(x + rx * k * math.cos(a), y + ry * k * math.sin(a), z + h * (v * v * (3 - 2 * v)) ** (1.3 / power) + .05 * h * math.sin(5 * a + v * 9 + ph)) for a, k in zip(A, q)]
     t.loft([ring(i / (nv + .4)) for i in range(nv + 1)], st, smooth=80, caps=(False, True))
 
 
-def strand(t, pts, r=.006, st=WIRE, n=3):
+def drift(t, fn, nu, nv, stones=0, st=EARTH):
+    """blown sand or loose soil: fn(u, v) -> (x, y, height), made uneven with humps of two sizes; the height 0 stays on the ground. Stones lie on it"""
+    a, b = t.rnd.uniform(0, 6), t.rnd.uniform(0, 6)
+
+    def g(u, v):
+        x, y, z = fn(u, v)
+        k = .62 + .38 * math.sin(x * 2.3 + y * 1.9 + a) * math.sin(y * 1.3 + b) + .16 * math.sin(x * 9 + y * 7 + b) * math.sin(y * 11 - x * 5 + a)
+        return (x, y, z * k - .025)
+    t.grid(g, nu, nv, st, smooth=75)
+    for _ in range(stones) if t.lod == 0 else ():
+        x, y, z = g(t.rnd.uniform(.05, .95), t.rnd.uniform(.15, .95))
+        r = t.rnd.uniform(.014, .042)
+        with t.at(x, y, max(0, z) + r * .25, yaw=t.rnd.uniform(0, 360)):
+            t.ball((0, 0, 0), r, CAST_.but(shade=t.rnd.uniform(.8, 1.2)), 7, squash=(1.4, 1, .7))
+
+
+def flower(t, x, y, z, h, col, lean=(0, 0)):
+    """blossom with six petals on a stalk with two leaves"""
+    if t.lod == 2:
+        return
+    top = V((x + lean[0], y + lean[1], z + h))
+    mid = V((x + lean[0] * .3, y + lean[1] * .3, z + h * .55))
+    t.tube([(x, y, z), mid, top], .0045, LEAF, 4)
+    n = V((lean[0], lean[1], h * .9)).normalized()
+    with t.on(top, n.orthogonal(), n.cross(n.orthogonal())):
+        for i in range(6 if t.lod == 0 else 4):
+            a = i * 2 * math.pi / (6 if t.lod == 0 else 4)
+            P = lambda r, b, q: (r * math.cos(a + b), r * math.sin(a + b), q)      # noqa: E731
+            for q in ([P(.006, 0, 0), P(.050, -.48, .016), P(.072, 0, .006), P(.050, .48, .016)],):
+                t.poly(q, col, smooth=0)
+                t.poly(q[::-1], col.dark(.7), smooth=0)
+        t.ball((0, 0, .006), .015, S("burlap", (.30, .13, .02), wear=0), 7, squash=(1, 1, .6))
+    for s in (-1, 1):
+        a = t.rnd.uniform(0, 6)
+        c, d = V((math.cos(a), math.sin(a), 0)) * s, V((-math.sin(a), math.cos(a), 0))
+        q = [mid, mid + c * .045 + d * .020 + V((0, 0, .03)), mid + c * .11 + V((0, 0, .012)), mid + c * .045 - d * .020 + V((0, 0, .03))]
+        t.poly(q, LEAF)
+        t.poly(q[::-1], LEAF)
+
+
+def strand(t, pts, r=.0045, st=WIRE, n=3):
     """wire; from far away a flat band, seen from both sides"""
     if t.lod < 2:
         t.tube(pts, r, st, n)
@@ -205,42 +342,85 @@ def shovel(t, a, b, st=DARK):
 # ------------------------------------------------------------ baskets
 def _bulge(u, v, sd, b=.085):
     v = max(0, min(1, v))
-    return b * (1 - (2 * u - 1) ** 2) ** .8 * (v ** .5 * (1 - v) ** .45 * 1.75) * (1 + .25 * math.sin(sd * 3.1 + u * 4 + v * 3)) + .012 * math.sin(u * 9 + sd) * math.sin(v * 8 + sd) * (1 - (2 * u - 1) ** 2)
+    return b * (1 - (2 * u - 1) ** 2) ** .7 * (v ** .5 * (1 - v) ** .45 * 1.75) * (1 + .25 * math.sin(sd * 3.1 + u * 4 + v * 3)) + .012 * math.sin(u * 9 + sd) * math.sin(v * 8 + sd) * (1 - (2 * u - 1) ** 2)
 
 
-def _basket_side(t, p, q, z0, z1, sd):
-    """cloth between two corners (outside on the right of p -> q), bulging, with the wire mesh over it"""
+def _dip(sd):
+    """how far the edge of the cloth hangs through between its corners"""
+    return .022 + .018 * math.sin(sd * 2.3)
+
+
+def _basket_side(t, p, q, z0, z1, sd, spill=None):
+    """cloth between two corners (outside on the right of p -> q), pressed through the wire mesh in cushions; its top edge is turned over the wire.
+    spill = (u, width, length as share of the height): soil that ran over the edge"""
     p, q = V((*p, 0)), V((*q, 0))
     d = (q - p).normalized()
-    n = V((d.y, -d.x, 0))
-    at = lambda u, v, o=0: p.lerp(q, u) + V((0, 0, z0 + (z1 - z0) * v)) + n * (_bulge(u, v, sd) + o)      # noqa: E731
-    t.grid(at, 4, 5, GEO.but(col=tuple(c * (.92 + .16 * ((sd * .37) % 1)) for c in GEO.col)), smooth=70)
+    n, W, H = V((d.y, -d.x, 0)), (q - p).length, z1 - z0
+    N, M = 5, max(4, round(H / .235))                           # cells of the mesh
+    dip = _dip(sd) if t.lod < 2 else 0
+    at = lambda u, v, o=0: p.lerp(q, u) + V((0, 0, z0 + H * v - dip * math.sin(math.pi * u) * v ** 3)) + n * (_bulge(u, v, sd) + o)      # noqa: E731
+    tint = .93 + .14 * ((sd * .37) % 1)
+    st = lambda u, v: GEO.but(shade=min(1, tint * (.60 if v < .10 else .80 if v < .20 else .93 if v < .5 else 1)))      # noqa: E731   damp below
+    skin(t, lambda u, v: at(u, v, .016 * abs(math.sin(math.pi * N * u) * math.sin(math.pi * M * v)) ** .6 if t.lod == 0 else 0), 2 * N, 2 * M, st, W, H)
     if t.lod == 2:
         return
-    k = (.8, .5)[t.lod]                                         # its inner side above the filling
-    t.grid(lambda u, v: at(1 - u, k).lerp(at(1 - u, 1), (.55, .8)[t.lod] * (1 - v) + v) - n * .03, 4, 1, GEO.dark(.6), smooth=70)
 
-    def strip(P, s):                                            # a wire as a small roof on the cloth
+    def strip(P, s):                                            # a wire, flat on the cloth
         for A, B in zip(P[:-1], P[1:]):
-            m = n * .010
-            for f in ([A - s, B - s, B + m, A + m], [A + m, B + m, B + s, A + s]) if t.lod == 0 else ([A - s + m, B - s + m, B + s + m, A + s + m],):
-                t.poly(f, WIRE, smooth=0)
-    m, h = (4, 5) if t.lod == 0 else (2, 2)
+            m = n * .007
+            t.poly([A - s + m, B - s + m, B + s + m, A + s + m], WIRE, smooth=0)
     t.begin()
-    for i in range(1, 6):
-        strip([at(u / m, i / 6, .001) for u in range(m + 1)], V((0, 0, .005)))
-    for i in range(1, 6):
-        strip([at(i / 6, v / h, .001) for v in range(h + 1)][::-1], d * .005)
+    k = 2 if t.lod == 0 else 1
+    for j in range(1, M):
+        strip([at(i / N / k, j / M, .004) for i in range(N * k + 1)], V((0, 0, .0045)))
+    for i in range(1, N):
+        strip([at(i / N, j / M / k, .004) for j in range(M * k + 1)][::-1], d * .0045)
     t.end()
+    if t.lod == 0:                                              # ends of the wires look out above
+        for i in range(1, N):
+            a = at(i / N, .97, .012)
+            t.tube([a, a + V((0, 0, .075 + .02 * math.sin(i * 5 + sd))) + d * .01 * math.sin(i * 3 + sd) - n * .012], .0045, WIRE, 3)
+
+    def hem(u, v):                                              # from its ragged edge outside over the top wire to the soil
+        k = min(1, 5 * u, 5 * (1 - u))
+        i = min(3, int(v * 4 + 1e-6))
+        f = v * 4 - i
+        drop = .055 + .016 * math.sin(u * 8 + sd * 3) + .007 * math.sin(u * 21 + sd)
+        L = [at(u, 1 - drop / H, .006 + .014 * k), at(u, 1, .006 + .016 * k), at(u, 1, -.008) + V((0, 0, .016)), at(u, 1, -.03), at(u, 1, -.034) - V((0, 0, .06))]
+        return L[i].lerp(L[i + 1], f) if i < 4 else L[4]
+    t.grid(hem, 10, 4, GEO.but(shade=.86), smooth=75)
+    if spill:
+        c, w, L = spill
+
+        def run(u, v):                                          # thin at its sides, where it sinks into the cloth, and at its end
+            k = math.sin(math.pi * u) ** .8
+            y = v / .82
+            o = .046 * k * min(1, .25 + 1.6 * y) + .007 * math.sin(u * 13 + v * 19) - .014
+            x = c + ((u - .5) * w * (.35 + .65 * min(1, y) ** .8) + .025 * math.sin(v * 8 + sd) * (1 - v)) / W
+            if y <= 1:
+                return at(x, 1 - L * (1 - y) * (.72 + .28 * k), o)
+            return at(x, 1, o - (v - .82) * 1.3) + V((0, 0, .030 * k))
+        t.grid(run, 8, 11, EARTH, smooth=80)
 
 
-def _basket_row(t, x0, n, z0, h, w, sd, ends=(True, True)):
-    """n baskets of 1 m along x from x0, w deep, filled"""
-    z1, W = z0 + h, w / 2
+def _spring(t, x, y, z0, z1, coil=True):
+    """joint of two panels: bar in a spiral of wire"""
+    if t.lod == 2:
+        return
+    t.rod((x, y, z0), (x, y, z1 + .04), .010, WIRE, 4)
+    if coil and t.lod == 0:
+        n = round((z1 - z0) / .12) * 5
+        t.tube([(x + .019 * math.cos(k * 1.2566), y + .019 * math.sin(k * 1.2566), z0 + (z1 - z0) * k / n) for k in range(n + 1)], .0045, WIRE, 3)
+
+
+def _basket_row(t, x0, n, z0, h, w, sd, ends=(True, True), spill=()):
+    """n baskets of 1 m along x from x0, w deep, filled. spill: {(number, side of y): (place, width, length)}"""
+    z1, W, spill = z0 + h, w / 2, dict(spill)
     for i in range(n):
         a, b = x0 + i, x0 + i + 1
-        _basket_side(t, (a, -W), (b, -W), z0, z1, sd + i)
-        _basket_side(t, (b, W), (a, W), z0, z1, sd + i + 7)
+        _basket_side(t, (a, -W), (b, -W), z0, z1, sd + i, spill.get((i, -1)))
+        if spill.get((i, 1)) is not False:                      # False: another row stands there
+            _basket_side(t, (b, W), (a, W), z0, z1, sd + i + 7, spill.get((i, 1)))
     if ends[0]:
         _basket_side(t, (x0, W), (x0, -W), z0, z1, sd + 20)
     if ends[1]:
@@ -248,61 +428,52 @@ def _basket_row(t, x0, n, z0, h, w, sd, ends=(True, True)):
 
     def soil(u, v):                                             # the same height at both ends of a row, so that pieces fit
         x, y = u * n, (2 * v - 1)
-        m = (1 - y ** 4)
+        m = 1 - y ** 4
+        if t.lod == 2:                                          # without hem: closed at the edge
+            return (x0 + x, y * W, z1 + .08 * m * math.sin(math.pi * u))
         i = min(n - 1, int(x))
         q = x - i
-        w = W - .012 + .9 * _bulge(q if y < 0 else 1 - q, .94, sd + i + (0 if y < 0 else 7))      # follows the bulging cloth
-        e = .9 * _bulge(v, .94, sd + 20) * ((u == 1 and ends[1]) - (u == 0 and ends[0]))
-        return (x0 + x + e, y * w, z1 - .07 + m * (.055 + .05 * math.sin(2 * math.pi * x / n + 1) * math.sin(math.pi * u) + .06 * math.sin(math.pi * u) ** .5 + .035 * math.sin(2 * math.pi * x + y * 3) * abs(math.sin(math.pi * x))))
-    t.grid(soil, n * 4, 5, EARTH, smooth=80)
-    for s in (-1, 1):                                           # cloth folded over the top wire
-        t.tube([(x0 + i / 2, s * (W + (.012 if i % 2 else -.004)), z1 + (.012 * math.sin(i * 2.3 + sd) if 0 < i < 2 * n else 0)) for i in range(2 * n + 1)], .026, GEO.dark(.85), 5)
-    for k, e in enumerate(ends):                                # the same over the closed ends
-        if e:
-            t.tube([(x0 + n * k, -W + w * i / 2, z1 + (.010 if i == 1 else 0)) for i in range(3)], .024, GEO.dark(.85), 5)
-    for i in range(n + 1):                                      # coil springs that join the panels
+        g = sd + i + (0 if y < 0 else 7)
+        w = W - .022
+        low = _dip(g) * math.sin(math.pi * q) * abs(y) ** 4
+        if y > 0 and spill.get((i, 1)) is False:                # goes on into the other row
+            w, low = W + .09, .02 * abs(y)
+        e = .022 * ((u == 0 and ends[0]) - (u == 1 and ends[1]))
+        if u in (0, 1) and ends[int(u)]:
+            low, m = _dip(sd + 20 + u) * math.sin(math.pi * v), 0      # down at the cloth, or one could look under it
+        elif u == 0:
+            e, low = -.14, .05
+        return (x0 + x + e, y * w, z1 - .012 - low + m * (.045 + .05 * math.sin(2 * math.pi * x / n + 1) * math.sin(math.pi * u) + .06 * math.sin(math.pi * u) ** .5 + .03 * math.sin(2 * math.pi * x + y * 3) * abs(math.sin(math.pi * x))
+                                                    + .016 * math.sin(x * 11 + sd) * math.sin(y * 7 + x * 3) * math.sin(math.pi * u)))
+    t.grid(soil, n * 4, 8, EARTH, smooth=80)
+    for i in range(n + 1):
         for s in (-1, 1):
-            if t.lod == 0:
-                m = 10
-                t.tube([(x0 + i + .018 * math.cos(k * 2.3), s * (W + .004) + .018 * math.sin(k * 2.3), z0 + h * k / m) for k in range(m + 1)], .008, WIRE, 3)
-
-
-def _spill(t, x, y, z, s, w=.55, drop=.42):
-    """soil running over the edge at (x, y, z) towards side s of y"""
-    path = [(-.28, .015), (-.10, .055), (.02, .045), (.10, -.07), (.135, -.22), (.115, -.34)]
-
-    def fn(u, v):
-        k = v * 5
-        i = min(4, int(k))
-        o, h = (path[i][j] + (path[i + 1][j] - path[i][j]) * (k - i) for j in (0, 1))
-        m = math.sin(math.pi * u) ** .6
-        return (x + s * (.5 - u) * -w * (1 - .45 * v) + .03 * math.sin(v * 7), y + s * (o * (1 if o < 0 else m) + (m - 1) * .07), z + h * (drop / .34 if h < 0 else m))
-    t.grid(fn, 6, 7, EARTH, smooth=80)
+            if (i or ends[0]) and (i < n or ends[1]):
+                _spring(t, x0 + i, s * W, z0, z1, coil=i in (0, n))
 
 
 @model(3.0)
 def basket_wall(t):
     """row of earth-filled wire baskets, 3 m long (x) and 1.1 m deep, 1.4 m high; pieces continue at x = +-1.5, corner: basket_corner"""
-    _basket_row(t, -1.5, 3, -.02, 1.42, 1.06, 1)
-    _spill(t, -.55, -.53, 1.40, -1, .62)
-    _spill(t, .85, .53, 1.40, 1, .8, .55)
-    heap(t, -.6, -.66, .55, .30, .13)
-    heap(t, .9, .68, .70, .34, .17)
+    _basket_row(t, -1.5, 3, -.02, 1.42, 1.06, 1, spill={(0, -1): (.72, .42, .50), (2, 1): (.5, .60, .68)})
+    heap(t, -.75, -.72, .50, .30, .17)
+    heap(t, 1.0, .74, .62, .36, .24)
     weed(t, .45, -.20, 1.44, 8, .30)
     weed(t, -1.0, .25, 1.45, 6, .22, STRAW)
+    weed(t, -1.35, -.62, 0, 8, .24, STRAW)
     t.solid([(x, y, z) for x in (-1.5, 1.5) for y in (-.58, .58) for z in (0, 1.45)])
 
 
 @model(3.0)
 def basket_wall_b(t):
     """high row of baskets, 3 m long: a second row on two thirds of the depth, 2.2 m high; continues at x = +-1.5"""
-    _basket_row(t, -1.5, 3, -.02, 1.22, 1.30, 3)
-    _basket_row(t, -1.5, 3, 1.20, 1.0, .80, 9)
-    _spill(t, .5, -.40, 2.20, -1, .7, .6)
-    _spill(t, -.9, .65, 1.20, 1, .7, .5)
-    heap(t, -.9, .78, .6, .30, .14)
-    weed(t, .9, .55, 1.20, 8, .3)
+    _basket_row(t, -1.5, 3, -.02, 1.22, 1.30, 3, spill={(0, 1): (.42, .55, .62)})
+    _basket_row(t, -1.5, 3, 1.15, 1.05, .80, 9, spill={(2, -1): (.45, .50, .70)})
+    heap(t, .95, -.50, .34, .15, .13, z=1.17)
+    heap(t, -.9, .82, .6, .34, .22)
+    weed(t, .2, .55, 1.20, 8, .3)
     weed(t, -.3, 0, 2.28, 8, .28)
+    weed(t, 1.3, -.72, 0, 8, .26, STRAW)
     t.solid([(x, y, z) for x in (-1.5, 1.5) for y in (-.7, .7) for z in (0, 1.25)])
     t.solid([(x, y, z) for x in (-1.5, 1.5) for y in (-.45, .45) for z in (1.2, 2.25)])
 
@@ -310,14 +481,13 @@ def basket_wall_b(t):
 @model(2.6)
 def basket_corner(t):
     """corner of the basket wall: its rows continue at x = 1.5 (along x) and at y = 1.5 (along y), 1.4 m high"""
-    _basket_row(t, -.53, 2, -.02, 1.42, 1.06, 5, ends=(True, True))
+    _basket_row(t, -.53, 2, -.02, 1.42, 1.06, 5, ends=(True, True), spill={(0, 1): False, (1, 1): (.42, .50, .55)})
     with t.at(0, .53, 0, yaw=90):
         _basket_row(t, 0, 1, -.02, 1.42, 1.06, 12, ends=(False, True))
-    _spill(t, .95, .53, 1.40, 1, .6)
-    heap(t, 1.0, .72, .42, .34, .15)
-    heap(t, -.60, -.62, .55, .40, .16)
-    bucket(t, .78, .92, 0, fill=EARTH)
-    shovel(t, (.70, 1.25, .01), (.50, 1.05, 1.12))
+    heap(t, 1.05, .78, .42, .36, .20)
+    heap(t, -.60, -.66, .55, .40, .16)
+    bucket(t, .78, 1.10, 0, fill=EARTH)
+    shovel(t, (.72, 1.38, .01), (.57, 1.12, 1.12))
     weed(t, -.1, .1, 1.47, 9, .30)
     t.solid([(x, y, z) for x in (-.55, 1.5) for y in (-.57, .57) for z in (0, 1.45)])
     t.solid([(x, y, z) for x in (-.57, .57) for y in (.5, 1.55) for z in (0, 1.45)])
@@ -340,15 +510,33 @@ def barrier_block(t):
     for x, i in sorted(X):
         b = .095 if any(a < x < c for a, c in notch) else 0
         c, d = _chip(x, chips), _chip(x, ((-.95, .06), (.5, .035), (-.15, .04)) if t.lod == 0 else ())
-        R.append([(x, y * (1 - i * 3), z) for y, z in ((-.30 + d, b), (.30, b), (.30, max(.08, b + .01)), (.14, .33), (.088, .775), (.062 - c * .3, .81 - c), (-.062, .81 - c * .45), (-.088, .775 - c * .2), (-.14, .33), (-.30 + d * .7, max(.08, b + .01)))])
-    t.loft(R, OLDCONC, smooth=28)
+        R.append([(x, y * (1 - i * 3), z) for y, z in ((-.30 + d, b), (.30, b), (.30, .11), (.14, .33), (.088, .775), (.062 - c * .3, .81 - c), (-.062, .81 - c * .45), (-.088, .775 - c * .2), (-.14, .33), (-.30 + d * .7, .11))])
+    low = [[p if k in (0, 1, 2, 9) else (p[0], p[1] + ((r[2][1] if k == 3 else r[9][1]) - p[1]) * .62, r[2][2] + .22 * .38) for k, p in enumerate(r) if k in (0, 1, 2, 3, 8, 9)] for r in R]
+    t.loft(low, OLDCONC.but(shade=.72), smooth=28)              # damp and dusty foot
+    t.loft([[(*r[3][:2], .33), *r[4:8], (*r[8][:2], .33), (r[8][0], low[i][4][1], low[i][4][2]), (r[3][0], low[i][3][1], low[i][3][2])] for i, r in enumerate(R)], OLDCONC, smooth=28)
     t.prism([(.99, .12), (1.03, .15), (1.03, .52), (.99, .55)], -.03, .03, OLDCONC, e=.008)
     with t.on((-1.002, 0, 0), (0, -1, 0), (0, 0, 1)):
         t.plate(rect(-.04, .04, .10, .58), .003, OLDCONC.but(shade=.3), e=0)
+    bare, r = OLDCONC.but(shade=.9), t.rnd
     for s in t.sides():
-        t.decal("stripes_rw", (0, .1135, .555), (-1, 0, 0), (0, -.052, .442), 1.86, .34)
+        if t.lod:
+            t.decal("stripes_rw", (0, .1135, .555), (-1, 0, 0), (0, -.052, .442), 1.86, .34)
+            continue
+        with t.on((0, .1138, .555), (-1, 0, 0), (0, -.052, .442)):      # painted by hand: no edge is straight, and lorries have been here
+            w, N = .148, 12
+            lo, hi = ([(-.89 + j * w / 3, k * .165 + r.uniform(-.008, .008)) for j in range(3 * N + 1)] for k in (-1, 1))
+            for i in range(N):
+                t.poly([(x - .07, y, .0015) for x, y in lo[3 * i:3 * i + 4]] + [(x + .07, y, .0015) for x, y in hi[3 * i:3 * i + 4][::-1]], (REDW, WHITEW)[i % 2])
+            for i in range(34):                                 # bare concrete, most of it along the edges and at the ends
+                e = i % 4
+                x, y = (r.uniform(-.9, .88), (.16, -.16, -.13, r.uniform(-.14, .14))[e]) if i < 26 else (r.choice((-.93, .90)) + r.uniform(-.05, .05), r.uniform(-.15, .15))
+                a, b = r.uniform(.012, .05) * (1.6 if i > 25 else 1), r.uniform(.007, .020)
+                t.poly([(x + a * q * math.cos(k * .6283) + .3 * b * math.sin(k * .6283), y + b * q * math.sin(k * .6283), .003) for k, q in ((k, r.uniform(.55, 1.15)) for k in range(10))], bare)
+
+        for x in (-.52, .52):
+            t.decal("m_nass", (x, .104, .635), (-1, 0, 0), (0, -.052, .442), .24, .26, lift=.008)
     for x in (-.52, .52):
-        t.tube([(x - .065, 0, .79), (x - .06, 0, .86), (x + .06, 0, .865), (x + .065, 0, .79)], .010, RUST, 5, bend=.03)
+        t.tube([(x - .065, 0, .79), (x - .06, 0, .86), (x + .06, 0, .865), (x + .065, 0, .79)], .010, RUST, 7, bend=.03)
     for y, a in ((-.01, .10), (.035, .07)):                     # reinforcement in the broken corner
         t.tube([(.88, y, .715), (.96, y, .72), (1.0 + a * .4, y + .01, .74 + a * .3)], .007, RUST, 5)
     weed(t, .2, .31, 0, 7, .17, STRAW)
@@ -361,187 +549,341 @@ def hedgehog(t):
     L = 1.05
     c, s3 = V((0, 0, L * .577 + .02)), 1 / math.sqrt(3)
     E = [V((math.sqrt(2 / 3) * math.cos(a), math.sqrt(2 / 3) * math.sin(a), s3)) for a in (.2, .2 + 2.0944, .2 + 4.18879)]
+    weld = RUST.but(shade=.55)
     for i in range(3):
-        d, n = E[i], E[(i + 1) % 3]
+        d, n, e = E[i], E[(i + 1) % 3], E[(i + 2) % 3]
         o = c + n * .078
         ibeam(t, o - d * L, o + d * L, n, .15, .14)
         t.solid([o + d * L * k + E[(i + j) % 3] * q * .08 for k in (-1, 1) for j in (1, 2) for q in (-1, 1)])
-        # gusset with bolts on the joint
-        with t.on(c + n * .158 + d * .0, d, E[(i + 2) % 3]):
-            t.plate([(-.17, -.17), (.17, -.17), (.17, .05), (.05, .17), (-.17, .17)], .012, RUST, e=.004)
-            t.bolts([(-.12, -.12), (.12, -.12), (-.12, .12), (0, 0)], .016)
+        with t.on(c + n * .158, e, d):                          # gusset with bolts on the joint, welded all round
+            q = [(-.17, -.19), (.17, -.19), (.17, .06), (.05, .19), (-.17, .19)]
+            t.plate(q, .018, RUST, e=.005)
+            if t.lod == 0:
+                t.tube([(x, y, .004) for x, y in q], .010, weld, 5, closed=True)
+                for x, y in ((-.125, -.14), (-.125, 0), (-.125, .14), (-.035, -.14), (-.035, .14), (.045, -.14), (.125, -.14), (.045, .13)):
+                    with t.at(x, y, .018):
+                        t.turn([(.027, 0), (.027, .004), (0, .004)], RUST.but(shade=.7), 10, caps=False)
+                        t.bolts([(0, 0)], .019, DARK, h=.020)
     for k in range(3):
-        heap(t, *(c + E[(k + 1) % 3] * .078 - E[k] * L).xy, .20, .17, .09)
-    o = c + E[1] * .078 + E[0] * .72 + E[1] * .076
-    for j, st in ((0, RED), (.17, S("canvas", (.5, .5, .46), wear=0))):
-        sock(t, o + E[0] * (j - .05), st)
+        heap(t, *(c + E[(k + 1) % 3] * .078 - E[k] * L).xy, .26, .22, .10)
+    # washing line between two ends, socks with pegs
+    a, b = (c + E[(k + 1) % 3] * .078 + E[k] * (L - .10) + V((0, 0, .09)) for k in (0, 2))
+    line = hang(a, b, .07, 8)
+    t.tube(line, .005, ROPE, 4)
+    for k in (0, 2):                                            # twice round the beam
+        o, n, e = c + E[(k + 1) % 3] * .078 + E[k] * (L - .10), E[(k + 1) % 3], E[(k + 2) % 3]
+        for q in (0, .016):
+            t.tube([o + E[k] * q + n * (x * .081) + e * (y * .076) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], .007, ROPE, 5, closed=True)
+    for j, (u, st) in enumerate(((.16, REDSOCK), (.37, WHITESOCK), (.58, REDSOCK), (.79, S("burlap", (.07, .11, .24), wear=0, scale=.5)))):
+        p = a.lerp(b, u) - V((0, 0, .28 * u * (1 - u)))
+        d = (b - a).normalized()
+        sock(t, p, d, st, j * 3.1)
 
 
-def sock(t, p, st):
-    """a sock hanging over an edge at p"""
+def sock(t, p, d, st, ph=0):
+    """knitted sock pegged to a line at p that runs along d: cuff, heel and a toe of another colour, a little twisted by the wind"""
     if t.lod == 2:
         return
-    p = V(p)
-    t.loft([[p + V(((a * w) + dx, b * .014 + dy, z)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))][::-1] for z, w, dx, dy in ((.012, .045, 0, 0), (-.10, .045, 0, .012), (-.17, .05, .015, .016), (-.215, .065, .05, .02), (-.245, .04, .085, .02))], st, smooth=60)
+    p, d = V(p), V((d[0], d[1], 0)).normalized()
+    f = V((-d.y, d.x, 0))
+    d = (d * math.cos(.25 * math.sin(ph)) + f * math.sin(.25 * math.sin(ph))).normalized()
+    f = V((-d.y, d.x, 0))
+    rows = ((0, -.01, .050, .010, 0), (0, -.05, .047, .016, 0), (.002, -.055, .043, .016, 0), (.0, -.15, .042, .019, 0), (.006, -.215, .046, .022, .15), (.030, -.262, .056, .024, .75), (.085, -.290, .042, .023, 1.25),
+            (.140, -.318, .038, .020, 1.25), (.147, -.321, .037, .020, 1.25), (.180, -.338, .028, .014, 1.25), (.196, -.346, .010, .006, 1.25))
+    R = [[p + d * (x + w * math.cos(a) * math.cos(k)) + V((0, 0, z + w * math.cos(a) * math.sin(k))) + f * (h * math.sin(a) + .02 * math.sin(z * 11 + ph)) for a in (-i * math.pi / 5 for i in range(10))] for x, z, w, h, k in rows]
+    other = WHITESOCK if st is not WHITESOCK else REDSOCK
+    for a, b, s in ((0, 2, other), (2, 7, st), (7, 10, other)):
+        t.loft(R[a:b + 1], s, smooth=75, caps=(False, b == 10))
+    for s in (-1, 1):                                           # peg
+        t.box(*sorted((p.x + s * .016, p.x + s * .004)), p.y - .007, p.y + .007, p.z - .045, p.z + .035, WOOD, e=.002)
 
 
 @model(3.0)
 def hedgehog_b(t):
     """wooden rider: crossed pointed stakes on a beam, 3 m, with wire"""
+    r = random.Random(4)                                        # the same stakes in all LODs
     log(t, (-1.5, 0, .72), (1.5, 0, .72), .09, .08, rings=2)
+    near = {-1: [], 1: []}
     for i in range(6):
-        x = -1.25 + .5 * i
         for s in (-1, 1):
-            a, b = V((x + s * .06, -s * .62, 0)), V((x + s * .06, s * .58, 1.42))
-            log(t, a, b, .045, .038, TIMBER2, 7)
-            d = (b - a).normalized()
+            x = -1.25 + .5 * i + s * .05 + r.uniform(-.05, .05)
+            k, dx, R = r.uniform(.86, 1.12), r.uniform(-.07, .07), r.uniform(.038, .050)
+            broken = (i, s) == (3, 1)
+            a = V((x - dx, -s * .62 * r.uniform(.94, 1.06), 0))
+            d = (V((x, 0, .72)) - a).normalized()               # all go through the beam
+            b = a + d * (1.80 * k if not broken else 1.25)
+            log(t, a, b, R * 1.08, R, TIMBER2, 7, bow=r.uniform(-.015, .015))
             if t.lod < 2:
-                t.rod(b - d * .005, b + d * .16, .036, CUT, 7, r2=.004)
-        lash(t, (x, 0, .72), (1, 0, 0), .09, .09, 3)
-    for y, z in ((-.5, 1.26), (.5, 1.26), (0, 1.0)):
-        barbed(t, [(-1.3 + .26 * i, y + .02 * math.sin(i), z + .03 * math.sin(i * 2)) for i in range(11)])
+                if broken:                                      # splinters
+                    for j in range(5):
+                        w = V((math.cos(j * 1.25), math.sin(j * 1.25) * .6, .2)) * R * .55
+                        t.rod(b + w - d * .03, b + w * 1.2 + d * (.05 + .05 * (j * 7 % 3)), .014, WOOD, 4, r2=.002, caps=False)
+                else:                                           # hewn with an axe: four flat cuts
+                    u = d.orthogonal().normalized()
+                    w = d.cross(u)
+                    t.begin()
+                    e = b + d * r.uniform(.15, .21)
+                    P = [b - d * (.02 + .03 * (j % 2)) + (u * math.cos(j * 1.0472 + i) + w * math.sin(j * 1.0472 + i)) * R * .97 for j in range(6)]
+                    for j in range(6):
+                        t.poly([P[j], P[(j + 1) % 6], e], WOOD.but(shade=1 if j % 2 else .85), grain=d, smooth=0)
+                    t.end()
+            near[s].append((a, d, R, (b - a).length))
+            if s == 1:
+                cross(t, (x, 0, .72), (1, 0, 0), .088, a + d * ((.72 - a.z) / d.z), d, R, 1)
+            else:
+                lash(t, (x, 0, .72), (1, 0, 0), .088, .045, 2)
+    for s, h in ((-1, 1.22), (1, 1.20), (1, .98)):              # wire, wound once round each stake
+        P, last = [], None
+        for a, d, R, l in near[s]:
+            z = h + r.uniform(-.05, .05)
+            c = a + d * (z / d.z)
+            if (c - a).length > l - .05:
+                continue
+            y = V((0, s, 0)) - d * d.y * s
+            y.normalize()
+            if last is not None:
+                P.append(last.lerp(c, .5) + y * (R + .01) + V((0, 0, -r.uniform(.03, .08))))
+            P.append(c + y * (R + .008))
+            last = c
+            if t.lod == 0:
+                v = d.cross(y)
+                t.tube([c + (y * math.cos(j * .898) + v * math.sin(j * .898)) * (R + .007) + d * .012 * (j / 7 - .5) for j in range(8)], .006, RWIRE, 4)
+        P = smooth_line(P, 4 if t.lod == 0 else 1)
+        P += [P[-1] + V((.07, s * .03, -.04)), P[-1] + V((.10, s * .05, -.16)), P[-1] + V((.06, s * .04, -.27))]
+        barbed(t, P)
+    for x, y in ((-1.2, .55), (.35, -.62), (1.3, .5)):
+        weed(t, x, y, 0, 8, .24, STRAW)
 
 
-def barbed(t, P, every=.22, r=.006, st=RWIRE):
+def barbs(t, c, d, st, r=.028):
+    """four points of a barb wound round the wire at c, d = its direction"""
+    k = d.orthogonal().normalized()
+    a = t.rnd.uniform(0, 3)
+    k = k * math.cos(a) + d.cross(k) * math.sin(a)
+    for w, o in ((k, .006), (d.cross(k), -.006)):
+        q = [c - w * r - d * .012 + d * o, c - d * .0045 + d * o, c + w * r + d * .012 + d * o, c + d * .0045 + d * o]
+        t.poly(q, st)
+        t.poly(q[::-1], st)
+
+
+def barbed(t, P, every=.22, r=.0045, st=RWIRE):
     """wire with barbs (LOD 0)"""
     strand(t, P if t.lod < 2 else [P[0], P[-1]], r, st)
     if t.lod:
         return
     t.begin()
-    acc = 0
+    acc = every / 2
     for a, b in zip(P[:-1], P[1:]):
         a, b = V(a), V(b)
         L = (b - a).length
         while acc < L:
-            c, d = a.lerp(b, acc / L), (b - a).normalized()
-            for w in (d.orthogonal(), d.cross(d.orthogonal())):
-                q = [c - w * .032 + d * .010, c + d * .004, c + w * .032 - d * .010, c - d * .004]
-                t.poly(q, st)
-                t.poly(q[::-1], st)
+            barbs(t, a.lerp(b, acc / L), (b - a).normalized(), st)
             acc += every
         acc -= L
     t.end()
 
 
-def _tooth(t, x, y, w, h, yaw=0, tilt=0, st=OLDCONC, sd=0):
-    """truncated pyramid, cast in two steps, edges broken"""
-    with t.at(x, y, -.05, yaw=yaw, pitch=tilt):
-        R, few = [], ((0, 1, 2, 3, 4, 5, 6), (0, 1, 2, 6), (0, 1, 6))[t.lod]
-        for i, (z, k) in enumerate(((0, 1), (.20, 1), (.225, .90), (.55, .68), (.80, .515), (.965, .405), (1, .36))):
-            if i not in few:
-                continue
+def _tooth(t, x, y, w, h, yaw=0, tilt=0, st=OLDCONC, sd=0, chips=4, top=None):
+    """truncated pyramid, cast in two steps, damp at its foot, edges broken; top: other surface above the step"""
+    Z = ((0, 1), (.20, 1), (.222, .90), (.36, .81), (.50, .715), (.64, .62), (.78, .53), (.88, .46), (.965, .405), (1, .36))
+    few = (range(10), (0, 1, 2, 8, 9), (0, 1, 9))[t.lod]
+    with t.at(x, y, -.05, yaw=yaw, pitch=tilt, roll=tilt * .4):
+        def point(i, c, j):                                     # ring, corner, place along the side to the next corner
+            z, k = Z[i]
             a = w / 2 * k
-            o = soften(rect(-a, a, -a, a), .05 * (1 if i < 6 else .8), 1) if t.lod < 2 else rect(-a, a, -a, a)
-            R.append([(p + .014 * math.sin(j * 2.7 + i * 1.3 + sd), q + .014 * math.cos(j * 1.9 + i * 2.1 + sd), z * h - (.07 if j == int(sd * 3) % 8 and i in (4, 5) else 0)) for j, (p, q) in enumerate(o)])
-        t.loft(R, st, smooth=25)
-        t.tube([(-.07, .02, h - .02), (-.06, .02, h + .07), (.06, 0, h + .08), (.07, 0, h - .02)], .011, RUST, 5, bend=.04)
+            m = .045 * (1 if i < 8 else .8)
+            s = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            (p, q), (p1, q1) = s[c], s[(c + 1) % 4]
+            f = (m / (2 * a), .36, .64, 1 - m / (2 * a))[j]
+            P = V(((p + (p1 - p) * f) * a, (q + (q1 - q) * f) * a, z * h))
+            if t.lod == 0:
+                P += V((math.sin(c * 7 + j * 2.7 + i * 1.3 + sd), math.cos(c * 5 + j * 1.9 + i * 2.1 + sd), 0)) * .006
+                e = c if j < 2 else (c + 1) % 4                 # the edge next to the point
+                for n in range(chips):
+                    i0, c0 = (1, 4, 8, 7, 1, 6)[n], int(sd * 2.7 + n * 2.9) % 4
+                    if i0 == i and c0 == e:
+                        b = (.07, .05, .085, .03, .05, .04)[n] * (1 if j in (0, 3) else .25)
+                        P += V((-s[e][0] * b, -s[e][1] * b, -b * .55 if i > 7 or i == 1 else 0))
+            return P
+        R = [[point(i, c, j) for c in range(4) for j in ((0, 1, 2, 3) if t.lod == 0 else (0, 3) if t.lod == 1 else (0,))] for i in few]
+        cut = 2 if t.lod < 2 else 1                             # rings up to the step
+        t.loft(R[:cut + 1], (st if top is None else OLDCONC).but(shade=.66), smooth=32, caps=(True, False))
+        t.loft(R[cut:], top or st, smooth=32, caps=(False, True))
+        t.tube([(-.07, .02, h - .02), (-.06, .02, h + .07), (.06, 0, h + .08), (.07, 0, h - .02)], .012, RUST, 7, bend=.04)
+        if t.lod == 0 and top is None:                          # rust that ran from the eye
+            for a in (0, 90, 180, 270):
+                with t.at(yaw=a):
+                    t.decal("m_nass", (w * .245, .05, h * .78), (0, 1, 0), (-.30 * w / h, 0, .5), .24, h * .36, lift=.016)
+
         t.solid([p for r in (R[0], R[1], R[-1]) for p in r])
 
 
 @model(3.9)
 def dragon_teeth(t):
     """group of three concrete teeth against vehicles, 3.8 m along x, for rows with 1.3 m between the teeth"""
-    _tooth(t, -1.30, .10, 1.10, .98, 4, 0, sd=1)
-    _tooth(t, .02, -.14, 1.06, 1.06, -7, 0, OLDCONC.but(shade=.9), sd=2.3)
-    _tooth(t, 1.32, .08, 1.12, .92, 11, 9, sd=4.1)
-    heap(t, -1.3, .1, .78, .74, .09)
-    heap(t, 0, -.14, .74, .72, .08)
-    heap(t, 1.4, .08, .80, .76, .14)
+    t.fix = False                                               # closed bodies; second skins would show through the broken edges
+    _tooth(t, -1.30, .10, 1.10, .98, 4, -4, sd=1, chips=6)
+    _tooth(t, .02, -.14, 1.06, 1.10, -9, 2, OLDCONC.but(shade=.88), sd=2.3, chips=3)
+    with t.at(0, 0, -.13):
+        _tooth(t, 1.34, .08, 1.12, .94, 16, 14, sd=4.1, chips=5)
+    heap(t, -1.3, .1, .80, .76, .13)
+    heap(t, 0, -.14, .76, .74, .10)
+    heap(t, 1.45, .08, .86, .80, .26)
+    for a in range(7 if t.lod == 0 else 0):                     # what broke off
+        x, y, q = -.72 + .22 * math.cos(a * 2.3) + .05 * a, .72 + .15 * math.sin(a * 2.3), .03 + .013 * (a % 4)
+        t.loft([[(x + q * k * math.cos(f + a) * (1 + .3 * math.sin(f * 2 + a)), y + q * k * math.sin(f + a), z * q) for f in (i * 1.2566 for i in range(5))] for z, k in ((-.1, .9), (.5, 1), (1.1, .6))], OLDCONC, smooth=0)
     for x, y in ((-.68, .48), (.62, -.60), (1.95, -.3), (-1.95, -.25)):
         weed(t, x, y, 0, 8, .30, STRAW if x < 0 else LEAF)
-    t.decal("n1", (-1.33, -.318, .53), (1, .07, 0), (0, .36, .93), .2)
+    t.decal("n1", (-1.33, -.318, .53), (1, .07, 0), (0, .36, .93), .24, lift=.02)
 
 
 @model(3.9)
 def dragon_teeth_b(t):
     """the same group at the dentist: one tooth has a gold crown, and the brush stands ready"""
-    _tooth(t, -1.30, .10, 1.10, .98, 4, 0, sd=1)
-    _tooth(t, .02, -.14, 1.06, 1.06, -7, 0, OLDCONC.but(shade=.9), sd=2.3)
-    _tooth(t, 1.34, .05, 1.08, .94, 11, 0, GOLD, sd=4.1)
-    heap(t, -1.3, .1, .78, .74, .09)
-    heap(t, 1.34, .05, .76, .74, .07)
-    for s in (-1, 1):
-        t.decal("f_zahn", (-1.31 - s * .005, .10 - s * .405, .56), (s, .07 * s, 0), (0, s * .36, .93), .46)
+    t.fix = False                                               # as in dragon_teeth
+    _tooth(t, -1.30, .10, 1.10, .98, 4, 0, sd=1, chips=2)
+    _tooth(t, .02, -.14, 1.06, 1.06, -7, 3, OLDCONC.but(shade=.88), sd=2.3, chips=5)
+    _tooth(t, 1.34, .05, 1.08, .94, 11, 0, sd=4.1, chips=1, top=GOLD)
+    heap(t, -1.3, .1, .78, .74, .10)
+    heap(t, 0, -.14, .74, .72, .09)
+    heap(t, 1.34, .05, .78, .76, .10)
+    for s in (-1, 1) if t.lod < 2 else ():                      # a smile, painted with a broad brush
+        with t.on((-1.30 + s * .025, .10 - s * .362, .54), (s, .07 * s, 0), (0, s * .335, .94)):
+            ink = BLACKP.but(wear=.0)
+            for k in (-1, 1):
+                t.poly([(k * .085 + .034 * math.cos(a), .085 + .062 * math.sin(a), .010) for a in (i * .5236 for i in range(12))], ink)
+            A = [math.radians(198 + 144 * i / 12) for i in range(13)]
+            for i in range(12):
+                w = [.020 * math.sin(math.pi * (j + .7) / 13.4) ** .5 for j in (i, i + 1)]
+                t.poly([((.185 + f * w[j]) * math.cos(A[i + j]), .035 + (.175 + f * w[j]) * math.sin(A[i + j]), .010) for f, j in ((1, 0), (1, 1), (-1, 1), (-1, 0))], ink)
     # brush of 1.9 m, leaning on the middle tooth
-    a, b = V((.50, .98, .03)), V((.16, -.02, 1.52))
+    a, b = V((.56, 1.00, .03)), V((.16, -.02, 1.52))
+    red, n = S("plastic", (.62, .035, .03), wear=0), (16, 6, 3)[t.lod]
     with t.on(a, b - a, (1, .3, 0)):
-        k = (1, 2, 4)[t.lod]
-        t.loft([[(1.86 * i / 12, p, q + .05 * math.sin(i / 12 * 5)) for p, q in (soften(rect(-w, w, -.026, .026), .018, 1) if t.lod == 0 else rect(-w, w, -.026, .026))] for i, w in ((j, .045 + .018 * math.cos(j * 1.05) + (.03 if j > 9 else 0)) for j in range(0, 13, k))], S("plastic", (.50, .05, .04), wear=0), smooth=60)
+        def width(x):                                           # grip, neck, head
+            return (.062 + .020 * math.sin(min(1, x / .95) * math.pi) if x < .95 else .034 + .028 * max(0, 1 - (x - .95) / .14) ** 2 if x < 1.25 else .034 + .052 * min(1, (x - 1.25) / .12) ** .7)
+        R = []
+        for i in range(n + 1):
+            x = 1.90 * i / n
+            w, h = width(x), .038 - .016 * min(1, max(0, (x - .8) / .4))
+            k = .55 if i in (0, n) and t.lod == 0 else 1
+            R.append([(x, w * k * math.copysign(abs(math.cos(f)) ** .7, math.cos(f)), h * k * math.copysign(abs(math.sin(f)) ** .7, math.sin(f)) + .05 * math.sin(x / 1.9 * 5)) for f in (2 * math.pi * (j + .5) / (12, 6, 4)[t.lod] for j in range((12, 6, 4)[t.lod]))])
+        t.loft(R, red, smooth=60)
+        z = lambda x: .05 * math.sin(x / 1.9 * 5)      # noqa: E731
+        for s in (-1, 1):
+            t.decal("general", (.48, 0, z(.48) + s * .04), (1, 0, 0), (0, s, 0), .62, .105, bend=True, lift=.006)
+        white, blue = S("plaster", (.74, .76, .74), wear=0), S("plaster", (.10, .30, .55), wear=0)
         if t.lod:
-            t.box(1.39, 1.82, -.06, .06, -.155, -.005, S("canvas", (.55, .60, .62), wear=0))
-        for i in range(6) if t.lod == 0 else ():
-            for j in (-1, 0, 1):
-                x = 1.42 + .075 * i
-                t.box(x - .028, x + .028, j * .042 - .018, j * .042 + .018, -.16 + .012 * (i % 2), -.005, S("canvas", (.62, .64, .62) if j else (.16, .36, .55), wear=0), e=.006)
+            t.box(1.38, 1.86, -.075, .075, -.25, -.06, white)
+        for i in range(9) if t.lod == 0 else ():
+            for j in range(4):
+                x, y = 1.385 + .055 * i, (j - 1.5) * .038
+                t.rod((x, y, z(x) - .01), (x + .006 * math.sin(i * 5 + j), y * 1.12, z(x) - .175 - .014 * (i % 2) - .012 * (j in (0, 3))), .022, blue if j in (1, 2) and 1 < i < 7 else white, 8, r2=.029, smooth=70)
 
 
 @model(3.6)
 def dragon_teeth_c(t):
     """three cast four-legged breakwater blocks, 1.5 m, for the shore"""
-    def tetra(x, y, z, yaw, pitch, roll, s=1.0):
+    D = [V(d).normalized() for d in ((0, 0, 1), (.943, 0, -.333), (-.471, .816, -.333), (-.471, -.816, -.333))]
+    n, prof = (24, 12, 6)[t.lod], ((.18, .30, .42, .58, .76, .797) if t.lod == 0 else (.42, .78) if t.lod == 1 else (.79,))
+
+    def tetra(x, y, z, yaw, pitch, roll, s=1.0, dark=1.0):
         with t.at(x, y, z, yaw=yaw, pitch=pitch, roll=roll, scale=s):
-            for d in ((0, 0, 1), (.943, 0, -.333), (-.471, .816, -.333), (-.471, -.816, -.333)):
-                d = V(d)
-                with t.on((0, 0, 0), d, d.orthogonal()):
-                    t.turn([(.30, .10), *([(.255, .42)] if t.lod == 0 else []), *([(.20, .76)] if t.lod < 2 else []), (.175, .80), (0, .80)], OLDCONC, 14, axis="x", caps=False, smooth=40)
-    tetra(-.95, 0, .33, 20, 0, 0)
-    tetra(.95, .15, .33, 75, 0, 0)
-    tetra(.05, .05, 1.0, 50, 180, 12, .95)
+            for d in D:
+                o = [e for e in D if e is not d]
+                u = (o[0] - d * o[0].dot(d)).normalized()       # the same angles for all legs, so that their seams fit
+                w = d.cross(u)
+                t.begin()
+                rows = []
+                for j in range(n):
+                    e = u * math.cos(2 * math.pi * j / n) + w * math.sin(2 * math.pi * j / n)
+                    base = lambda q: .262 - .078 * q - (.022 if q > .79 else 0)      # noqa: E731
+                    lo, hi = .0, .5
+                    for _ in range(24):                         # where the leg meets its neighbours
+                        q = (lo + hi) / 2
+                        p = d * q + e * (base(q) + .05)
+                        lo, hi = (lo, q) if all((d - f).dot(p) > 0 for f in o) else (q, hi)
+                    R = [(hi, base(hi) + .05)] + [(max(q, hi + .02 * (i + 1)), 0) for i, q in enumerate(prof)]
+                    R = [(q, base(q) + .05 * math.exp(-((q - hi) / .085))) for q, _ in R]
+                    rows.append([d * q + e * r for q, r in R])
+                for i in range(len(prof)):
+                    for j in range(n):
+                        q = [rows[j][i], rows[(j + 1) % n][i], rows[(j + 1) % n][i + 1], rows[j][i + 1]]
+                        h = min((t.m @ p).z for p in q)
+                        g = OLDCONC.but(shade=dark * (.60 if h < .10 else .76 if h < .24 else 1))
+                        v = [(j / n, q[0].dot(d)), ((j + 1) / n, q[1].dot(d)), ((j + 1) / n, q[2].dot(d)), (j / n, q[3].dot(d))]
+                        t.poly(q, g, uv=[(a + s, b / 1.5 + s * 3) for a, b in v], smooth=75)
+                t.poly([r[-1] for r in rows], OLDCONC.but(shade=dark * .9))
+                t.end()
+
+                t.solid([r[i] for r in rows[::max(1, n // 6)] for i in (0, -1)])
+    tetra(-.95, 0, .245, 20, 0, 0)
+    tetra(.95, .15, .22, 75, 3, 0, dark=.9)
+    tetra(.05, .05, .96, 50, 180, 12, .95)
+    for x, y, r in ((-.95, 0, .95), (.95, .15, .95)):
+        heap(t, x, y, r * .55, r * .5, .09)
+    weed(t, -.1, -.75, 0, 9, .3, STRAW)
+    weed(t, .15, .8, 0, 8, .26)
 
 
 # ------------------------------------------------------------ wire
 def _picket(t, x, y, h=1.25, lean=(0, 0)):
     """screw picket: bar with eyes for the wire"""
     q = lambda z: (x + lean[0] * z / h, y + lean[1] * z / h, z)      # noqa: E731
-    t.rod((x, y, 0), q(h), .014, RUST, 6)
+    t.rod((x, y, -.03), q(h), .013, RUST, 6)
     for z in (h * .36, h * .68, h - .05) if t.lod == 0 else ():
         p = q(z)
-        t.tube([(p[0] + .035 * math.cos(a), p[1] + .012 * a / 6.3, p[2] + .035 * math.sin(a)) for a in (i * math.pi / 3 for i in range(7))], .008, RUST, 4)
+        t.tube([(p[0] + .030 * math.cos(a), p[1] + .012 * a / 6.3, p[2] + .030 * math.sin(a)) for a in (i * math.pi / 3 for i in range(7))], .007, RUST, 3)
 
 
-def _coil(t, x0, x1, y, z, r, turns, n=13, st=WIRE, sag=.05, barb=True):
-    """loose helix that begins and ends at its lowest point"""
-    turns, n = ((turns, n), (max(3, round(turns * .6)), 9), (max(2, round(turns * .36)), 5))[t.lod]
-    P = []
+def _coil(t, x0, x1, y, z, r, turns, n=20, st=ZINC, sag=.04, barb=3, pack=1.0):
+    """roll of barbed wire pulled apart: round turns of unequal size that lean and bunch; begins and ends at its lowest point.
+    barb: every so many points; pack > 1: the turns lie closer together towards x1"""
+    turns, n = ((turns, n), (max(3, round(turns * .6)), 10), (max(2, round(turns * .36)), 6))[t.lod]
+    ph, P = t.rnd.uniform(0, 6), []
+    w = (x1 - x0) / turns
     for i in range(turns * n + 1):
         u = i / (turns * n)
+        e = min(1, 6 * u, 6 * (1 - u))                          # the ends fit to the next piece
         a = -math.pi / 2 + 2 * math.pi * turns * u
-        k = 1 + .05 * math.sin(u * 23) * math.sin(math.pi * u)
-        P.append((x0 + (x1 - x0) * u + .05 * math.sin(a * 1.0 + 1.6), y + r * k * math.cos(a), z + r + r * k * math.sin(a) - sag * abs(math.sin(2 * math.pi * u))))
-    strand(t, P, (.006, .008, .013)[t.lod], st)
+        k = 1 + e * (.045 * math.sin(u * turns * 2.1 + ph) + .03 * math.sin(u * turns * 5.3 + ph))
+        px = x0 + (x1 - x0) * (1 - (1 - u) ** pack)
+        px += e * w * (.55 * math.sin(a + 1.6 + math.sin(u * 9 + ph)) + .5 * math.sin(u * turns * 1.9 + ph))
+        P.append((px, y + r * k * 1.03 * math.cos(a) + .03 * e * math.sin(u * 17 + ph), max(.004, z + r * .97 * k * (1 + math.sin(a)) - sag * e * (1 + math.sin(a)) * math.sin(u * 11 + ph) ** 2)))
+    strand(t, P, (.0048, .007, .012)[t.lod], st)
     if t.lod == 0 and barb:
         t.begin()
-        for i in range(0, len(P) - 1, 2):
-            a, b = V(P[i]), V(P[i + 1])
-            d = (b - a).normalized()
-            w = d.cross(V((1, 0, 0))).normalized()
-            for q in ([a - w * .03, a + d * .012, a + w * .03], [a - V((.03, 0, 0)), a + d * .012, a + V((.03, 0, 0))]):
-                t.poly(q, st)
-                t.poly(q[::-1], st)
+        for i in range(1, len(P) - 1, barb):
+            barbs(t, V(P[i]), (V(P[i + 1]) - V(P[i])).normalized(), st, .030)
         t.end()
+    return lambda *q: min(P, key=lambda p: math.dist(p, q))     # nearest point of the coil, to tie something to it
 
 
 @model(4.0)
 def wire_coil(t):
     """barbed wire obstacle: one coil of 0.95 m on screw pickets, 4 m along x; pieces continue at x = +-2, end: wire_end"""
-    _coil(t, -2, 2, 0, .0, .47, 17)
+    near = _coil(t, -2, 2, 0, .0, .47, 12, 21, barb=6)
     for x in (-1.0, 1.0):
         _picket(t, x, 0, 1.18, (.05 * x, .03))
-    for z in (.42, .80, 1.10):
-        barbed(t, [(-2, 0, z), (-1, .02, z + .02), (0, .01, z - .035), (1, .02, z + .01), (2, 0, z)], .3)
+    for z, e in ((.42, .06), (.80, .50), (1.12, .90)):          # from picket to picket, then down to the coil, wound round it
+        for s in (-1, 1):
+            strand(t, hang((s * 1.03, .02, z), near(s * 1.75, (.0, .40, 0)[int(z * 2.6) % 3], e), .025, 3), .0048, RWIRE)
+        barbed(t, hang((-1.03, .02, z), (1.03, .02, z), .035, 5), .42)
 
 
 @model(1.6)
 def wire_end(t):
-    """end of a wire_coil row, 1.2 m: the coil is staked down, with a warning sign; the row goes on at x = -0.6 (yaw 180 for the other end)"""
-    _coil(t, -.6, .30, 0, 0, .47, 4)
-    _picket(t, .32, 0, 1.18, (.06, 0))
-    for z in (.42, .80, 1.10):
-        barbed(t, [(-.6, 0, z), (.33, .0, z)], .3)
-    for s in (-1, 1):
-        t.tube([(.36, 0, 1.12), (.95, s * .28, .05)], .005, WIRE, 3)
-        t.rod((.99, s * .30, -.05), (.93, s * .27, .16), .014, RUST, 6)
-    sign(t, "warn_tri", .37, 0, .72, 0, .30, WHITEP, .012, 6)
+    """end of a wire_coil row, 1.2 m: the coil is pushed together and tied to a picket with a warning sign; the row goes on at x = -0.6 (yaw 180 for the other end)"""
+    near = _coil(t, -.6, .30, 0, 0, .47, 7, 22, pack=1.7)
+    _picket(t, .33, 0, 1.24, (.03, 0))
+    for z, e in ((.45, .06), (.84, .93)):
+        barbed(t, hang((.34, 0, z), near(-.34, 0, e), .02, 3), .22)
+    for z, y in ((.90, .03), (.30, .0), (.06, .02)) if t.lod == 0 else ():      # tied to the picket with soft wire
+        t.tube([(.33 + .028 * math.cos(a), y + .035 * math.sin(a), z + .004 * a) for a in (i * math.pi / 3 for i in range(13))], .004, RWIRE, 3)
+    for s in (-1, 1):                                           # held by two wires below the sign
+        strand(t, [(.345, 0, .47), (.90, s * .42, .09)], .0045, RWIRE)
+        t.rod((.93, s * .44, -.05), (.875, s * .40, .15), .014, RUST, 6)
+    sign(t, "warn_tri", .375, 0, 1.0, 0, .34, WHITEP, .014, 5)
 
 
 # ------------------------------------------------------------ obstacle course: round timber, yellow tops, a number on each
@@ -560,8 +902,10 @@ def helmet(t, x, y, z, yaw=0, pitch=0, roll=0, st=OLIVE):
     if t.lod == 2:
         return
     with t.at(x, y, z, yaw=yaw, pitch=pitch, roll=roll, scale=(1.14, 1, 1)):
-        t.turn([(.150, .0), (.138, .02), (.130, .07), (.100, .125), (.05, .155), (0, .162)], st, 14, caps=False, smooth=70)
-        inner(t, [(0, .145), (.09, .11), (.122, .06), (.142, .0), (.150, 0)], DARK.but(shade=.5), 14)
+        t.turn([(.150, .0), (.153, .006), (.138, .024), (.133, .07), (.119, .105), (.090, .135), (.05, .155), (0, .162)], st, 20, caps=False, smooth=70)
+        inner(t, [(0, .145), (.09, .11), (.122, .06), (.142, .0), (.150, 0)], DARK.but(shade=.5), 20)
+        if t.lod == 0:
+            t.tube([(.02, -.135, .02), (.05, -.10, -.045), (.06, 0, -.07), (.05, .10, -.045), (.02, .135, .02)], .006, S("canvas", (.10, .07, .03), wear=0), 4)
 
 
 def boot(t, x, y, z, yaw=0, pitch=0, roll=0, st=S("plastic", (.10, .055, .03), wear=0)):
@@ -570,20 +914,41 @@ def boot(t, x, y, z, yaw=0, pitch=0, roll=0, st=S("plastic", (.10, .055, .03), w
         return
     with t.at(x, y, z, yaw=yaw, pitch=pitch, roll=roll):
         def ring(q, z0, w, h):
-            return [(q, w * math.cos(a), z0 + h * (.5 + .5 * math.sin(a))) for a in (i * math.pi / 4 for i in range(8))]
-        t.loft([ring(-.12, .02, .034, .09), ring(-.05, .02, .040, .10), ring(.04, .02, .042, .10), ring(.11, .02, .046, .075), ring(.165, .02, .030, .05)], st, smooth=70)
-        t.loft([[(-.055 + .070 * k * math.cos(a), .042 * k * math.sin(a), h) for a in (i * math.pi / 4 for i in range(8))] for h, k in ((.05, 1), (.16, .92), (.27, 1.08), (.275, .92), (.20, .80))], st, smooth=70, caps=(False, True))
+            return [(q, w * math.cos(a), z0 + h * (.5 + .5 * math.sin(a))) for a in (i * math.pi / 5 for i in range(10))]
+        t.loft([ring(-.12, .02, .034, .09), ring(-.05, .02, .040, .10), ring(.04, .02, .042, .105), ring(.11, .02, .047, .080), ring(.145, .02, .042, .066), ring(.17, .02, .026, .045)], st, smooth=70)
+        t.loft([[(-.055 - dx + .070 * k * math.cos(a), .042 * k * math.sin(a), h) for a in (i * math.pi / 5 for i in range(10))] for h, k, dx in ((.05, 1, 0), (.12, .93, 0), (.16, .90, .004), (.20, .97, 0), (.27, 1.08, .006), (.275, .92, .006), (.20, .80, 0))], st, smooth=70, caps=(False, True))
         t.plate([(-.125, -.036), (.02, -.036), (.10, -.048), (.16, -.036), (.18, 0), (.16, .036), (.10, .048), (.02, .036), (-.125, .036)], .024, RUBBER, e=.004)
+        if t.lod == 0:                                          # laces, one end hangs
+            lace = S("canvas", (.30, .25, .15), wear=0)
+            for i in range(5):
+                q = i * .027
+                t.rod((.030 - .25 * q, -.022, .130 + q), (.030 - .25 * q, .022, .138 + q), .0035, lace, 4)
+            t.tube([(.012, .02, .25), (.035, .045, .22), (.03, .055, .15)], .003, lace, 3)
 
 
-def net(t, fn, nu, nv, r=.013, k=6):
-    """rope net on the surface fn(u, v): nu and nv lines"""
-    r = r * (1, 1.25, 2)[t.lod]
+def _on_line(g, v, k):
+    """point at v of the polygon through g(0), g(1/k) ... g(1)"""
+    i = min(k - 1, int(v * k))
+    return V(g(i / k)).lerp(V(g((i + 1) / k)), v * k - i)
+
+
+def net(t, fn, nu, nv, r=.017, k=6):
+    """climbing net on the surface fn(u, v): nu and nv ropes, a thick one round the border, knots where they cross"""
+    r = r * (1, 1.15, 1.7)[t.lod]
     nu, nv, k = ((nu, nv, k), (nu // 2 + 1, nv // 2 + 1, k // 2), (nu // 4 + 1, nv // 4 + 1, 2))[t.lod]
-    for i in range(nu):
-        t.tube([fn(i / (nu - 1), j / k) for j in range(k + 1)], r, ROPE, 3)
-    for j in range(nv):
-        t.tube([fn(i / k, j / (nv - 1)) for i in range(k + 1)], r, ROPE, 3)
+    rope = ROPE.but(scale=.45)
+    for m, far, g in ((nu, nv, lambda a, b: fn(a, b)), (nv, nu, lambda a, b: fn(b, a))):
+        for i in range(m):
+            t.tube([g(i / (m - 1), j / k) for j in range(k + 1)], r * (1.3 if i in (0, m - 1) else 1), rope.but(shade=t.rnd.uniform(.8, 1)), 6)
+    for i in range(nu) if t.lod == 0 else ():
+        for j in range(nv):
+            u, v = i / (nu - 1), j / (nv - 1)
+            # the ropes are straight between k points: the knot sits on them, not on the surface
+            p = (_on_line(lambda q: fn(u, q), v, k) + _on_line(lambda q: fn(q, v), u, k)) / 2
+            d = (V(fn(min(1, u + .05), min(1, v + .05))) - V(fn(max(0, u - .05), max(0, v - .05)))).normalized()
+            q = r * 2.1
+            t.rod(p - d * q * 1.3, p, 0, rope.but(shade=.85), 4, r2=q, caps=False, smooth=95)
+            t.rod(p, p + d * q * 1.3, q, rope.but(shade=.85), 4, r2=0, caps=False, smooth=95)
 
 
 def hang(a, b, sag, n=6):
@@ -616,13 +981,18 @@ def climbing_wall(t):
         z += h + .012
     log(t, (.02, -W - .22, H + .06), (.02, W + .22, H + .04), .085, .075, TIMBER, 10)
     t.solid([(x, y, z) for x in (-.18, .08) for y in (-W, W) for z in (0, H + .14)])
-    for i, y in enumerate((-1.25, .05, 1.3)):                   # climbing ropes with knots
-        lash(t, (.02, y, H + .05), (0, 1, 0), .09, .08, 3)
-        e = (.0, .5, 0)[i]
-        P = [(.115, y, H + .02), (.14, y + .01, 2.2), (.13, y - .015, 1.3), (.15 + e * .2, y + .02, .25), (.20 + e, y + .10 * (i - 1), .025), (.42 + e, y + .06, .02)]
-        t.tube(P, .018, ROPE, 5)
-        for z in (2.55, 2.1, 1.65, 1.2, .75):
-            t.ball((.137, y, z), .036, ROPE, 6, squash=(1, 1, .9))
+    for i, y in enumerate((-1.25, .05, 1.3)):                   # climbing ropes with knots, their ends lie in a loose coil
+        lash(t, (.02, y, H + .05), (0, 1, 0), .09, .09, 3)
+        f = (1, -1, 1)[i]
+        P = [(.115, y, H + .02), (.135, y + .01, 2.2), (.125, y - .015, 1.3), (.15, y + .02, .40), (.20, y + .03 * f, .10), (.30, y + .10 * f, .024)]
+        P += [(.36 + (.20 - .007 * k) * math.sin(k * .9), y + f * (.32 - (.22 - .007 * k) * math.cos(k * .9)), .024 + .0045 * k) for k in range(1, 17 if t.lod == 0 else 7)]
+        t.tube(P[:3] + smooth_line(P[3:], 2) if t.lod == 0 else P, .021, ROPE, 6)
+        for k, z in enumerate((2.50, 1.90, 1.30, .72) if t.lod < 2 else ()):
+            if t.lod:
+                t.ball((.135, y, z), .045, ROPE, 6)
+                continue
+            with t.at(.133, y, z, yaw=k * 70 + i * 40, pitch=12):      # overhand knot
+                t.tube([((.027 + .012 * math.cos(1.5 * a)) * math.cos(a), (.027 + .012 * math.cos(1.5 * a)) * math.sin(a), .030 * math.sin(1.5 * a)) for a in (4 * math.pi * j / 15 for j in range(15))], .019, ROPE, 4, closed=True)
     # platform behind, ladder down
     for y in (-W + .12, 0, W - .12):
         t.box(-.95, -.14, y - .11, y - .06, 1.52, 1.64, TIMBER2, e=.006)
@@ -638,10 +1008,10 @@ def climbing_wall(t):
             log(t, (-.55 + .55 * u, -.28, 2 * u), (-.55 + .55 * u, .28, 2 * u), .024, n=6)
     number(t, (.05, -1.62, 2.52), (0, 1, 0), (0, 0, 1), 1, .34)
     sign(t, "f_bahn", .05, .68, 2.50, w=.78)
-    helmet(t, -.09, -W + .12, H + .25, yaw=20, roll=8)
+    helmet(t, -.085, -W + .12, H + .175, yaw=20, pitch=7, roll=13)
     boot(t, .32, -1.55, 0, 200)
-    for y, z, w in ((-1.15, .75, .7), (.0, .95, .6), (1.35, .6, .75)):
-        t.decal("grime", (.049, y, z), (0, 1, 0), (0, 0, 1), w)
+
+
     weed(t, .15, .9, 0, 8, .22)
 
 
@@ -649,64 +1019,106 @@ def climbing_wall(t):
 def rope_net(t):
     """obstacle 2: net over a frame of crossed logs, 4.4 m wide (y), 3.7 m high, climbed from +X over to -X"""
     H, W, B = 3.45, 2.2, 1.55
+    pole = lambda s, y, z: V((s * (B - (B + .18) * z / (H + .32)), y + .075 * s, z))      # noqa: E731
     for y in (-W, W):
         for s in (-1, 1):
-            o = .075 * s
-            k = .18
-            log(t, (s * B, y + o, 0), (-s * k, y + o, H + .32), .095, .08, rings=2, bow=.02)
-            d = (V((-s * k, y + o, H + .32)) - V((s * B, y + o, 0))).normalized()
-            p = V((-s * k, y + o, H + .32))
-            t.rod(p - d * .28, p - d * .11, .084, BAND, 9, caps=False)
+            log(t, pole(s, y, 0), pole(s, y, H + .32), .095, .08, rings=2, bow=.02)
             t.solid([(s * B + a, y + b, 0) for a in (-.1, .1) for b in (-.15, .15)] + [(a, y + b, H) for a in (-.1, .1) for b in (-.15, .15)])
-        log(t, (-1.12, y - .17 * (1 if y > 0 else -1), .78), (1.12, y - .17 * (1 if y > 0 else -1), .78), .06, .055, TIMBER2)
-        lash(t, (0, y, H - .07), (0, 1, 0), .13, .16, 4)
+        log(t, (-1.30, y - .17 * (1 if y > 0 else -1), .78), (1.30, y - .17 * (1 if y > 0 else -1), .78), .06, .055, TIMBER2)
         for s in (-1, 1):
             heap(t, s * B, y, .28, .28, .10)
-    log(t, (0, -W - .35, H + .11), (0, W + .35, H + .13), .10, .09, TIMBER, 10, rings=2)
+            p = pole(s, y, .78)
+            lash(t, p, (0, 0, 1), .125, .10, 3)
+        if t.lod < 2:                                           # both poles and the top log bound together
+            m = (8, 6)[t.lod]
+            for c, rx, ry, e in ((3.30, .135, .185, .17), (3.50, .175, .195, .09)):
+                n = (5, 2)[t.lod] if c < 3.4 else 2
+                t.tube([(rx * math.cos(a) * (1 + .03 * math.sin(a * 1.3)), y + ry * math.sin(a), c + e * (a / (2 * math.pi * n) - .5)) for a in (2 * math.pi * i / m for i in range(n * m + 1))], (.016, .03)[t.lod], ROPE.but(scale=.45), 4)
+    log(t, (0, -W - .42, H + .11), (0, W + .42, H + .13), .10, .09, TIMBER, 10, rings=2)
     for s in (-1, 1):
+        t.rod((0, s * (W + .24), H + .12), (0, s * (W + .37), H + .12), .102, BAND, 10, caps=False)
         log(t, (s * (B + .02), -W - .2, .12), (s * (B + .02), W + .2, .12), .07, .065, TIMBER2)
 
         def fn(u, v):
-            q = math.sin(math.pi * v) * (.10 + .14 * math.sin(math.pi * u)) + .02 * math.sin(u * 17 + v * 5)
-            return (s * (.10 + (B - .07) * (1 - v)) - s * q * .8, (-W + .18 + (2 * W - .36) * u) * (1 - .03 * math.sin(math.pi * v)), .14 + H * v - q * .5)
-        net(t, fn, 13, 11)
+            q = math.sin(math.pi * v) * (.11 + .15 * math.sin(math.pi * u) + .05 * math.sin(u * 15 + s) * math.sin(v * 8))
+            return (s * (.11 + (B - .07) * (1 - v)) - s * q * .8, (-W + .20 + (2 * W - .40) * u) * (1 - .035 * math.sin(math.pi * v)) + .03 * math.sin(v * 9 + u * 11) * math.sin(math.pi * v),
+                    .14 + H * v - q * .5 + .035 * math.sin(u * 13 + v * 9) * math.sin(math.pi * v))
+        net(t, fn, 12, 10, .0165, 7)
         t.solid([(s * x + o, y, z) for x, z in ((B - .05, .1), (.05, H)) for y in (-W, W) for o in (-.03, .03)])
         if t.lod == 0:
-            for i in range(13):
-                p = fn(i / 12, 1)
-                t.tube([(p[0], p[1], p[2]), (s * .108, p[1], H + .13), (0, p[1], H + .225), (-s * .05, p[1] + .02, H + .21)], .013, ROPE, 3)
-    sign(t, "n2", 1.13, W + .09, 1.18, 0, .26, YELLOW)
+            for i in range(12):                                 # hung over the top log and tied to the lower one
+                p = fn(i / 11, 1)
+                t.tube([(p[0], p[1], p[2]), (s * .112, p[1], H + .13), (0, p[1], H + .232), (-s * .05, p[1] + .02, H + .215)], .0165, ROPE.but(scale=.45), 5)
+                if i % 2 == 0:
+                    p = fn(i / 11, 0)
+                    t.tube([(s * (B + .02) + .085 * math.cos(a), p[1] + .008 * a, .12 + .085 * math.sin(a)) for a in (k * math.pi / 3 for k in range(8))], .011, ROPE, 3)
+            for g in (-1, 1):                                   # loops round the poles at its edges
+                for j in range(1, 9):
+                    e = V(fn(.5 + .5 * g, j / 9))
+                    c = pole(s, g * W, e.z)
+                    d, o = (pole(s, g * W, 2) - pole(s, g * W, 1)).normalized(), V((0, 1, 0))
+                    w = d.cross(o)
+                    t.tube([e, c + w * s * .095 - o * g * .04], .012, ROPE, 3, caps=False)
+                    t.tube([c + o * math.cos(k) * .100 + w * math.sin(k) * .100 + d * .003 * k for k in (i * math.pi / 4 for i in range(11))], .012, ROPE, 3)
+    sign(t, "n2", 1.13, W + .09, 1.18, 0, .30, YELLOW)
+
+
+def _halflog(t, x, y0, y1, z, r):
+    """split trunk as a step along y, its flat side up at height z"""
+    n = (8, 5)[min(1, t.lod)]
+    ring = lambda y, k=1: [(x + r * k * math.cos(a), y, z + r * .72 * k * math.sin(a)) for a in (-math.pi * i / n for i in range(n + 1))]      # noqa: E731
+    Y = (y0, y0 + .2, (y0 + y1) / 2, y1 - .2, y1)
+    bark, k = TRUNK.but(shade=.62), 1 / .8
+    t.begin()
+    for a, b in zip(Y[:-1], Y[1:]):
+        A, B = ring(a), ring(b)
+        for i in range(n):
+            t.poly([A[i], B[i], B[i + 1], A[i + 1]][::-1], bark, uv=[(a * k, i * .06), (b * k, i * .06), (b * k, i * .06 + .06), (a * k, i * .06 + .06)][::-1], smooth=60)
+        t.poly([A[n], B[n], B[0], A[0]][::-1], WOOD.but(shade=.80 if a in (Y[0], Y[3]) else .97), grain=(0, 1, 0), smooth=0)
+    t._end(ring(y0), WOOD)
+    t._end(ring(y1)[::-1], WOOD)
+    t.end()
 
 
 @model(5.6)
 def monkey_bars(t):
     """obstacle 3: bars to swing along, 5 m along x, rising to 2.75 m in the middle; a glove did not make it"""
-    R = lambda x: 2.70 - .50 * (x / 2.5) ** 2      # noqa: E731
+    R = lambda x: 2.70 - .50 * abs(x / 2.5)      # noqa: E731
     for x in (-2.5, 0, 2.5):
         for s in (-1, 1):
             post(t, x, s * .62, R(x) + .30, .08, lean=(0, 0))
             if x:
-                log(t, (x - .95 * (1 if x > 0 else -1), s * .62, 0), (x - .05 * (1 if x > 0 else -1), s * .62, 1.5), .05, .045, TIMBER2, 7)
-            heap(t, x, s * .62, .22, .22, .08, nv=2)
-        lash(t, (x, .62, R(x)), (0, 0, 1), .085, .10, 3)
-        lash(t, (x, -.62, R(x)), (0, 0, 1), .085, .10, 3)
+                e = 1 if x > 0 else -1
+                log(t, (x - .95 * e, s * .62, 0), (x - .02 * e, s * .62, 1.55), .05, .045, TIMBER2, 7)
+                lash(t, (x, s * .62, 1.47), (0, 0, 1), .092, .07, 3)
+            heap(t, x, s * .62, .24, .24, .10, nv=2)
+            cross(t, (x, s * .62, R(x) + .01), (0, 0, 1), .080, (x, s * .495, R(x)), (1, 0, -.2 * (1 if x > 0 else -1 if x < 0 else 0)), .062)
     for s in (-1, 1):
-        for a, b in ((-2.72, .12), (-.12, 2.72)):
-            log(t, (a, s * .50, R(a)), (b, s * .50, R(b)), .062, .055, TIMBER, 8, bow=0)
-    for i in range(0, 13, 1 if t.lod < 2 else 2):
-        x = -2.3 + i * 4.6 / 12
-        q = abs(x)
-        z = R(2.72) + (R(.0) - R(2.72)) * (2.72 - q) / 2.72
-        t.rod((x, -.57, z + .02), (x, .57, z + .02), .019, STEEL.but(col=(.40, .36, .32)), 7)
+        for a, b in ((-2.75, .10), (-.0, 2.75)):
+            log(t, (a, s * (.495 if a else .485), R(a)), (b, s * .495, R(b)), .062, .056, TIMBER, 8)
+    worn, n = STEEL.but(col=(.78, .76, .72)), (13, 13, 7)[t.lod]
+    for i in range(n):
+        x = -2.3 + i * 4.6 / (n - 1)
+        z = R(x) + .018
+        t.rod((x, -.59, z), (x, .59, z), .019, STEEL.but(col=(.34, .27, .21)), 8)
+        if t.lod == 0:
+            t.rod((x, -.27, z), (x, .27, z), .0197, worn, 8, caps=False)      # polished by hands
+            for s in (-1, 1):                                   # sleeve on the wood, split pin outside
+                t.rod((x, s * .405, z), (x, s * .440, z), .034, RUST.but(shade=.8), 8)
     for s in (-1, 1):                                           # steps
         for k, h in ((0, .62), (1, .30)):
-            x = s * (2.62 + .30 * k)
+            x = s * (2.68 + .32 * k)
             for y in (-.32, .32) if t.lod < 2 else ():
-                log(t, (x, y, 0), (x, y, h), .055, n=7)
-            t.box(x - .13, x + .13, -.50, .50, h, h + .05, TIMBER2, e=.008, skip=under(t))
+                log(t, (x, y, 0), (x, y, h + .01), .065, n=8)
+            if t.lod == 2:
+                t.box(x - .15, x + .15, -.50, .50, h, h + .06, TIMBER2, skip="b")
+            else:                                               # half a trunk, trodden light in the middle
+                _halflog(t, x, -.50, .50, h + .075, .15)
             t.solid([(x + a, b, z) for a in (-.13, .13) for b in (-.5, .5) for z in (0, h + .05)])
-    glove(t, (.19, .18, R(.3) - .03))
-    sign(t, "n3", 2.59, -.62, 1.55, 0, .26, YELLOW)
+    glove(t, (.19, .18, R(.19) - .03))
+    sign(t, "n3", 2.585, -.62, 1.85, 0, .26, YELLOW)
+    for x, y, h in ((-2.2, .82, .28), (.25, -.75, .24), (2.3, -.85, .3)):
+        weed(t, x, y, 0, 9, h, STRAW if h < .29 else LEAF)
 
 
 def glove(t, p):
@@ -722,38 +1134,45 @@ def glove(t, p):
     t.box(x - .02, x + .024, y - .058, y + .058, z - .24, z - .16, st.dark(.6), e=.010)
 
 
-def _trestle(t, x, y, h, yaw, r=.07):
-    """two crossed logs that carry a beam at height h"""
+def _trestle(t, x, y, h, yaw, r=.062, rb=.105, up=.34):
+    """two crossed logs, lashed; the beam of radius rb lies with its middle at height h in their fork"""
+    k = math.tan(math.radians(43))
+    zc = h - (rb + r) / math.sin(math.radians(43)) + .03        # a little notched
     with t.at(x, y, 0, yaw=yaw):
+        D = []
         for s in (-1, 1):
-            log(t, (s * .05, s * (h * .55 + .12), -.02), (s * .05, -s * .30, h + .28), r, r * .9, TIMBER2, 8)
-        lash(t, (0, 0, h - .10), (1, 0, 0), .10, .16, 3)
+            a, b = V((s * r * .8, s * (zc + .03) * k, -.03)), V((s * r * .8, -s * up * k, zc + up))
+            log(t, a, b, r * 1.08, r * .94, TIMBER2, 8)
+            D.append((V((s * r * .8, 0, zc)), b - a, r))
+            heap(t, a.x, a.y, .17, .17, .06, nv=2)
+        cross(t, *D[0], *D[1], 2)
 
 
 @model(6.4)
 def balance_beams(t):
-    """obstacle 4: three beams in a zigzag, 6 m along x, 0.5 to 1.0 m high, with a step at each end"""
-    P = [(-3.0, -.55, .50), (-1.05, .62, .72), (.95, -.60, .95), (3.0, .45, .60)]
-    for i in range(3):
-        a, b = V(P[i]), V(P[i + 1])
-        d = (b - a).normalized()
-        log(t, a - d * .22, b + d * .22, .115, .10, TIMBER, 11, rings=2, bow=.02)
-        n = d.cross(V((0, 0, 1))).normalized()
+    """obstacle 4: three beams in a zigzag, 6 m along x, 0.6 to 1.0 m high, the middle one on the ends of the others; a step at each end"""
+    A, B, C, E = V((-3.15, -.62, .60)), V((-.95, .66, .70)), V((.90, -.62, .80)), V((3.15, .50, .64))
+    d0, d1, d2 = (B - A).normalized(), (C - B).normalized(), (E - C).normalized()
+    ends = ((A - d0 * .1, B + d0 * .26, .112, .100), (B - d1 * .30 + V((0, 0, .175)), C + d1 * .30 + V((0, 0, .175)), .105, .096), (C - d2 * .26, E + d2 * .1, .100, .112))
+    for a, b, r, r2 in ends:
+        log(t, a, b, r, r2, TIMBER, 11, rings=2, bow=.0, tread=True)
+        n = d0.cross(V((0, 0, 1))).normalized()
         t.solid([p + n * s * .09 + V((0, 0, z)) for p in (a, b) for s in (-1, 1) for z in (-.1, .1)])
-        for u in range(8) if t.lod == 0 else ():                # notches of worn grip, rope wound round one beam
-            if i == 1:
-                q = a.lerp(b, .36 + u * .04)
-                lash(t, q, d, .104, .08, 2)
-    for i, (x, y, z) in enumerate(P):
-        d = V(P[min(i + 1, 3)]) - V(P[max(i - 1, 0)])
-        _trestle(t, x, y, z - .04, math.degrees(math.atan2(d.y, d.x)))
-    for x, y, h in ((-3.45, -.80, .28), (3.45, .62, .30)):     # stumps to step up
-        log(t, (x, y, -.02), (x, y, h), .17, .16, TIMBER2, 12)
-        heap(t, x, y, .28, .28, .06, nv=2)
-    sign(t, "n4", -3.0, -1.13, .62, 180, .26, YELLOW)
-    post(t, -2.95, -1.13, .95, .05, band=True, solid=False)
-    weed(t, .9, -.9, 0, 9, .3)
+    for p, d, q in ((B, d0, d1), (C, d2, d1)):
+        cross(t, p, d, .100, p + V((0, 0, .175)), q, .100, 4)
+    for u in (.42, .58):                                        # rope for the grip of wet boots
+        lash(t, (B.lerp(C, u) + V((0, 0, .175))), d1, .104, .16, 5)
+    for p, d in ((A + d0 * .28, d0), (B - d0 * .42, d0), (C + d2 * .42, d2), (E - d2 * .28, d2)):
+        _trestle(t, p.x, p.y, p.z, math.degrees(math.atan2(d.y, d.x)))
+    for p, d, h in ((A, d0, .32), (E, -d2, .34)):               # stumps to step up
+        x, y = (p - d * .42).xy
+        log(t, (x, y, -.02), (x, y, h), .19, .165, TIMBER2, 13)
+        heap(t, x, y, .34, .32, .09, nv=2)
+    post(t, 3.10, .98, 1.15, .05, band=True, solid=False)
+    sign(t, "n4", 3.155, .98, .78, 0, .28, YELLOW)
+    weed(t, .9, -1.1, 0, 9, .3)
     weed(t, -1.2, 1.1, 0, 9, .24, STRAW)
+    weed(t, 3.0, 1.1, 0, 8, .26, STRAW)
     boot(t, .25, .35, 0, 120, 0, 90)
 
 
@@ -761,31 +1180,46 @@ def balance_beams(t):
 def balance_beams_b(t):
     """obstacle 4: a log that swings on ropes between two frames, 5 m along x, log 0.55 m high"""
     for s in (-1, 1):
+        D = []
         for q in (-1, 1):
-            log(t, (s * 2.05 + q * .05, q * 1.10, 0), (s * 2.05 + q * .05, -q * .20, 2.75), .08, .07, TIMBER, 9, bow=.01)
-            p, d = V((s * 2.05 + q * .05, -q * .20, 2.75)), V((0, -q * 1.3, 2.75)).normalized()
-            t.rod(p - d * .28, p - d * .11, .074, BAND, 9, caps=False)
-            heap(t, s * 2.05, q * 1.10, .24, .24, .09, nv=2)
+            a, b = V((s * 2.05 + q * .06, q * 1.10, 0)), V((s * 2.05 + q * .06, -q * .20, 2.75))
+            log(t, a, b, .08, .07, TIMBER, 9, bow=.01, band=(.28, .11))
+            D.append((a.lerp(b, 1.1 / 1.3), b - a, .072))
+            heap(t, s * 2.05, q * 1.10, .26, .26, .11, nv=2)
             t.solid([(s * 2.05 + a, q * 1.1 + b, 0) for a in (-.1, .1) for b in (-.1, .1)] + [(s * 2.05 + a, b, 2.4) for a in (-.1, .1) for b in (-.1, .1)])
-    log(t, (-2.45, 0, 2.47), (2.45, 0, 2.46), .085, .075, TIMBER, 10, rings=2)
-    for s in (-1, 1):
-        lash(t, (s * 2.05, 0, 2.43), (1, 0, 0), .13, .22, 4)
+        cross(t, *D[0], *D[1], 2)
+        lash(t, (s * 1.90, 0, 2.535), (1, 0, 0), .083, .07, 3)
+        lash(t, (s * 2.20, 0, 2.535), (1, 0, 0), .083, .07, 3)
+    log(t, (-2.45, 0, 2.54), (2.45, 0, 2.53), .085, .075, TIMBER, 10, rings=2)
     with t.at(0, 0, 0, yaw=5):
-        log(t, (-2.0, 0, .52), (2.0, 0, .58), .13, .115, TIMBER2, 12, rings=2, bow=.0)
+        log(t, (-2.0, 0, .52), (2.0, 0, .58), .13, .115, TIMBER2, 12, rings=2, bow=.0, tread=True)
         t.solid([(x, y, z) for x in (-2, 2) for y in (-.1, .1) for z in (.44, .69)])
     c = math.radians(5)
     for s in (-1, 1):
+        x = s * 1.35
+        o = V((x * math.cos(c), x * math.sin(c), .55 + .02 * s))
+        d, w = V((math.cos(c), math.sin(c), 0)), V((-math.sin(c), math.cos(c), 0))
+        r = .124 - .004 * s + .020
+        # one rope: down from the beam, twice round the log, up again, tied with a knot above it
+        k = (20, 10, 6)[t.lod]
+        ring = [o + w * r * math.cos(a) + V((0, 0, r * math.sin(a))) + d * (.045 * (i / k - .5)) for i, a in ((i, .55 - (4 * math.pi - math.pi + 1.1) * i / k) for i in range(k + 1))]
+        up = [V((x + .02, .096, 2.44)), V((x + .02, .06, 2.625)), V((x + .02, 0, 2.64))]
+        t.tube([*up[::-1], up[0].lerp(ring[0], .5) + w * .012, *ring], .019, ROPE, 6)
+        t.tube([V((x - .02, 0, 2.64)), V((x - .02, -.06, 2.625)), V((x - .02, -.096, 2.44)), V((x - .02, -.096, 2.44)).lerp(ring[-1], .5) - w * .012, ring[-1]], .019, ROPE, 6)
         for q in (-1, 1):
-            x = s * 1.35
-            bx, by = x * math.cos(c), x * math.sin(c)
-            z = .55 + .02 * s
-            t.tube([(x + q * .03, q * .02, 2.56), (x, q * .095, 2.44), (bx, by + q * .145, z + .05), (bx, by + q * .10, z - .13), (bx, by, z - .155)], .020, ROPE, 5)
-        lash(t, (s * 1.35, 0, 2.465), (1, 0, 0), .085, .10, 3)
+            e = V((x + q * .02, q * .096, 2.44)).lerp(ring[0] if q > 0 else ring[-1], .90)
+            if t.lod == 0:
+                t.tube([e + V(((.022 + .010 * math.cos(1.5 * a)) * math.cos(a), (.022 + .010 * math.cos(1.5 * a)) * math.sin(a), .026 * math.sin(1.5 * a))) for a in (4 * math.pi * j / 18 for j in range(18))], .017, ROPE, 5, closed=True)
+                t.tube([e, e + w * q * .05 + V((0, 0, -.02)), e + w * q * .075 + V((.01, 0, -.11)), e + w * q * .07 + V((.02, 0, -.19))], .014, ROPE, 5)
+        lash(t, (x, 0, 2.535), (1, 0, 0), .083, .11, 4)
         for k, h in ((0, .42), (1, .22)):
-            x = s * (2.42 + .36 * k)
-            log(t, (x, 0, -.02), (x, 0, h), .165, .155, TIMBER2, 11)
-            heap(t, x, 0, .24, .24, .05, nv=2)
-    sign(t, "n4", 2.15, .50, 1.55, 0, .26, YELLOW)
+            x = s * (2.42 + .38 * k)
+            log(t, (x, 0, -.02), (x, 0, h), .18, .160, TIMBER2, 12)
+            heap(t, x, 0, .30, .30, .08, nv=2)
+    with t.at(2.195, .41, 1.50):
+        sign(t, "n4", .0, .0, .0, 0, .28, YELLOW)
+    weed(t, -1.9, .7, 0, 9, .28, STRAW)
+    weed(t, 1.6, -.9, 0, 9, .24)
 
 
 def _tins(t, p, n=3):
@@ -808,18 +1242,22 @@ def crawl_wires(t):
         log(t, (.04, y - .02, .07), (X + .1, y, .07), .09, .10, TIMBER2, 9, bow=.02)
     for x in (-X, X):
         log(t, (x, -Y - .18, .13), (x, Y + .18, .14), .085, .08, TIMBER, 9)
+    way = lambda x: .38 * math.sin(x * 1.15)      # noqa: E731   the furrow of everybody before you
 
     def sand(u, v):
         x, y = -X + 2 * X * u, -Y + 2 * Y * v
-        c = .38 * math.sin(x * 1.15)                            # the furrow of everybody before you
-        g = math.exp(-((y - c) / .36) ** 2)
-        return (x, y, .150 - .125 * g + .060 * math.exp(-((abs(y - c) - .55) / .2) ** 2) + .018 * math.sin(x * 7 + y * 3) * math.sin(y * 6 - x))
-    t.grid(sand, 24, 14, SAND, smooth=80)
+        d = y - way(x)
+        g = math.exp(-(d / .34) ** 4) * (1 + .22 * math.sin(x * 9) * math.copysign(1, d) * min(1, abs(d) * 6))      # elbows, left and right in turn
+        bank = math.exp(-((abs(d) - .50) / .15) ** 2) * (.050 + .030 * math.sin(x * 4.3 + d) + .018 * math.sin(x * 11 + 1))
+        return (x, y, .135 - .105 * g + bank + .010 * math.sin(x * 7 + y * 3) * math.sin(y * 6 - x) + .008 * math.sin(x * 15 - y * 11) * math.sin(y * 17 + x * 4))
+    deep = EARTH.but(shade=.74)
+    skin(t, sand, 46, 20, lambda u, v: deep if abs(-Y + 2 * Y * v - way(-X + 2 * X * u)) < .30 else EARTH, 6, 3, smooth=80)
+
     xs = [-2.55, -1.5, -.5, .5, 1.5, 2.55]
     for i, x in enumerate(xs):
         for s in (-1, 1):
-            log(t, (x, s * 1.30, 0), (x + .02, s * 1.32, .62), .038, .034, TIMBER2, 7)
-            t.rod((x + .02, s * 1.32, .50), (x + .02, s * 1.32, .60), .037, BAND, 7, caps=False)
+            log(t, (x, s * 1.30, 0), (x + .02, s * 1.32, .62), .040, .036, TIMBER2, 7, band=(.12, .02))
+            lash(t, (x + .02, s * 1.32, .46), (0, 0, 1), .036, .03, 2)
         barbed(t, hang((x + .02, -1.32, .50), (x + .02, 1.32, .50), .035, 4), .3)
     for i, (a, b) in enumerate(zip(xs[:-1], xs[1:])):
         s = 1 if i % 2 else -1
@@ -828,29 +1266,44 @@ def crawl_wires(t):
         barbed(t, [(x + .02, s * 1.335, .47 - .03 * (i % 2)) for i, x in enumerate(sorted(xs + [-2, -1, 0, 1, 2]))], .3)
     _tins(t, (-.48, -.45, .48))
     _tins(t, (1.52, .5, .48))
-    helmet(t, -.95, .72, .12, 30, 6)
+    helmet(t, -1.05, .95, .13, 30, 16, -14)
     sign(t, "n5", X + .02, 1.62, .80, 0, .26, YELLOW)
     post(t, X - .03, 1.62, 1.05, .05, solid=False)
+    for x, y in ((-2.7, 1.72), (.4, -1.72), (2.2, 1.7), (-1.4, -1.68)):
+        heap(t, x, y, .42, .17, .10, nv=2)
+        weed(t, x + .1, y, .02, 9, .24, STRAW if x < 0 else LEAF)
     t.solid([(x, y, z) for x in (-X, X) for y in (-Y, Y) for z in (0, .1)])
 
 
-def tyre(t, x, y, z, r=.42, w=.24, yaw=0, pitch=0, roll=0, n=20, paint=None):
-    """old tyre lying on its side, hollow, with a notched tread; paint: colour of its upper side"""
+def tyre(t, x, y, z, r=.42, w=.24, yaw=0, pitch=0, roll=0, n=22, paint=None):
+    """old tyre lying on its side, hollow, with tread blocks and a worn sidewall, sand in it; paint: colour of its upper side"""
     with t.at(x, y, z, yaw=yaw, pitch=pitch, roll=roll):
-        h, n = w / 2, (n, 10, 6)[t.lod]
-        ring = lambda q, v, d=0: [((q - d * (j % 2)) * r * math.cos(2 * math.pi * j / n), (q - d * (j % 2)) * r * math.sin(2 * math.pi * j / n), v * h) for j in range(n)]      # noqa: E731
-        d = .045
+        h, n = w / 2, (n, 12, 8)[t.lod]
+        ring = lambda q, v: [(q * r * math.cos(2 * math.pi * j / n), q * r * math.sin(2 * math.pi * j / n), v * h) for j in range(n)]      # noqa: E731
         if t.lod:
-            t.loft([ring(.95 if t.lod == 1 else 1, -1)] + ([ring(1, -.3), ring(1, .4)] if t.lod == 1 else []) + [ring(.86, 1)], RUBBER, caps=(False, False))
-            t.loft([ring(.86, 1), ring(.56, .9)], paint or RUBBER, caps=(False, False))
+            t.loft([ring(.95 if t.lod == 1 else 1, -1)] + ([ring(1, -.3), ring(1, .4)] if t.lod == 1 else []) + [ring(.86, 1)], TYRE, caps=(False, False))
+            t.loft([ring(.86, 1), ring(.56, .9)], paint or TYRE, caps=(False, False))
             if t.lod == 1:
-                t.loft([ring(.56, .9), ring(.80, -1)], RUBBER.but(shade=.3), caps=(False, False))
+                t.loft([ring(.56, .9), ring(.80, -1)], TYRE.but(shade=.3), caps=(False, False))
             else:
-                t.poly(ring(.56, .9), RUBBER.but(shade=.25))
+                t.poly(ring(.56, .9), BLACKP.but(shade=.4))
             return
-        t.loft([ring(.80, -1), ring(.96, -.80, d), ring(1, -.35), ring(1, .35), ring(.96, .80, d), ring(.80, 1)], RUBBER, smooth=35, caps=(False, False))
-        t.loft([ring(.80, 1), ring(.56, .90), ring(.58, .55)], paint or RUBBER, smooth=35, caps=(False, False))
-        t.loft([ring(.58, .55), ring(.86, .30), ring(.80, -1)], RUBBER.but(shade=.35), smooth=50, caps=(False, False))
+        t.loft([ring(.90, -1), ring(.965, -.5), ring(.955, .74)], TYRE.but(shade=.55), smooth=50, caps=(False, False))       # bottom of the grooves
+        t.loft([ring(.955, .74), ring(.87, .97), ring(.80, 1.0), ring(.775, .93)], TYRE, smooth=40, caps=(False, False))
+        t.loft([ring(.775, .93), ring(.70, .97), ring(.61, .85), ring(.59, .93), ring(.565, .60)], paint or TYRE, smooth=40, caps=(False, False))
+        t.loft([ring(.565, .60), ring(.84, -.45)], TYRE.but(shade=.3), smooth=50, caps=(False, False))
+        t.loft([ring(.86, -.52 + t.rnd.uniform(-.2, .2)), ring(.35, -.40)], EARTH, caps=(False, True))
+        for j in range(n):                                      # tread: blocks that reach over the shoulder, two rows set off
+            for v0, v1, o in ((.04, .97, 0), (-.97, -.04, .5)):
+                a, b = (2 * math.pi * (j + o + e) / n for e in (.13, .87))
+                P = lambda g, q, v: (q * r * math.cos(g), q * r * math.sin(g), v * h)      # noqa: E731
+                hi = v0 > 0
+                A, B = [P(a, 1.0, v0), P(a, .995, v0 + .68 * (v1 - v0) if hi else v1), P(a, .885, .985)], [P(b, 1.0, v0), P(b, .995, v0 + .68 * (v1 - v0) if hi else v1), P(b, .885, .985)]
+                t.poly([A[0], B[0], B[1], A[1]], TYRE)
+                if hi:
+                    t.poly([A[1], B[1], B[2], A[2]], TYRE)
+                    t.poly([P(a, .95, v0), A[0], A[1], P(a, .93, .74)], TYRE.but(shade=.6))
+                    t.poly([B[0], P(b, .95, v0), P(b, .93, .74), B[1]], TYRE.but(shade=.6))
 
 
 @model(5.6)
@@ -868,37 +1321,55 @@ def tyre_steps(t):
             log(t, (x, s * 1.09, 0), (x, s * 1.09, .34), .038, .034, TIMBER2, 7)
     for x in (-2.82, 2.82):
         log(t, (x, -1.1, .065), (x, 1.1, .065), .07, .07, TIMBER2, 9)
-    weed(t, 1.16, .45, .02, 12, .42)                            # one tyre has become a flower bed
-    heap(t, 1.16, .44, .30, .30, .10, nv=2)
-    for a in range(3):
-        t.ball((1.16 + .09 * math.cos(a * 2.1), .44 + .09 * math.sin(a * 2.1), .34 + .05 * a), .028, (RED, YELLOW, WHITE)[a], 6)
-        t.rod((1.16, .44, .05), (1.16 + .09 * math.cos(a * 2.1), .44 + .09 * math.sin(a * 2.1), .33 + .05 * a), .005, LEAF, 4)
-    sign(t, "n6", 2.80, -1.28, .70, 0, .26, YELLOW)
+    heap(t, 1.16, .44, .30, .30, .15, nv=2)                     # one tyre has become a flower bed
+    weed(t, 1.16, .45, .08, 9, .24)
+    for a in range(6):
+        c, d = .13 * math.cos(a * 2.1 + .4), .13 * math.sin(a * 2.1 + .4)
+        flower(t, 1.16 + c, .44 + d, .08, (.26, .36, .22, .40, .30, .34)[a], S("canvas", ((.62, .05, .035), (.80, .48, .03), (.80, .76, .68))[a % 3], wear=0), (c * .7 + .03, d * .7))
+    for x, y in ((-2.66, .99), (.9, -1.02), (2.62, -.80)):
+        weed(t, x, y, 0, 7, .2, STRAW)
+    sign(t, "n6", 2.80, -1.28, .70, 0, .30, YELLOW)
     post(t, 2.75, -1.28, .95, .05, solid=False)
     for s in (-1, 1):
         t.solid([(x, y, z) for x in (-2.55, 2.55) for y in (s * .05, s * .87) for z in (0, .22)])
 
 
-def _mud(t, L=3.0, B=2.3, hx=.55, hy=.30):
-    """ring of thrown-up earth with a pool of mud in it"""
+def _mud(t, L=3.45, B=2.65, hx=.55, hy=.30):
+    """thrown-up earth in slumps round a pool of mud"""
     def ground(u, v):
         x, y = (2 * u - 1), (2 * v - 1)
         m = max(abs(x), abs(y))
-        k = m / max(1e-6, math.hypot(x, y)) ** 1.0              # the square grid drawn to an oval
+        k = m / max(1e-6, math.hypot(x, y))                     # the square grid drawn to an oval
         x, y = x * k, y * k
         r = math.hypot(x, y)
+        a = math.atan2(y, x)
+        q = r * 1.15 * (1 + .05 * math.sin(5 * a + 1) + .035 * math.sin(9 * a) + .02 * math.sin(17 * a))      # its edge: no oval, runs out flat
         c2 = (x / max(r, 1e-6)) ** 2
-        h = (hy + (hx - hy) * c2) * (1 + .18 * math.sin(7 * math.atan2(y, x) + 1))
-        z = -.06 + (h + .06) * max(0, min(1, (1 - r) / .30)) ** .8 if r > .70 else -.05 + (h + .05) * max(0, min(1, (r - .46) / .24)) ** 1.3
-        return (x * L, y * B, z + .015 * math.sin(x * 19 + y * 13) * (r < .97))
-    t.grid(ground, 24, 24, EARTH, smooth=80)
-    t.grid(lambda u, v: ((2 * u - 1) * L * .60, (2 * v - 1) * B * .60, .10 + .008 * math.sin(u * 23 + v * 9) * math.sin(v * 17)), 8, 6, MUD, smooth=80)
-    for x, y, r in ((-1.3, .55, .44), (.35, -.95, .60), (1.35, .45, .46), (-.35, .15, .20), (-1.3, -.50, .40), (.45, .30, .16), (-.3, -.75, .24), (.1, .95, .5)):      # lumps that look out of the puddle
-        heap(t, x, y, r, r * .7, .13, EARTH.but(shade=.45), .04, 9, 2)
+        h = (hy + (hx - hy) * c2) * (1 + .13 * math.sin(7 * a + 1) + .07 * math.sin(13 * a))
+        s = max(0, min(1, (1.02 - q) / .32))
+        z = -.05 + (h + .05) * s * s * (3 - 2 * s) if q > .70 else -.05 + (h + .05) * max(0, min(1, (q - .46) / .24)) ** 1.3
+        return (x * L, y * B, z + (.018 * math.sin(x * 19 + y * 13) + .014 * math.sin(x * 31 - y * 23)) * (q < .96) * (q > .5))
+
+    def st(u, v):
+        z = ground(u, v)
+        q = max(abs(2 * u - 1), abs(2 * v - 1))
+        return MUD if q < .60 and z[2] < .13 else WET if q < .64 and z[2] < .24 else EARTH      # wet where the mud reaches
+    skin(t, ground, 32, 32, st, 2 * L, 2 * B, smooth=80)
+    t.grid(lambda u, v: ((2 * u - 1) * L * .52, (2 * v - 1) * B * .52, .10 + .016 * math.sin(u * 17 + v * 9) * math.sin(v * 14 + u * 5) + .008 * math.sin(u * 37 - v * 21)), 18, 13, MUD, smooth=80)
+    for x, y, r in ((-1.3, .55, .44), (.35, -.95, .60), (1.35, .45, .46), (-.35, .15, .20), (-1.3, -.50, .40), (.45, .30, .16), (-.3, -.75, .24), (.1, .95, .5)):      # lumps that look out of the mud
+        heap(t, x, y, r, r * .7, .15, MUD, .06, 9, 2)
+    for x, y, r in ((.95, -.25, .36), (-.75, -.15, .30), (-.55, .62, .22), (1.0, 1.0, .26)) if t.lod < 2 else ():      # water that stands on it
+        t.poly([(x + r * (1 + .25 * math.sin(a * 2 + x) + .12 * math.sin(a * 3)) * math.cos(a), y + r * .6 * (1 + .2 * math.cos(a * 3 + y)) * math.sin(a), .117) for a in (i * .3491 for i in range(18))], PUDDLE)
+    for i in range(11 if t.lod == 0 else 0):                    # bubbles
+        x, y, r = 1.25 * math.sin(i * 2.4), -.78 + .5 * math.cos(i * 3.9) * (1 if i % 3 else -2.6), .022 + .016 * (i % 4)
+        t.ball((x, y, .105), r, MUD.but(shade=.85), 10, squash=(1, 1, .8), lo=0)
 
 
 FOAM = S("plastic", (.68, .74, .76), wear=0)
-MUD = S("plastic", (.060, .036, .018), 3, wear=0)
+MUD = S("rubber", wear=0)                                       # with the dust of everything low it is the darkest wet brown there is
+PUDDLE = S("plastic", (.050, .030, .016), 3, wear=0)
+WET = S("plaster", (.150, .096, .055), wear=0)                  # earth that has soaked up mud
+REDSOCK, WHITESOCK = S("burlap", (.50, .04, .03), wear=0, scale=.5), S("burlap", (.78, .76, .70), wear=0, scale=.5)
 
 
 @model(6.2)
@@ -926,9 +1397,9 @@ def mud_trench_bridge(t):
         P.append((x, .64, 1.40))
         lash(t, (x, .62, 1.40), (0, 0, 1), .065, .05, 2)
     t.tube(hang(P[0], P[1], .13) + hang(P[1], P[2], .10)[1:], .019, ROPE, 5)
-    for a in range(2):
-        t.tube([(2.2 * (2 * a - 1), .64, 1.40), (2.9 * (2 * a - 1), .75, .05)], .017, ROPE, 5)
-        log(t, (2.9 * (2 * a - 1), .75, -.02), (2.86 * (2 * a - 1), .73, .22), .03, n=6)
+    for a in (-1, 1):                                           # guys to the side, clear of the number
+        t.tube([(2.2 * a, .66, 1.40), (2.72 * a, 1.72, .18)], .017, ROPE, 5)
+        log(t, (2.74 * a, 1.76, -.05), (2.69 * a, 1.66, .30), .035, n=7)
     boot(t, .42, -.68, .36, 30, 155)                           # a dive, seen from above
     t.solid([(x, y, .45) for x in (1.9, 2.3) for y in (-1.2, 1.2)] + [(x, y, 0) for x in (1.5, 2.9) for y in (-1.5, 1.5)])
     t.solid([(-x, y, .45) for x in (1.9, 2.3) for y in (-1.2, 1.2)] + [(-x, y, 0) for x in (1.5, 2.9) for y in (-1.5, 1.5)])
@@ -939,7 +1410,7 @@ def mud_trench_bridge(t):
     helmet(t, -.55, -.55, .08, 20, 12, 10)
     weed(t, -2.0, -1.2, .25, 9, .3)
     weed(t, 1.1, 1.72, .12, 9, .3, STRAW)
-    sign(t, "n7", 2.29, .60, 1.05, 0, .24, YELLOW)
+    sign(t, "n7", 2.29, .61, 1.02, 0, .26, YELLOW)
 
 
 # ------------------------------------------------------------ shooting range
@@ -975,7 +1446,7 @@ def coconut(t, x, y, z, r=.085, yaw=0, eyes=True):
     if t.lod == 2:
         return
     with t.at(x, y, z, yaw=yaw, pitch=t.rnd.uniform(-40, 40)):
-        t.ball((0, 0, 0), r, HUSK, 9, squash=(1.12, 1, .98))
+        t.ball((0, 0, 0), r, HUSK, 10, squash=(1.12, 1, .98))
         if t.lod == 0 and eyes:
             for a in range(3):
                 with t.on((r * 1.06, .024 * math.cos(a * 2.1), .024 * math.sin(a * 2.1)), (0, 1, 0), (0, 0, 1)):
@@ -1001,15 +1472,54 @@ def wave_roof(t, x0, x1, y0, y1, z0, z1, pitch=.17):
 
 
 def coat(t, x, y, z, st=S("canvas", (.14, .145, .07), wear=0)):
-    """jacket on a hook at (x, y, z), hanging down in front of +x"""
+    """jacket hanging by its collar on a hook at (x, y, z), in front of +x; folds run down from the shoulders"""
     if t.lod == 2:
         return
-    def ring(q, w, d, dx=0):
-        return [(x + .02 + dx + d * (.5 + .5 * math.cos(a)) * (1 + .18 * math.cos(3 * a)), y + w * math.sin(a), z - q) for a in (-i * math.pi / 5 for i in range(10))]
-    t.loft([ring(.0, .03, .03), ring(.06, .10, .06), ring(.14, .19, .09), ring(.40, .18, .12), ring(.72, .20, .13), ring(.74, .17, .10)], st, smooth=70)
-    for s in (-1, 1):
-        t.tube([(x + .07, y + s * .17, z - .13), (x + .09, y + s * .225, z - .40), (x + .11, y + s * .215, z - .66)], .047, st, 7)
-    t.rod((x - .02, y, z + .01), (x + .05, y, z + .03), .008, STEEL, 5)
+    m = (28, 12)[t.lod]
+    ph = t.rnd.uniform(0, 6)
+
+    def ring(q, w, d, dx=0, f=0.0, dz=0.0):
+        """w = half width, d = depth, f = depth of the folds"""
+        out = []
+        for i in range(m):
+            a = -2 * math.pi * i / m
+            k = 1 + f * math.sin(7 * a + ph + q * 1.5) + f * .6 * math.sin(4 * a + ph * 2 - q * 2)
+            out.append((x + .03 + dx + d * (.5 + .5 * math.cos(a) * k), y + w * math.sin(a) * (1 + f * .25 * math.cos(5 * a + ph)), z - q - dz * abs(math.sin(a)) ** 1.5 + f * .05 * math.sin(3 * a + ph)))
+        return out
+    t.loft([ring(.015, .045, .05), ring(.05, .060, .07), ring(.075, .11, .08, 0, .03, .03), ring(.10, .175, .085, 0, .05, .05), ring(.20, .165, .10, 0, .10, .02), ring(.36, .145, .11, .01, .16),
+            ring(.52, .165, .13, .01, .24), ring(.68, .195, .15, .005, .30), ring(.765, .205, .155, 0, .33), ring(.77, .19, .14, .005, .33)], st, smooth=75)
+    for s in (-1, 1):                                           # empty sleeves, wrinkled at the elbow, one a little forward
+        P = [(x + .07, y + s * .135, z - .115), (x + .075, y + s * .195, z - .19), (x + .085, y + s * .215, z - .32), (x + .10 + .02 * (s > 0), y + s * .208, z - .42),
+             (x + .12 + .05 * (s > 0), y + s * .215, z - .55), (x + .125 + .07 * (s > 0), y + s * .20, z - .665)]
+        t.tube(P, [.045, .058, .048, .041, .046, .049], st, 10)
+        t.tube([P[-1], V(P[-1]) + V((.004, 0, -.045))], .053, st.dark(.75), 10)
+    if t.lod:
+        return
+    for s in (-1, 1):                                           # collar, pocket flaps, buttons
+        t.grid(lambda u, v: (x + .085 + .028 * v + .015 * u, y + s * (.012 + .062 * u), z - .01 - .03 * u - .075 * v * (1 - .35 * u)), 3, 2, st.dark(.8), thick=.005)
+        with t.on((x + .172, y + s * .085, z - .50), (-.25 * s, 1, 0), (0, 0, 1)):
+            t.plate([(-.045, -.035), (0, -.05), (.045, -.035), (.045, .01), (-.045, .01)], .012, st.dark(.8), e=.003)
+    for i in range(4):
+        with t.on((x + .122 + .018 * i, y, z - .18 - .135 * i), (0, 1, 0), (0, 0, 1)):
+            t.turn([(.011, 0), (.009, .016)], GOLD, 7, smooth=0)
+    t.tube([(x + .055, y - .02, z - .02), (x + .03, y, z + .025), (x + .055, y + .02, z - .02)], .005, st, 4)
+    t.tube([(x - .03, y, z + .035), (x + .025, y, z + .015), (x + .045, y, z + .020), (x + .050, y, z + .045)], .007, STEEL, 5)
+
+
+def _cushion(t, x, y, z, a, b, h, st):
+    """fat cushion with piping and a button, somebody sat on it"""
+    def f(s):
+        def g(u, v):
+            p, q = 2 * u - 1, 2 * v - 1
+            k = max(0, (1 - abs(p) ** 3.5) * (1 - abs(q) ** 3.5)) ** .5
+            return (x + s * a / 2 * p * 1, y + b / 2 * q, z + h * .45 + s * h * .5 * k * (1 - .45 * math.exp(-9 * (p * p + q * q))))
+        return g
+    t.grid(f(1), 10, 10, st, smooth=80)
+    t.grid(f(-1), 6, 6, st, smooth=80)
+    e = .03
+    t.tube([(*p, z + h * .45) for p in rect(x - a / 2, x + a / 2, y - b / 2, y + b / 2, e, 3)], .009, st.dark(.6), 4, closed=True)
+    if t.lod == 0:
+        t.ball((x, y, z + h * .72), .016, st.dark(.6), 8, squash=(1, 1, .5))
 
 
 @model(8.6)
@@ -1041,12 +1551,12 @@ def shooting_range(t):
     for i in range(4):
         y = -2.92 + i * 1.95
         if i < 3:
-            sack(t, 1.13, y + .02, 1.02, 90, .56, .30, .15)
-            sack(t, 1.16, y - .03, 1.155, 84, .48, .26, .13) if i == 1 else None
+            sack(t, 1.06, y + .02, 1.02, 90, .58, .36, .17, nu=10, nv=12)
+            sack(t, 1.07, y - .03, 1.165, 84, .50, .30, .15, nu=10, nv=12) if i == 1 else None
         sign(t, f"n{i + 1}", 1.77 - .05, y, 2.80, 0, .25, YELLOW, .03)
         t.box(-.42, .55, y - .42, y + .42, .0, .028, S("canvas", (.10, .11, .055), wear=0), e=.010, skip=under(t)) if i != 2 else None
     # lane 4: cushion, thermos, mug - the lane of somebody with time
-    t.box(.86, 1.22, 2.70, 3.10, 1.02, 1.13, S("canvas", (.42, .07, .09), wear=0), e=.045)
+    _cushion(t, 1.05, 2.92, 1.02, .38, .42, .15, S("canvas", (.42, .07, .09), wear=0))
     with t.at(.95, 2.42, 1.02):
         t.turn([(0, 0), (.045, 0), (.047, .01), (.045, .22), (.032, .25), (.037, .26), (.035, .32), (0, .325)], RED, 12, caps=False, sts=[STEEL, STEEL, RED, STEEL, STEEL, WHITE, WHITE])
     for y in (-.95, 2.28):                                      # mugs
@@ -1171,7 +1681,13 @@ def target_row(t):
         for y in (.06, 1.45, 2.92):
             log(t, (.25, s * y, 0), (.25, s * y, .56), .045, .04, TIMBER2, 7)
             log(t, (-.28, s * y, 0), (-.28, s * y, .40), .045, .04, TIMBER2, 7)
-    heap(t, .42, 0, .34, 2.9, .17, nu=18, nv=2)
+    for s in (-1, 1):                                           # sand blown against the wall, in front more than behind
+        def bank(u, v):
+            y = (v - .5) * 6.1
+            out = .55 + .22 * math.sin(y * 1.5 + 1) + .10 * math.sin(y * 4.1)
+            h = (.30 + .10 * math.sin(y * 1.1 + 2)) * (1 - u) ** 1.9 * min(1, 5 * v, 5 * (1 - v))
+            return (.32 + out * u, y, h) if s > 0 else (-.33 - out * .6 * (1 - u), y, h * 0 + .20 * u ** 1.9 * min(1, 5 * v, 5 * (1 - v)))
+        drift(t, bank, 6, 40, 16 if s > 0 else 5)
     t.solid([(x, y, z) for x in (-.34, .34) for y in (-Y, Y) for z in (0, .5)])
     t.rod((0, -Y - .1, .20), (0, Y + .1, .20), .022, RUST, 8)   # shaft they fold down on
     for s in (-1, 1):
@@ -1195,16 +1711,114 @@ def target_row(t):
             t.turn([(.011, .0), (.010, .004)], BLACKP, 7, smooth=0)
     duck = soften([(-.44, .84), (-.30, .74), (.0, .78), (.10, .88), (.06, 1.02), (.12, 1.22), (.30, 1.24), (.42, 1.10), (.36, .94), (.40, .70), (.26, .50), (-.20, .48), (-.40, .60)], .09, 3)
     _figure(t, 2.4, [(duck, YELLOW, 0), (soften([(-.26, .70), (.12, .72), (.10, .58), (-.14, .56)], .06, 3), YELLOW.dark(.7), 1), (soften([(.37, 1.08), (.52, 1.06), (.54, 1.01), (.38, .98)], .02, 2), LAMPO_, 1), (oval(.28, 1.11, .035, .035, 8), BLACKP, 1)], ((-.05, .62), (.22, .84)))
-    weed(t, .55, -1.7, .05, 8, .24)
-    weed(t, .50, 1.9, .05, 8, .26, STRAW)
+    for x, y, n, h, st in ((.50, -1.72, 10, .26, LEAF), (.58, -1.55, 6, .17, STRAW), (.44, -1.86, 5, .14, LEAF), (.47, 1.95, 9, .28, STRAW), (.60, 2.12, 5, .15, LEAF), (-.44, .8, 9, .25, LEAF), (.52, 2.85, 6, .2, LEAF)):
+        weed(t, x, y, 0, n, h, st)
 
 
 LAMPO_ = S("paint", (.62, .16, .02), wear=0)
 
 
+def _mock_tank(t):
+    """mock-up of a tank nailed together from odd boards, open at the back; front = +y, shown side = +x. Its base is at z = 0"""
+    boards = (OLIVEB, OLIVEB, OLIVEB.dark(.75), TANB, TIMBER, OLIVEB.dark(1.25))
+    prof = [(-.88, .0), (.66, .0), (.94, .20), (.72, .54), (-.88, .54)]      # hull from the side: (y, z)
+
+    def clip(z0, z1):
+        """part of the hull side between two heights"""
+        def y1(z):
+            return .66 + .28 * z / .20 if z < .20 else .94 - .22 * (z - .20) / .34
+        zs = [z0] + ([.20] if z0 < .20 < z1 else []) + [z1]
+        return [(-.90 + t.rnd.uniform(-.03, .03), z1), (-.90 + t.rnd.uniform(-.03, .03), z0)] + [(y1(z) + .012, z) for z in zs]
+    if t.lod == 2:                                              # from far away two closed bodies
+        with t.on((.404, 0, 0), (0, 1, 0), (0, 0, 1)):
+            t.plate(prof, .80, OLIVEB, z=-.80)
+            t.plate([(-.50, .54), (.44, .54), (.30, .922), (-.50, .922)], .62, OLIVEB.dark(.85), z=-.71)
+        return .922
+    row = ((.0, .135), (.142, .27), (.278, .405), (.413, .54))
+    for i, (a, b) in enumerate(row):
+        st = (OLIVEB, OLIVEB.dark(.8), TANB, OLIVEB)[i]
+        o = clip(a, b)
+        with t.on((.38, 0, 0), (0, 1, 0), (0, 0, 1)):
+            if i == 3 and t.lod == 0:                           # top board in two pieces, the joint open
+                t.plate([(o[0][0], b), (o[1][0], a), (-.17, a), (-.15, b)], .024, TIMBER.but(shade=.8), e=.005, grain=(1, 0, 0))
+                t.plate([(-.135, b), (-.155, a), *o[2:]], .024, st, e=.005, grain=(1, 0, 0))
+            else:
+                t.plate(o, .024, st.but(shade=t.rnd.uniform(.8, 1)), e=.005, grain=(1, 0, 0))
+            t.bolts([(y, (a + b) / 2 + s * .035) for y in (-.82, -.08, .60) for s in (-1, 1)], .007, DARK, 5)
+    for y in (-.82, -.08, .60):            # frame behind the boards
+        t.box(.335, .378, y - .03, y + .03, .0, .53, TIMBER2, e=.004)
+        t.box(-.38, -.335, y - .03, y + .03, .0, .53, TIMBER2, e=.004)
+        t.box(-.335, .335, y - .025, y + .025, .47, .53, TIMBER2, e=.004)
+    t.box(-.40, -.378, -.88, .66, .41, .53, TIMBER, e=.005)      # open back: one rail and a brace
+    t.tube([(-.39, -.80, .04), (-.39, .58, .42)], .022, TIMBER2, 5)
+    for (y0, z0), (y1, z1), m in ((prof[1], prof[2], 2), (prof[2], prof[3], 3)):      # front, across
+        for i in range(m):
+            P = lambda k, x: (x, y0 + (y1 - y0) * k, z0 + (z1 - z0) * k)      # noqa: E731
+            a, b = i / m + .012, (i + 1) / m - .012
+            t.panel(P(a, .405), P(a, -.40), P(b, -.40), P(b, .405), .022, boards[(i + m) % 6].but(shade=t.rnd.uniform(.8, 1)), e=.004, grain=(1, 0, 0))
+    for i in range(3):                      # rear
+        m = 3
+        t.box(-.40, .40, -.915, -.892, .01 + i * .53 / m, (i + 1) * .53 / m, boards[i + 1], e=.005)
+    m = 8
+    for i in range(m):                                          # deck
+        a, b = -.90 + 1.62 * i / m, -.90 + 1.62 * (i + 1) / m - .008
+        t.box(-.41 + t.rnd.uniform(-.015, .015), .415 + t.rnd.uniform(-.01, .015), a, b, .54, .562, boards[(i * 5 + 1) % 6].but(shade=t.rnd.uniform(.75, 1)), e=.005)
+    # turret: smaller, with slanted front
+    z0, z1 = .562, .90
+    for i in range(3):
+        m = 3
+        a, b = z0 + (z1 - z0) * i / m + .004, z0 + (z1 - z0) * (i + 1) / m - .004
+        f = lambda z: .44 - .14 * (z - z0) / (z1 - z0)      # noqa: E731
+        with t.on((.29, 0, 0), (0, 1, 0), (0, 0, 1)):
+            t.plate([(-.50, b), (-.50, a), (f(a), a), (f(b), b)], .024, (OLIVEB, TANB, OLIVEB.dark(.8))[i], e=.005, grain=(1, 0, 0))
+            t.bolts([(y, (a + b) / 2 + s * .03) for y in (-.45, .26) for s in (-1, 1)], .007, DARK, 5)
+        t.panel((.315, f(a), a), (-.30, f(a), a), (-.30, f(b), b), (.315, f(b), b), .022, (OLIVEB.dark(.8), OLIVEB, TIMBER)[i], e=.004, grain=(1, 0, 0))
+        t.box(-.30, .30, -.512, -.49, a, b, (TANB, OLIVEB, TIMBER2)[i], e=.005)
+    for y in (-.46, .24):
+        for x in (-.30, .25):
+            t.box(x, x + .04, y - .02, y + .02, z0, z1, TIMBER2, e=.004)
+    hole = oval(0, -.08, .212, .287, (18, 10)[t.lod])
+    with t.at(0, 0, z1):
+        t.plate([(-.33, -.53), (.33, -.53), (.33, .33), (-.33, .33)], .022, OLIVEB, e=.005, holes=[hole], grain=(0, 1, 0))
+    return z1 + .022
+
+
+def _track(t, x, y0, y1, zc, h):
+    """band of rubber lugs round four wheels made of sawn discs and old tyres, in front of +x"""
+    n = (7, 4, 2)[t.lod]
+
+    def loop(r):
+        return [(y1 + r * math.sin(a), zc - r * math.cos(a)) for a in (math.pi * i / n for i in range(n + 1))] + [(y0 - r * math.sin(a), zc + r * math.cos(a)) for a in (math.pi * i / n for i in range(n + 1))]
+    with t.on((x, 0, 0), (0, 1, 0), (0, 0, 1)):
+        t.plate(loop(h), .085, TYRE.but(shade=.8), e=.004, holes=[loop(h - .022)])
+        if t.lod == 0:
+            P = loop(h)
+            L = [math.dist(P[i], P[(i + 1) % len(P)]) for i in range(len(P))]
+            m = round(sum(L) / .085)
+            for j in range(m):
+                d, i = (j + .5) * sum(L) / m, 0
+                while d > L[i]:
+                    d, i = d - L[i], i + 1
+                p, q = V((*P[i], 0)), V((*P[(i + 1) % len(P)], 0))
+                c, e = p.lerp(q, d / L[i]), (q - p).normalized()
+                with t.on((c.x, c.y, 0), e, (0, 0, 1)):         # local z = outwards
+                    t.box(-.026, .026, -.004, .092, -.004, .016, TYRE, e=0, skip="b")
+    for i in range(4):
+        y = y0 + (y1 - y0) * i / 3
+        R = h - .026
+        with t.at(x, y, zc):
+            t.turn([(R, .012), (R, .06), (R * .93, .075), (R * .70, .078), (R * .66, .062)], TYRE, 24, axis="x", caps=False, smooth=40)
+            t.turn([(0, .060), (R * .25, .060), (R * .67, .060)], (OLIVEB, OLIVEB, TANB, OLIVEB)[i], 24, axis="x", caps=False)
+            if t.lod == 0:
+                t.turn([(.036, .058), (.036, .085), (.026, .094), (0, .094)], RUST, 12, axis="x", caps=False)
+                for k in range(5):
+                    a = k * 1.2566 + i
+                    t.rod((.058, R * .46 * math.cos(a), R * .46 * math.sin(a)), (.070, R * .46 * math.cos(a), R * .46 * math.sin(a)), .010, STEEL, 6)
+
+
 @model(4.0)
 def target_row_b(t):
-    """moving target: the general in a tank of cardboard boxes, on a trolley on rails of 4 m, pulled by a rope"""
+    """moving target: the general in a tank nailed together from old boards, on a trolley on rails of 4 m, pulled by a rope"""
     for s in (-1, 1):
         ibeam(t, (s * .38, -2.0, .10), (s * .38, 2.0, .10), (0, 0, 1), .10, .07, RUST)
     for i in range(0, 8, 1 if t.lod < 2 else 2):
@@ -1212,26 +1826,47 @@ def target_row_b(t):
         t.box(-.55, .55, y - .07, y + .07, -.02, .05, TIMBER2, e=.008, skip=under(t))
     with t.at(0, -.25, 0):
         for s in (-1, 1):
-            for q in (-.55, .55) if t.lod < 2 else ():
-                with t.at(s * .38, q, .25):
-                    t.turn([(0, -.025), (.10, -.025), (.10, .025), (0, .025)], RUST, 14, axis="x", caps=False)
+            for q in (-.60, .60) if t.lod < 2 else ():
+                with t.at(s * .38, q, .25):                     # flanged wheels in bearings below the floor
+                    t.turn([(0, -.025), (.10, -.025), (.10, .018), (.125, .018), (.125, .030), (.05, .030), (.05, .04), (0, .04)], RUST, 18, axis="x", caps=False)
+        for q in (-.60, .60):
+            t.rod((-.42, q, .25), (.42, q, .25), .018, DARK, 8)
+            for s in (-1, 1):
+                t.box(*sorted((s * .25, s * .31)), q - .05, q + .05, .22, .345, TIMBER2, e=.005)
         n = (5, 5, 1)[t.lod]
         for i in range(n):
             plank(t, -.50 + i / n, -.50 + (i + 1) / n - .01, -.95, .95, .34, .375)
-        t.box(-.38, .40, -.85, .85, .375, .86, CARD, e=.015)
-        t.box(-.30, .30, -.45, .40, .86, 1.20, CARD, e=.015)
-        t.rod((0, .38, 1.04), (.0, 1.42, 1.04), .05, S("plastic", (.55, .50, .40), wear=0), 12)
-        for i in range(4) if t.lod < 2 else ():
-            with t.on((.402, -.60 + i * .40, .56), (0, 1, 0), (0, 0, 1)):
-                t.plate(oval(0, 0, .16, .16, (16, 9, 5)[t.lod]), .012, BLACKP, e=.003)
-                if t.lod < 2:
-                    t.plate(oval(0, 0, .09, .09, (12, 7)[t.lod]), .006, WHITE, e=.002, z=.012)
-        t.decal("emblem", (.302, -.02, 1.03), (0, 1, 0), (0, 0, 1), .26)
-        t.turn([(.0, 1.20), (.47, 1.20), (.47, 1.235), (0, 1.235)], CARD, 20, caps=False)
-        with t.at(.02, -.03, .62):
+        with t.at(0, 0, .375):
+            top = .375 + _mock_tank(t)
+            _track(t, .406, -.62, .58, .195, .185)
+            t.solid([(x, y, z) for x in (-.4, .5) for y in (-.9, .9) for z in (0, .56)])
+        for x, y, w in ((.431, -.30, .5), (.431, .55, .4)):
+            t.decal("grime", (x, y, .83), (0, 1, 0), (0, 0, 1), w)
+        # gun: two stove pipes, taped, with a cork on a string
+        t.rod((0, .34, 1.10), (0, .42, 1.10), .095, OLIVEB, 16, r2=.075)
+        t.rod((0, .38, 1.10), (0, .98, 1.10), .058, PIPE, 18)
+        t.rod((0, .93, 1.10), (0, 1.46, 1.10), .050, PIPE.dark(.8), 18)
+        with t.at(0, 0, 1.10):
+            for a, b in ((.90, .99), (.60, .63)):
+                t.turn([(.0595, a), (.0625, a + .004), (.0625, b - .004), (.0595, b)], STRAW, 18, axis="y", caps=False)
+            t.turn([(.050, 1.40), (.066, 1.41), (.066, 1.50), (.046, 1.50), (.044, 1.36), (0, 1.36)], BLACKP, 18, axis="y", caps=False)
+            if t.lod == 0:
+                t.tube(hang((.05, 1.44, -.045), (.06, 1.52, -.30), .05, 6), .004, ROPE, 3)
+                t.rod((.06, 1.52, -.30), (.06, 1.52, -.385), .045, S("cast", (.36, .22, .11), wear=0), 12, r2=.036)
+        t.decal("emblem", (.3155, -.06, 1.115), (0, 1, 0), (0, 0, 1), .25)
+        # hatch: coaming, lid thrown back, the general in it, two struts from his back to the deck
+        with t.at(0, -.08, top, scale=(.90, 1.22, 1)):
+            t.turn([(.235, -.02), (.235, .045), (.262, .055), (.285, .045), (.285, 0)], OLIVEB.dark(.7), 22, caps=False)
+            t.poly([(.24 * math.cos(a), .24 * math.sin(a), -.10) for a in (i * math.pi / 6 for i in range(12))], BLACKP)
+        with t.at(-.02, -.08, top - .66, yaw=3, scale=(1, .84, 1)):
             general(t, 0, ((.18, .88), (-.30, 1.74)), 0, arms=False)
-        with t.at(0, .40, 1.04):                                # muzzle of the cardboard tube
-            t.turn([(.062, .96), (.062, 1.025), (.045, 1.025), (.045, 1.0)], BLACKP, 12, axis="y", caps=False)
+        if t.lod < 2:
+            for s in (-1, 1):
+                t.tube([(-.30, -.08 + s * .16, top + .02), (-.045, -.08 + s * .07, top + .42)], .016, TIMBER2, 5)
+            t.box(-.34, -.29, -.30, .14, top, top + .035, TIMBER2, e=.005)
+            t.box(-.066, -.040, -.20, .05, top + .40, top + .44, TIMBER2, e=.005)
+        for x, y, r in ((-.12, -.55, 8), (-.05, .28, 95)):      # ballast, seen from the open back
+            sack(t, x, y, .375, r, .52, .32, .17, nu=8, nv=8)
     t.tube([(0, -2.1, .28), (0, -1.2, .36)], .010, ROPE, 4)
     t.tube([(0, .70, .36), (0, 2.1, .28)], .010, ROPE, 4)
 
@@ -1240,51 +1875,77 @@ def target_row_b(t):
 LEAVES = [S("canvas", c, wear=0) for c in ((.085, .105, .042), (.13, .15, .060), (.20, .17, .075), (.060, .080, .034), (.27, .20, .095))]
 
 
-def camo_net(t, f, scraps=1330, lines=11):
-    """f(u, v) -> point of the net, outside = du x dv; ropes, and scraps of cloth knotted into it. Far models: fewer and larger scraps, then a sheet"""
+def camo_net(t, f, n=40, lines=9):
+    """f(u, v) -> point of the net, outside = du x dv. Cloth cut with many slits and pulled apart: wavy strips that hold together here and there,
+    their free edges curl; on a net of ropes, with a hem. Far models: fewer and larger holes, then a sheet"""
     if t.lod == 2:
         t.grid(f, 28, 28, LEAVES[1], smooth=80)
         t.grid(lambda u, v: V(f(1 - u, v)) - V((0, 0, .05)), 28, 28, LEAVES[3], smooth=80)
         return
+    n = (n, 20)[t.lod]
+    m = round(n * 1.25)
+    r = t.rnd
     for i in range(lines) if t.lod == 0 else (0, lines - 1):
         for g in (lambda k: f(i / (lines - 1), k), lambda k: f(k, i / (lines - 1))):
-            m = 9 if t.lod == 0 else 6
-            t.tube([g(k / m) for k in range(m + 1)], .011 if i in (0, lines - 1) else .006, ROPE.dark(.6), 3)
-    n = (scraps, round(scraps * .225))[t.lod]
-    big = (1, 1.85)[t.lod]
-    c = round(math.sqrt(n))
+            b = i in (0, lines - 1)
+            q = (18 if b else 10) if t.lod == 0 else 8
+            t.tube([V(g(k / q)) - V((0, 0, .02)) for k in range(q + 1)], .017 if b else .007, ROPE.dark(.5), 4 if b else 3)
+    N = [[None] * (m + 1) for _ in range(n + 1)]                # normal and the two edges of the cut on every node of the border between strips
+    for i in range(n + 1):
+        run = r.randint(0, 2)
+        for j in range(m + 1):
+            u = min(1, max(0, (i + (r.uniform(-.28, .28) if 0 < i < n else 0)) / n))
+            v = min(1, max(0, (j + (r.uniform(-.30, .30) if 0 < j < m else 0)) / m))
+            p, e = V(f(u, v)), .012
+            a, b = V(f(min(1, u + e), v)) - V(f(max(0, u - e), v)), V(f(u, min(1, v + e))) - V(f(u, max(0, v - e)))
+            k = a.cross(b).normalized()
+            run = 0 if run >= r.choice((1, 1, 1, 2)) else run + 1       # 0: the strips hold together here
+            if i in (0, n):
+                g = [r.uniform(-.05, .10)] * 2                  # uneven hem
+            else:
+                g = (0, 0) if run == 0 else (r.uniform(.08, .36), r.uniform(.08, .36))
+            d = a.normalized() * (V(f(min(1, u + .5 / n), v)) - V(f(max(0, u - .5 / n), v))).length
+            h = (lambda q: p + d * q + k * (r.uniform(-.03, .055) if run else r.uniform(-.01, .015)))      # noqa: E731
+            N[i][j] = (h(-g[0]), h(g[1]))
     t.begin()
-    for i in range(c):
-        for j in range(c):
-            u, v = (min(1, max(0, (q + t.rnd.uniform(-.1, 1.1)) / c)) for q in (i, j))
-            p = V(f(u, v))
-            e = .01
-            a = (V(f(min(1, u + e), v)) - V(f(max(0, u - e), v))).normalized()
-            b = (V(f(u, min(1, v + e))) - V(f(u, max(0, v - e)))).normalized()
-            m = a.cross(b).normalized()
-            k = t.rnd.uniform(0, 6.3)
-            x = a * math.cos(k) + b * math.sin(k) + m * t.rnd.uniform(-.35, .35)
-            y = m.cross(x) + m * t.rnd.uniform(-.5, .5)
-            L, B = t.rnd.uniform(.13, .25) * big, t.rnd.uniform(.055, .115) * big
-            o = p + m * t.rnd.uniform(-.02, .03)
-            q = [o - x * L - y * B * .3 - m * .03, o - y * B + x * L * .15, o + x * L + y * B * .2 - m * .05, o + y * B - x * L * .2]
-            st = LEAVES[int((math.sin(p.x * 1.7 + 1) + math.sin(p.y * 1.9 + p.x) + 2) * 1.0 + t.rnd.uniform(0, 1.2)) % 5]
-            for h in ([q[0], q[1], q[2]], [q[0], q[2], q[3]]):
-                t.poly(h, st)
-                t.poly(h[::-1], st.dark(.75))
+    for i in range(n):
+        for j in range(m):
+            a, b, c, d = N[i][j][1], N[i + 1][j][0], N[i + 1][j + 1][0], N[i][j + 1][1]
+            p = (a + c) / 2
+            st = LEAVES[int((math.sin(p.x * 2.1 + 1 + math.sin(p.y * 1.7)) + math.sin(p.y * 2.3 + p.x) + 2) * 1.0 + r.uniform(0, .8)) % 5]
+            for q in (([a, b, c], [a, c, d]) if (i + j) % 2 else ([a, b, d], [b, c, d])):
+                t.poly(q, st, smooth=50)
+                t.poly(q[::-1], st.dark(.8), smooth=50)
+    for _ in range((420, 90)[t.lod]):                           # torn tongues that hang down or stand up
+        i, j = r.randint(0, n - 1), r.randint(0, m - 1)
+        edge = r.random() < .3
+        i = r.choice((0, n - 1)) if edge else i
+        p = V(N[i][j][1]) if i < n - 1 else V(N[n][j][0])
+        L, a = r.uniform(.09, .20) * (1, 1.8)[t.lod], r.uniform(0, 6.3)
+        x, w = V((math.cos(a), math.sin(a), 0)), V((-math.sin(a), math.cos(a), 0)) * r.uniform(.02, .045) * (1, 1.8)[t.lod]
+        dz = V((0, 0, -1)) if edge or r.random() < .6 else V((0, 0, .45))
+        b, e = p + x * L * .35 + dz * L * .45, p + x * L * .42 + dz * L * 1.05
+        st = r.choice(LEAVES)
+        for q in ([p - w * .7, p + w * .7, b + w, b - w], [b - w, b + w, e]):
+            t.poly(q, st, smooth=60)
+            t.poly(q[::-1], st.dark(.8), smooth=60)
     t.end()
 
 
-def folding_chair(t, x, y, yaw=0, st=CANVAS):
-    """camp chair of crossed bars with cloth, looks towards +x"""
+def folding_chair(t, x, y, yaw=0, st=S("canvas", (.30, .25, .13), wear=0)):
+    """camp chair of crossed tubes, looks towards +x; the cloth is worn to the shape of who sat there"""
     if t.lod == 2:
         return
     with t.at(x, y, 0, yaw=yaw):
         for s in (-1, 1):
-            t.tube([(.22, s * .23, .0), (-.20, s * .23, .44), (-.27, s * .23, .86)], .012, DARK, 6, bend=.06)
-            t.rod((-.22, s * .21, .0), (.22, s * .21, .45), .012, DARK, 6)
-        t.grid(lambda u, v: (-.18 + .40 * u, -.22 + .44 * v, .45 - .035 * math.sin(math.pi * v)), 2, 4, st, thick=.008)
-        t.grid(lambda u, v: (-.215 - .055 * u - .03 * math.sin(math.pi * v), .22 - .44 * v, .56 + .28 * u), 2, 4, st, thick=.008)
+            t.tube([(.24, s * .25, .0), (-.20, s * .25, .46), (-.29, s * .25, .90)], .013, DARK, 8, bend=.06)
+            t.tube([(-.24, s * .225, .0), (.22, s * .225, .47)], .013, DARK, 8)
+            t.rod((-.22, s * .25, .66), (.20, s * .25, .68), .020, WOOD, 7)      # arm rest on its strut
+            t.rod((.19, s * .25, .68), (.215, s * .237, .46), .010, DARK, 6)
+        t.rod((.235, -.25, .02), (.235, .25, .02), .010, DARK, 6)
+        t.rod((-.235, -.23, .02), (-.235, .23, .02), .010, DARK, 6)
+        t.grid(lambda u, v: (-.20 + .43 * u, -.232 + .464 * v, .475 - (.085 - .03 * u) * math.sin(math.pi * v) ** .8 + .006 * math.sin(v * 19 + u * 6)), 6, 8, st, thick=.007, smooth=70)
+        t.grid(lambda u, v: (-.222 - .070 * u - .060 * math.sin(math.pi * v) ** .8, .25 - .50 * v, .56 + .32 * u + .006 * math.sin(v * 15) - .015 * u * math.sin(math.pi * v)), 5, 8, st, thick=.007, smooth=70)
 
 
 def table(t, x, y, yaw=0, L=1.5, W=.75):
@@ -1331,7 +1992,7 @@ def net_shelter(t):
     poles[0] = (-.35, .15, 3.05)
 
     def f(u, v):
-        x, y = -3.1 + 6.2 * u, -3.1 + 6.2 * v
+        x, y = (3.1 * (q + .13 * math.sin(math.pi * q)) for q in (2 * u - 1, 2 * v - 1))      # finer where it hangs down
         z = s = 0
         for px, py, h in poles:                                 # cloth held up by points: pulled peaks, sagging between them
             d = math.hypot(x - px, y - py)
@@ -1341,7 +2002,7 @@ def net_shelter(t):
         z /= s
         e = max(abs(x), abs(y)) / 3.1
         side = max(0, (e - .76) / .24)
-        drop = (.25 if x > abs(y) else 1.05 if -x > abs(y) else .80)
+        drop = (.25 if x > abs(y) else 1.05 if -x > abs(y) else .62)
         q = math.atan2(y, x)
         z -= side ** 1.3 * drop * (1 + .25 * math.sin(q * 9)) + .05 * math.sin(x * 3.1 + y) * math.sin(y * 2.7)
         pull = 1 - .09 * (1 - abs(math.sin(2 * q)) ** .7) * side
@@ -1357,7 +2018,8 @@ def net_shelter(t):
                 a = V((x + s * dx, y + c * dy, .04))
                 t.tube([(x, y, h + .03), a], .010, ROPE, 4)
                 log(t, a + V((s * .06, c * .06, -.08)), a + V((-s * .04, -c * .04, .16)), .022, n=5, st=TIMBER2)
-    _camp(t)
+    with t.at(.45, 0, 0):
+        _camp(t)
     with t.at(-.35, .15, 2.05):                                 # lamp at the middle pole
         t.tube([(0, 0, .30), (.18, 0, .32), (.24, 0, .24)], .009, DARK, 5, bend=.05)
         with t.at(.24, 0, 0):
@@ -1377,7 +2039,7 @@ def _pit(t, r=2.35, rows=4):
             a = math.pi + min(max(a, gap + .05), 2 * math.pi - gap - .05)
             if k == rows - 1 and i in ((5, 6, 15) if t.lod < 2 else (3,)):               # some are missing, one has slid down
                 continue
-            sack(t, rr * math.cos(a), rr * math.sin(a), .170 * k - .01, math.degrees(a) + 90, .70 * 21 / n, .38, .19, nv=6, nu=4)
+            sack(t, rr * math.cos(a), rr * math.sin(a), .170 * k - .01, math.degrees(a) + 90, .70 * 21 / n, .38, .19, nv=6, nu=8 if k == rows - 1 else 5)
     sack(t, 1.75, .55, 0, 40)
     for a0 in range(18):
         a = math.pi + gap + (2 * math.pi - 2 * gap) * (a0 + .5) / 18
@@ -1389,8 +2051,13 @@ def _pit(t, r=2.35, rows=4):
 def _mount(t):
     """turntable with handwheels and a tractor seat"""
     t.turn([(.95, .0), (.95, .09), (.90, .12), (.72, .12), (.70, .17), (.66, .20), (0, .20)] if t.lod == 0 else [(.95, 0), (.95, .1), (.70, .13), (.66, .2), (0, .2)], GREY.dark(.5), 26, caps=False, smooth=35)
-    t.bolts([(0, 0)], .01)
-    if t.lod == 0:
+    if t.lod == 0:                                              # chequer plate to stand on
+        c = lambda r, n=26: [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n)) for i in range(n)]      # noqa: E731
+        t.plate(c(.645), .006, TREAD, z=.199)
+        t.plate(c(.90), .005, TREAD, z=.119, holes=[c(.725)])
+        for a in range(6):                                      # welded ribs
+            with t.at(yaw=a * 60 + 30):
+                t.box(.70, .76, -.012, .012, .12, .165, GREY.dark(.45), e=.004)
         for i in range(12):
             a = i * math.pi / 6
             with t.at(.82 * math.cos(a), .82 * math.sin(a), .118):
@@ -1428,7 +2095,7 @@ def gun_pit(t):
     """ring of sandbags, 5 m, with the coconut defence: a slingshot from a whole tree on a turning mount, aiming towards +X"""
     _pit(t)
     _mount(t)
-    TREE = S("painted_wood", (.27, .175, .095), wear=0)
+    TREE = TRUNK.but(shade=.80)
     with t.at(-.02, 0, .98, pitch=-24):
         for s in (-1, 1):                                       # rails that carry the sledge
             t.box(-1.55, 1.02, *sorted((s * .10, s * .20)), -.05, .05, TIMBER2, e=.010)
@@ -1436,24 +2103,13 @@ def gun_pit(t):
             t.box(x - .04, x + .04, -.23, .23, -.095, -.05, DARK, e=.006)
         t.rod((.0, -.24, 0), (0, .24, 0), .045, STEEL, 10)
         # the fork: trunk between the rails, two arms with the bark still on
-        log(t, (.86, 0, -.42), (.90, 0, .26), .115, .125, TREE, 11)
+        log(t, (.86, 0, -.42), (.90, 0, .27), .115, .128, TREE, 13)
         for s in (-1, 1):
             arm = [(.89, s * .02, .14), (.90, s * .20, .40), (.92, s * .42, .66), (.93, s * .50, .96), (.92, s * .51, 1.16)]
-            n, k = t.seg(10), 1 / 1.6
-            t.begin()
-            R = []
-            for i, (p, r) in enumerate(zip(arm, (.115, .105, .09, .08, .072))):
-                d = (V(arm[min(i + 1, 4)]) - V(arm[max(i - 1, 0)])).normalized()
-                u = d.cross(V((1, 0, 0))).normalized()
-                w = d.cross(u)
-                R.append([V(p) + (u * math.cos(2 * math.pi * j / n) + w * math.sin(2 * math.pi * j / n)) * r for j in range(n)])
-            for i in range(4):
-                for j in range(n):
-                    q = (j + 1) % n
-                    t.poly([R[i][j], R[i][q], R[i + 1][q], R[i + 1][j]], TREE, uv=[(i * .2, j * .07), (i * .2, j * .07 + .07), (i * .2 + .2, j * .07 + .07), (i * .2 + .2, j * .07)], smooth=70)
-            t.poly(R[-1], CUT)
-            t.end()
-            lash(t, (.925, s * .508, 1.06), (0, 0, 1), .074, .09, 3)
+            arm = smooth_line(arm, (4, 2, 1)[t.lod])
+            t.tube(arm, [(.120 - .046 * i / (len(arm) - 1)) * (1 + .05 * math.sin(i * 2.1 + s)) for i in range(len(arm))], TREE, 14)
+            t.rod((.90, s * .30, .52), (.96, s * .22, .68), .036, TREE, 8, r2=.028)      # sawn-off twig
+            lash(t, (.925, s * .508, 1.06), (0, 0, 1), .078, .09, 3)
             # rubber from a lorry's inner tube, tight
             a, b = V((.90, s * .50, 1.06)), V((-1.02, s * .10, .30))
             with t.on(a, b - a, (0, 0, 1)):
@@ -1484,7 +2140,9 @@ def gun_pit(t):
     crate(t, .45, -1.55, 0, yaw=75, mark="kokos", lid=False)
     for i in range(4):
         coconut(t, .22 + .15 * i, -1.56 + .03 * (i % 2), .19, .078, yaw=90 * i)
-    sign(t, "f_abwehr", 2.27, 0, .50, 0, 1.15, YELLOW)
+    sign(t, "f_abwehr", 2.53, 0, .40, 0, 1.15, YELLOW)
+    for y in (-.42, .42):                                       # hung over the top row
+        t.tube([(2.54, y, .46), (2.515, y, .59), (2.38, y, .672), (2.24, y, .670), (2.10, y, .58)], .010, ROPE, 5, bend=.05)
     bucket(t, .2, 1.55, fill=S("plastic", (.05, .10, .11), 3, wear=0))
 
 
@@ -1518,7 +2176,9 @@ def gun_pit_b(t):
     t.solid([(x, y, z) for x in (-.9, .95) for y in (-.5, .5) for z in (0, 1.1)])
     crate(t, .45, -1.55, 0, yaw=75, mark="enten")
     bucket(t, .2, 1.55, fill=FOAM)
-    sign(t, "f_abwehr", 2.27, 0, .50, 0, 1.15, YELLOW)
+    sign(t, "f_abwehr", 2.53, 0, .40, 0, 1.15, YELLOW)
+    for y in (-.42, .42):                                       # hung over the top row
+        t.tube([(2.54, y, .46), (2.515, y, .59), (2.38, y, .672), (2.24, y, .670), (2.10, y, .58)], .010, ROPE, 5, bend=.05)
 
 
 def horn(t, L, r, st, inside=None, r0=.05):

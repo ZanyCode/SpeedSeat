@@ -1,7 +1,9 @@
 """Boats for the beach: landing craft and rubber boats. Origin on the water line in the middle."""
 import math
 
-from kit import (BLACKP, DARK, GLASS, LAMP, LAMPR, NAVY, PANE, PLASTIC, RED, RUBBER, S, STEEL, TREAD, WHITE, WOOD, inset, model, rect, soften)
+from mathutils import Vector
+
+from kit import (BLACKP, DARK, GLASS, LAMP, LAMPR, NAVY, PANE, PLASTIC, RED, RUBBER, S, STEEL, TREAD, WHITE, WOOD, YELLOW, inset, model, rect, soften)
 from vehicles_lorry import BRASS, INSIDE, LEATHER, ROPE, STICK, bucket, coil, duck, jerrycan, window
 
 GUM = S("plastic", (.115, .125, .105), wear=0)
@@ -12,19 +14,86 @@ ANTI = S("rust", (.26, .045, .03), wear=0)
 DECK = S("tread", (.10, .125, .13), wear=.6)
 
 
+GEL = S("plastic", (.40, .42, .39), wear=0)                            # moulded fibreglass
+WEB = S("burlap", (.62, .24, .035), scale=.5, wear=0)                 # webbing of lashing straps
+
+
+# ------------------------------------------------------------------ helpers, also for the trailers
+def spline(P, k):
+    """smooth line through points of any dimension, k steps from one to the next"""
+    out = []
+    for i in range(len(P) - 1):
+        a, b, c, d = P[max(0, i - 1)], P[i], P[i + 1], P[min(len(P) - 1, i + 2)]
+        for q in [j / k for j in range(k)]:
+            out.append(tuple(.5 * (2 * f + (g - e) * q + (2 * e - 5 * f + 4 * g - h) * q * q + (3 * f - e - 3 * g + h) * q ** 3) for e, f, g, h in zip(a, b, c, d)))
+    return out + [tuple(P[-1])]
+
+
+def taut(P, a, b):
+    """way of a strap from a over the points P (all in a plane) to b: counter-clockwise half of their convex hull"""
+    Q = sorted({(round(p[0], 5), round(p[1], 5)) for p in [*P, a, b]})
+    turn = lambda o, p, q: (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])      # noqa: E731
+    half = []
+    for S_ in (Q, Q[::-1]):
+        h = []
+        for p in S_:
+            while len(h) > 1 and turn(h[-2], h[-1], p) <= 1e-7:
+                h.pop()
+            h.append(p)
+        half += h[:-1]
+    i = half.index((round(a[0], 5), round(a[1], 5)))
+    half = half[i:] + half[:i]
+    return half[:half.index((round(b[0], 5), round(b[1], 5))) + 1]
+
+
+def webbing(t, pts, w, st=WEB, th=.007, axis=(1, 0, 0)):
+    """flat strap along points, its width w along axis"""
+    a, P, rings = Vector(axis).normalized(), [Vector(p) for p in pts], []
+    for i, p in enumerate(P):
+        d = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized()
+        n = d.cross(a).normalized() * th / 2
+        rings.append([p + a * u * w / 2 + n * v for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    t.loft(rings, st, smooth=60)
+
+
+def lash(t, x, P, a, b, w=.05, st=WEB):
+    """strap across the load at x: P = outline of the load (y, z), a and b = its hooks; with a ratchet on the left side"""
+    L = taut(P, a, b)
+    webbing(t, [(x, *p) for p in L], w, st)
+    for p, q in ((L[0], L[1]), (L[-1], L[-2])):
+        d = Vector((0, q[0] - p[0], q[1] - p[1])).normalized()
+        with t.on((x, *p), d, (1, 0, 0)):
+            t.tube([(.03, 0, 0), (-.02, 0, 0), (-.045, 0, .012), (-.04, 0, .035)], .008, STEEL, 6, bend=.01)
+            t.box(.015, .035, -w * .65, w * .65, -.008, .008, STEEL, e=.002)
+    p, q = (Vector((x, *v)) for v in L[:2])
+    d = (q - p).normalized()
+    with t.on(p + d * min(.16, (q - p).length * .5), d, (-1, 0, 0)):     # z is outwards
+        for y in (-1, 1):
+            t.box(-.07, .07, y * w * .62 - .003, y * w * .62 + .003, .0, .035, STEEL, e=0)
+        t.rod((-.01, -w * .6, .018), (-.01, w * .6, .018), .014, STEEL, 8)
+        t.box(-.06, .085, -w * .5, w * .5, .032, .042, DARK, e=.003)
+
+
 # ------------------------------------------------------------------ rubber boats
 def outboard(t, tilt=0):
-    """motor hung over the transom: origin on its upper edge, leg down to -0.95 m"""
+    """motor hung over the transom: origin on its upper edge, leg down to -0.95 m; tilt: swung up aft, in degrees"""
+    t.box(-.035, .05, -.10, .10, .0, .035, DARK, e=.008)                 # clamp over the edge of the transom
+    for y in (-.07, .07):
+        t.prism([(.045, -.20), (.065, -.20), (.065, .03), (.045, .03)], y - .025, y + .025, DARK, e=.004)
+        t.prism([(-.16, -.02), (-.04, -.22), (-.035, .03), (-.09, .09), (-.14, .07)], y - .012, y + .012, DARK, e=.004)
+        t.rod((.05, y, -.14), (.10, y, -.14), .012, STEEL, 7)
+        t.rod((.10, y - .03, -.14), (.10, y + .03, -.14), .008, STEEL, 5)
+    t.rod((-.10, -.10, .045), (-.10, .10, .045), .018, STEEL, 9)
     with t.at(0, 0, 0, pitch=tilt):
-        t.box(-.10, .05, -.10, .10, -.22, .05, DARK, e=.012)
-        for y in (-.07, .07):
-            t.rod((.05, y, -.14), (.10, y, -.14), .012, STEEL, 7)
-            t.rod((.10, y - .03, -.14), (.10, y + .03, -.14), .008, STEEL, 5)
 
         def ring(z, x0, x1, w):
             return [((x0 + x1) / 2 + (x1 - x0) / 2 * _p(math.cos(a), .8), w * _p(math.sin(a), .8), z) for a in [2 * math.pi * i / 16 for i in range(16)]]
         t.loft([ring(.08, -.42, .05, .12), ring(.11, -.46, .08, .15), ring(.27, -.47, .07, .155), ring(.285, -.46, .065, .148)], BLACKP, smooth=50)
         t.loft([ring(.285, -.47, .07, .156), ring(.43, -.45, .04, .145), ring(.50, -.38, -.03, .105), ring(.515, -.30, -.10, .06)], GUMO, smooth=50)
+        for s in t.sides():                                           # air slots, catch of the hood
+            for i in range(4 if t.lod == 0 else 0):
+                t.box(-.40 + .045 * i, -.375 + .045 * i, .140, .158, .15, .23, GUMD, e=.003)
+            t.box(-.08, -.03, .125, .150, .262, .305, STEEL, e=.004)
         t.decal("n8", (-.20, .160, .35), (-1, 0, 0), (0, 0, 1), .10, bend=True)
         t.loft([[(x, y, z) for x, y in ((a, 0), ((a + b) / 2, -w), (b, 0), ((a + b) / 2, w))] for z, a, b, w in ((-.80, -.33, -.12, .035), (-.30, -.34, -.10, .045), (.09, -.36, -.06, .07))], BLACKP, smooth=60)
         t.prism([(-.52, -.56), (-.10, -.56), (-.12, -.53), (-.50, -.53)], -.09, .09, BLACKP, e=.005)
@@ -35,8 +104,9 @@ def outboard(t, tilt=0):
                 with t.at(-.26, 0, 0, roll=120 * i):
                     t.grid(lambda u, v: (.03 - .06 * u, -.075 * math.sin(math.pi * (.12 + .8 * v)) + .15 * u * math.sin(math.pi * (.12 + .8 * v)), .03 + .13 * v), 3, 4, BRASS, thick=.006)
             t.turn([(0, -.33), (.03, -.29), (.032, -.23)], BRASS, 10, axis="x")
-        t.tube([(.06, .03, .12), (.30, .05, .17), (.55, .05, .18)], [.022, .018, .017], BLACKP, 8)
-        t.rod((.55, .05, .18), (.68, .05, .18), .022, RUBBER, 9)
+        T_ = [(.06, .03, .12), (.30, .05, .17), (.55, .05, .18), (.68, .05, .18)] if not tilt else [(.06, .03, .12), (.13, .05, .17), (.15, .05, .42), (.15, .05, .55)]      # tiller, folded up
+        t.tube(T_[:3], [.022, .018, .017], BLACKP, 8)
+        t.rod(T_[2], T_[3], .022, RUBBER, 9)
         t.rod((.07, -.05, .21), (.10, -.05, .21), .025, RED, 8)
 
 
@@ -53,37 +123,49 @@ def hose(y0, n=1):
 RAD = [.07, .20, .235, .235, .235, .225, .21, .20, .195]
 
 
-def inflatable(t, motor=True, console=False):
+def inflatable(t, motor=True, console=False, tilt=52):
     """4.5 m, grey-green tubes, ochre bow, wooden thwarts, grab line, patches"""
-    P, r = hose(0), RAD + RAD[::-1]
-    t.tube(P, r, GUM, 16)
-    for s in t.sides():                                               # rubbing strake along the outside, seams around
-        t.tube([(x + .0, y + q * .98, z - .01) for (x, y, z), q in zip(P[1:6], RAD[1:6])], [.012] + [.026] * 3 + [.014], GUMD, 6)
-        for x, q in ((-1.55, .235), (-.55, .237), (.45, .235)):
-            y, z = (.705, .13) if x < 0 else (.695, .149)
-            t.tube([(x, y + (q + .003) * math.cos(a), z + (q + .003) * math.sin(a)) for a in [math.pi / 9 * i for i in range(18)]], .007, GUMD, 4, closed=True)
+    k = (4, 2, 1)[t.lod]
+    Q = spline([(*p, r) for p, r in zip(hose(0), RAD + RAD[::-1])], k)
+    dirs = [(Vector(Q[min(i + 1, len(Q) - 1)][:3]) - Vector(Q[max(i - 1, 0)][:3])).normalized() for i in range(len(Q))]
+
+    def band(i, w, st, e=.010):                                       # glued strip around the tube
+        p, d = Vector(Q[i][:3]), dirs[i]
+        t.tube([p - d * w / 2, p + d * w / 2], Q[i][3] + e, st, 20)
+    t.tube([q[:3] for q in Q], [q[3] for q in Q], GUM, 20)
+    t.tube([q[:3] for q in Q[6 * k:-6 * k]], [q[3] + .007 for q in Q[6 * k:-6 * k]], GUMO, 20, caps=False)      # ochre bow: second skin
+    for i in (6 * k, len(Q) - 1 - 6 * k):
+        band(i, .07, GUMD, .012)
+    for i in (round(7.2 * k), len(Q) - 1 - round(7.2 * k)):
+        band(i, .05, GUMO.dark(.72))
+    for i in (round(2.2 * k), 3 * k, 4 * k, 5 * k):
+        band(i, .035, GUM.dark(.55), .004), band(len(Q) - 1 - i, .035, GUM.dark(.55), .004)
+    strake = []                                                       # rubbing strake low around the whole boat
+    for q, d in zip(Q[k:-k], dirs[k:-k]):
+        n = Vector((-d.y, d.x, 0)).normalized() * q[3] * .91
+        strake.append((q[0] + n.x, q[1] + n.y, q[2] - q[3] * .43))
+    t.tube(strake, [.010] + [.027] * (len(strake) - 2) + [.010], GUMD, 7)
+    for s in t.sides():
         H = []                                                        # grab line in bows between its patches
         for i, x in enumerate((-1.75, -1.15, -.55, .05, .65)):
             y, z = (.71 if x < .3 else .68), (.13 if x < .3 else .155)
-            k = math.radians(52)
-            H.append((x, y + .245 * math.cos(k), z + .245 * math.sin(k)))
-            with t.on((x, y + .233 * math.cos(k), z + .233 * math.sin(k)), (-1, 0, 0), (0, -math.sin(k), math.cos(k))):
-                t.plate(rect(-.05, .05, -.035, .035, .03, 2), .006, GUMD, e=.002, back=False)
+            a = math.radians(52)
+            H.append((x, y + .245 * math.cos(a), z + .245 * math.sin(a)))
+            with t.on((x, y + .233 * math.cos(a), z + .233 * math.sin(a)), (-1, 0, 0), (0, -math.sin(a), math.cos(a))):
+                t.turn([(.062, -.004), (.058, .006), (.0, .008)], GUMD, 14, caps=False)
                 t.tube([(-.018, 0, .0), (-.018, 0, .018), (.018, 0, .018), (.018, 0, .0)], .005, STEEL, 4)
         L = []
         for a, b in zip(H[:-1], H[1:]):
-            L += [a] + [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q + .095 * math.sin(math.pi * q), a[2] + (b[2] - a[2]) * q - .11 * math.sin(math.pi * q)) for q in (.25, .5, .75)]
-        t.tube(L + [H[-1]], .009, ROPE, 5)
-        t.decal("w_plopp", (-.25, .96, .10), (-1, 0, 0), (0, 0, 1), .95, bend=True)
-        t.decal("emblem", (.98, .92, .22), (-.95, .17, 0), (0, 0, 1), .24, bend=True)
+            L += [a] + [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q + .075 * (4 * q * (1 - q)) ** .8, a[2] + (b[2] - a[2]) * q - .055 * (4 * q * (1 - q))) for q in [j / 10 for j in range(1, 10)]]
+        t.tube(L + [H[-1]], .011, ROPE.but(scale=.4), 6)
+        t.decal("w_plopp", (-.25, .96, .128), (-1, 0, 0), (0, 0, 1), 1.08, bend=True)
+        t.decal("emblem", (.98, .92, .24), (-.95, .17, 0), (0, 0, 1), .22, bend=True)
         # transom knees
         t.prism([(-1.80, -.05), (-1.45, -.05), (-1.74, .40), (-1.80, .40)], .36, .39, WOOD, e=.005)
-    # ochre bow: second skin over the front
-    i0, i1 = 6, len(P) - 7
-    t.tube([P[i] for i in range(i0, i1 + 1)], [r[i] + .006 for i in range(i0, i1 + 1)], GUMO, 16, caps=False)
     with t.at(1.99, 0, .36):
+        t.turn([(.07, .170), (.07, .195), (.05, .203), (0, .203)], GUMD, 14, axis="x", caps=False)
         t.tube([(.17, -.05, .02), (.25, -.05, .03), (.25, .05, .03), (.17, .05, .02)], .010, STEEL, 6, bend=.03)
-        t.tube([(.24, 0, .03), (.28, .01, -.15), (.24, .06, -.28), (.10, .16, -.22), (-.06, .19, .05), (-.16, .10, .20)], .010, ROPE, 5)
+        t.tube(spline([(.24, 0, .03), (.262, .01, -.10), (.235, .05, -.20), (.16, .13, -.235), (.12, .25, -.15), (.03, .30, .06), (-.10, .24, .20), (-.24, .14, .17), (-.42, .08, -.04)], 5), .011, ROPE.but(scale=.4), 6)
     with t.at(1.30, -.02, .30):
         coil(t, .15, 3, .012, ROPE)
     # bottom: shallow V of cloth, floor boards
@@ -116,13 +198,18 @@ def inflatable(t, motor=True, console=False):
         t.turn([(.04, .22), (.04, .25), (0, .255)], BLACKP, 10)
         t.tube([(.0, .05, .22), (.0, .05, .30), (-.20, .15, .26), (-.37, .24, .50)], .011, BLACKP, 5, bend=.08)
     # the wound: two strips of plaster, crossed
-    with t.on((-.05, -.71 - .205, .13 + .125), (1, 0, 0), (0, .52, .85)):
-        for a in (35, -35):
-            with t.at(0, 0, .0 + .003 * (a > 0), yaw=a):
-                t.plate(rect(-.12, .12, -.035, .035, .03, 2), .006, S("plastic", (.62, .42, .28), wear=0), e=.002, back=False)
+    for a in (35, -35):
+        c, q = math.cos(math.radians(a)), math.sin(math.radians(a))
+
+        def strip(u, v):
+            x, y = .26 * (u - .5), .075 * (v - .5) * min(1, 9 * min(u, 1 - u) + .45)
+            b = math.radians(6) + (x * q + y * c) / .235
+            e = .241 + .004 * (a > 0)
+            return (-1.43 + x * c - y * q, -.71 - e * math.cos(b), .13 + e * math.sin(b))
+        t.grid(strip, 10, 3, S("plastic", (.62, .42, .28), wear=0), smooth=60, thick=.004)
     if motor:
         with t.at(-1.84, 0, .44):
-            outboard(t)
+            outboard(t, tilt)
     if console:
         pulpit(t)
     else:
@@ -135,10 +222,27 @@ def inflatable(t, motor=True, console=False):
 
 def pulpit(t):
     """steering stand with screen, jockey seat and a bow of pipe with lamps"""
+    rr = lambda z, x0, x1, w, r=.07: [(x, y, z) for x, y in rect(x0, x1, -w, w, r, 3)]      # noqa: E731
     with t.at(.05, 0, .045):
-        t.loft([[(x0, -w, z), (x1, -w, z), (x1, w, z), (x0, w, z)] for z, x0, x1, w in ((0, -.15, .32, .26), (.45, -.10, .28, .26), (.80, -.16, .14, .28))], NAVY, smooth=20)
-        t.tube([(.12, -.27, .80), (.10, -.25, 1.12), (.10, .25, 1.12), (.12, .27, .80)], .012, STEEL, 6, bend=.10)
-        t.panel((.125, -.25, .81), (.125, .25, .81), (.105, .23, 1.10), (.105, -.23, 1.10), .006, GLASS, e=0)
+        t.loft([rr(*q) for q in ((0, -.20, .37, .30), (.025, -.20, .37, .30), (.035, -.16, .33, .26), (.46, -.12, .28, .26), (.52, -.12, .265, .26), (.79, -.18, .15, .28), (.83, -.17, .13, .27), (.845, -.14, .10, .24))], GEL, smooth=40)
+        with t.on((.305, 0, .245), (0, 1, 0), (-.05, 0, .42)):        # hatch in front with hinges and catch
+            t.plate(rect(-.185, .185, -.175, .175, .045), .010, GUMD, e=.003, back=False)
+            t.plate(rect(-.170, .170, -.160, .160, .04), .024, GEL, e=.007, back=False)
+            t.bolts([(x, y) for x in (-.15, .15) for y in (-.14, 0, .14)], .009)
+            for x in (-.10, .10):
+                t.rod((x - .03, .172, .018), (x + .03, .172, .018), .011, STEEL, 7)
+            t.box(-.025, .025, -.145, -.085, .022, .036, STEEL, e=.004)
+            t.decal("druecken", (0, .03, .025), (1, 0, 0), (0, 1, 0), .31)
+        with t.on((.210, 0, .645), (0, 1, 0), (-.115, 0, .27)):       # slope: emblem, rail to hold on
+            t.decal("emblem", (0, -.01, .002), (1, 0, 0), (0, 1, 0), .20)
+            t.tube([(-.20, -.10, -.01), (-.20, -.10, .07), (-.20, .11, .07), (-.20, .11, -.01)], .011, STEEL, 7, bend=.03)
+            t.tube([(.20, -.10, -.01), (.20, -.10, .07), (.20, .11, .07), (.20, .11, -.01)], .011, STEEL, 7, bend=.03)
+        for s in t.sides():
+            for i in range(5):
+                t.box(-.05, .16, .255, .266, .10 + .045 * i, .118 + .045 * i, GUMD, e=.003)
+            t.box(-.155, .30, .252, .2635, .40, .435, GUMO, e=.002)
+        t.tube([(.10, -.25, .80), (.08, -.25, 1.15), (.08, .25, 1.15), (.10, .25, .80)], .012, STEEL, 6, bend=.10)
+        t.panel((.100, -.24, .84), (.100, .24, .84), (.083, .235, 1.14), (.083, -.235, 1.14), .006, GLASS, e=0)
         t.decal("gauges", (-.165, 0, .70), (0, -1, 0), (-.1, 0, 1), .30)
         with t.on((-.19, 0, .55), (0, -1, 0), (.25, 0, 1)):
             t.tube([(.15 * math.cos(a), .15 * math.sin(a), .05) for a in [math.pi / 7 * i for i in range(14)]], .012, PLASTIC, 6, closed=True)
@@ -147,9 +251,18 @@ def pulpit(t):
         t.rod((-.19, -.20, .60), (-.24, -.20, .74), .010, STEEL, 6)
         t.ball((-.24, -.20, .76), .025, RED, 8)
     with t.at(-.78, 0, .045):                                         # seat one rides on
-        t.loft([[(x0, -w, z), (x1, -w, z), (x1, w, z), (x0, w, z)] for z, x0, x1, w in ((0, -.42, .30, .17), (.44, -.38, .26, .14))], NAVY, smooth=20)
-        t.box(-.42, .30, -.17, .17, .44, .56, LEATHER, e=.05)
-        t.box(-.46, -.38, -.15, .15, .50, .78, LEATHER, e=.035)
+        t.loft([rr(*q) for q in ((0, -.45, .33, .20), (.02, -.45, .33, .20), (.03, -.42, .30, .17), (.38, -.39, .27, .15), (.40, -.41, .29, .17), (.45, -.41, .29, .17))], GEL, smooth=40)
+        for s in t.sides():                                           # catch and hinges of the lid, air slots, piping of the cushion
+            t.box(-.10, -.02, .150, .172, .33, .43, STEEL, e=.005)
+            for i in range(4):
+                t.box(.06 + .035 * i, .078 + .035 * i, .155, .168, .10, .26, GUMD, e=.003)
+            t.tube([(-.38, .176, .545), (.27, .176, .545)], .007, GUMO, 5)
+        for x0, x1 in ((-.42, -.19), (-.185, .045), (.05, .30)):      # cushion in three rolls
+            t.box(x0, x1, -.18, .18, .45, .575, LEATHER, e=.040)
+        for y in (-.09, .09):
+            t.tube([(-.33, y, .43), (-.44, y, .47), (-.47, y, .80)], .012, STEEL, 7, bend=.06)
+        for z in (.60, .725):
+            t.box(-.47, -.40, -.17, .17, z, z + .12, LEATHER, e=.030)
     t.tube([(-1.58, .50, .05), (-1.66, .48, 1.30), (-1.66, -.48, 1.30), (-1.58, -.50, .05)], .024, STEEL, 9, bend=.20)
     for s in t.sides():
         t.tube([(-1.65, .48, .95), (-1.15, .47, .07)], .016, STEEL, 7)
@@ -196,6 +309,8 @@ def hull(t):
         return wt - .03 * max(0, 1 - (z - zc) / 1.6)
     wl = .12
     under = [[(s[0], -cut(s, max(wl, s[2])), max(wl, s[2])), (s[0], -cut(s, s[2]), s[2]), (s[0], -s[4], s[1]), (s[0], 0, s[1] - .01), (s[0], s[4], s[1]), (s[0], cut(s, s[2]), s[2]), (s[0], cut(s, max(wl, s[2])), max(wl, s[2]))] for s in St]
+    if t.lod == 2:                                                    # loose from the sides: the red must not spread up when it is thinned out
+        under = [[(x, y * .995, z - .01) for x, y, z in r] for r in under]
     t.loft(under, ANTI, close=False, smooth=35)
     for s in t.sides():
         t.loft([[(q[0], cut(q, max(wl, q[2])), max(wl, q[2])), (q[0], cut(q, .7), .7), (q[0], q[5], q[3])] for q in St], HULL, close=False, smooth=35)
@@ -205,6 +320,17 @@ def hull(t):
             t.tube([(x, y + .01, z + (zt - TOP) * (z > 1)) for x, _, _, zt, _, y in St], w, RUBBER if z > 1 else HULL, 7)
         for x in (-4.6, -2.9, -1.2, .5, 2.2, 3.35):                    # upright pads between the strakes
             t.box(x - .07, x + .07, 2.17, 2.235, .30, .76, HULL, e=.015)
+        for x in (-3.75, -2.05, -.35, 1.35):                           # weld seams of the plates, scuppers with what ran out of them
+            t.box(x - .008, x + .008, 2.16, 2.199, .14, .74, HULL.dark(1.15), e=0)
+            t.box(x - .008, x + .008, 2.18, 2.206, .84, 1.28, HULL.dark(1.15), e=0)
+        for x in (-4.1, -.75, .95, 3.0):
+            with t.on((x, 2.196, .90), (-1, 0, 0), (0, 0, 1)):
+                t.plate(rect(-.13, .13, -.035, .035, .03), .012, HULL, e=.004, holes=[rect(-.10, .10, -.018, .018, .015)], back=False)
+                t.box(-.10, .10, -.018, .018, -.002, .003, BLACKP, e=0)
+            t.decal("m_nass", (x, 2.25, .62), (-1, 0, 0), (0, 0, 1), .34, .50, bend=True)
+        for x in (-6.2, -3.3, 2.0, 4.9):                              # scum along the water line
+            t.decal("m_dreck", (x, 2.25, .24), (-1, 0, 0), (0, 0, 1), 2.2, .24, bend=True)
+        t.box(St[-1][0] - .02, St[-1][0] + .012, WELL + .02, 2.10, .30, TOP + .16, STEEL, e=.004)      # worn plate at the bow
         for x in (-5.4, -2.0, 1.4):                                   # old tyres as fenders
             with t.at(x, 2.33, .62):
                 t.turn([(.20, .09), (.18, .0), (.20, -.09), (.33, -.10), (.38, -.05), (.38, .05), (.33, .10), (.20, .09)], RUBBER, 20, axis="y", caps=False)
@@ -218,6 +344,13 @@ def hull(t):
             for i in range(12):
                 t.box(.35 + .76 * i, .41 + .76 * i, FLOOR - .01, TOP - .10, 0, .05, HULL, e=.008)
             t.box(.02, 9.5, TOP - .12, TOP - .05, 0, .06, HULL, e=.01)
+            for i in range(4):
+                t.decal("m_dreck", (1.25 + 2.3 * i, FLOOR + .20, .003), (1, 0, 0), (0, 1, 0), 2.2, .42)
+                t.decal("m_nass", (1.0 + 2.28 * i, TOP - .42, .003), (1, 0, 0), (0, 1, 0), .50, .60)
+            for i in range(0 if t.lod else 6):                         # rings and life line along the wall
+                with t.at(.76 + 1.52 * i, 1.02, .05):
+                    t.tube([(.05 * math.cos(a), .05 * math.sin(a) - .05, .012) for a in [math.pi / 5 * j for j in range(10)]], .009, STEEL, 5, closed=True)
+            t.tube([(.76 + 1.52 * (i / 8), .97 - .10 * (1 - (2 * (i % 8) / 8 - 1) ** 2), .065) for i in range(41)], .012, ROPE, 6)
         t.loft([[(x, y, zt), (x, WELL, zt)] for x, _, _, zt, _, y in St], DECK, close=False, smooth=30)
         for x in (-2.4, .1, 2.5):
             with t.on((x, 1.95, TOP), (1, 0, 0), (0, 1, 0)):
@@ -237,6 +370,9 @@ def hull(t):
     t.box(XH - .01, XH + .09, -WELL, WELL, FLOOR - .25, FLOOR - .01, HULL, e=.01)
     # floor of the hold with lashing rings
     t.box(-3.4, XH, -WELL, WELL, FLOOR - .05, FLOOR, DECK, e=0, skip="b")
+    for y in (-.78, .78):                                             # where the lorries rolled
+        for x in (-.9, 1.6, 3.8) if t.lod < 2 else ():
+            t.decal("grime", (x, y, FLOOR), (1, 0, 0), (0, 1, 0), 4.6, .30)
     for i in range(0 if t.lod else 6):
         for y in (-1.1, 1.1):
             with t.at(-2.6 + 1.5 * i, y, FLOOR):
@@ -260,7 +396,8 @@ def ramp(t, angle):
                 t.box(x, x + .04, .05, L - .06, -.10, 0, HULL, e=.008)
             for y in (.06, .78, 1.50, L - .10):
                 t.box(-1.62, 1.62, y, y + .04, -.085, 0, HULL, e=.008)
-        t.decal("w_ramp", (0, 1.16, -.118), (-1, 0, 0), (0, 1, 0), 2.6)
+        t.box(-1.52, 1.52, .80, 1.46, -.150, -.125, YELLOW, e=.006)   # board across the stiffeners
+        t.decal("w_ramp", (0, 1.13, -.1505), (-1, 0, 0), (0, 1, 0), 2.95, .62)
         for q in (-1, 1):
             t.tube([(q * 1.60, L - .25, 0), (q * 1.60, L - .25, .09), (q * 1.60, L - .12, .09), (q * 1.60, L - .12, 0)], .016, STEEL, 6, bend=.03)
         t.solid([(x, y, z) for x in (-1.66, 1.66) for y in (0, L) for z in (-.12, .0)])
@@ -455,18 +592,63 @@ def washing(t, a, b):
     """line with the crew's washing between two points"""
     def p(q):
         return tuple(a[i] + (b[i] - a[i]) * q - (.14 * math.sin(math.pi * q) if i == 2 else 0) for i in range(3))
-    t.tube([p(i / 8) for i in range(9)], .005, ROPE, 4)
+    t.tube([p(i / 16) for i in range(17)], .008, ROPE, 5)
     d = ((b[0] - a[0]), (b[1] - a[1]), 0)
-    shapes = (([(-.20, 0), (-.34, -.14), (-.26, -.22), (-.19, -.17), (-.19, -.60), (.19, -.60), (.19, -.17), (.26, -.22), (.34, -.14), (.20, 0), (.08, -.05), (-.08, -.05)], (.55, .57, .58)),
-              ([(-.20, 0), (-.27, -.38), (-.05, -.40), (0, -.20), (.05, -.40), (.27, -.38), (.20, 0)], (.50, .09, .07)),
-              ([(-.06, 0), (-.06, -.30), (.10, -.38), (.14, -.30), (.05, -.22), (.05, 0)], (.56, .33, .05)),
-              ([(-.24, 0), (-.24, -.52), (.24, -.52), (.24, 0)], (.13, .22, .30)))
-    for i, (o, c) in enumerate(shapes):
-        q = (.16, .44, .64, .84)[i]
-        with t.on(p(q), d, (.04, 0, 1)):
-            t.plate(o, .012, S("canvas", c, wear=0), e=0, z=-.006, smooth=20)
-            for x in (-.12, .10) if i != 2 else (0,):
-                t.box(x - .008, x + .008, -.04, .035, -.012, .014, WOOD, e=0)
+
+    def cloth(rows, st, ph, nu=8, nv=7):
+        """hangs in folds: rows = [(y, left, right)] from the line down"""
+        def fn(u, v):
+            k = v * (len(rows) - 1)
+            i = min(int(k), len(rows) - 2)
+            y, x0, x1 = (rows[i][j] + (rows[i + 1][j] - rows[i][j]) * (k - i) for j in range(3))
+            x = x0 + (x1 - x0) * u
+            return (x + .012 * math.sin(9 * v + ph), y - .020 * v * math.sin(u * 7 + ph) - .012 * (1 - v) * abs(math.sin(math.pi * 2 * u)), (.010 + .034 * v ** .7) * math.sin(x * 30 + ph + 1.8 * v) + .05 * v * v)
+        t.grid(fn, nu, nv, st, smooth=75, thick=.004)
+    for i, c in enumerate(((.55, .57, .58), (.50, .09, .07), (.56, .33, .05), (.13, .22, .30))):
+        st = S("canvas", c, wear=0)
+        with t.on(p((.16, .44, .64, .84)[i]), d, (.04, 0, 1)):
+            if i == 0:                                                # shirt
+                cloth([(.01, -.20, .20), (-.16, -.20, .20), (-.40, -.21, .20), (-.62, -.22, .22)], st, .4)
+                for q in (-1, 1):
+                    t.grid(lambda u, v: (q * (.19 + .19 * u), -.01 - .17 * u - .15 * v * (1 - .2 * u), .02 * math.sin(5 * v + 4 * u) + .02 * u), 4, 4, st, smooth=75, thick=.004)
+            elif i == 1:                                              # shorts
+                cloth([(.01, -.20, .20), (-.10, -.22, .22), (-.22, -.235, .235)], st, 1.0, 8, 4)
+                for q in (-1, 1):
+                    with t.at(0, -.215, .005):
+                        cloth([(0, *sorted((q * .01, q * .235))), (-.10, *sorted((q * .03, q * .25))), (-.19, *sorted((q * .05, q * .27)))], st, 1.0 + q, 5, 3)
+            elif i == 2:                                              # a single sock
+                t.tube(spline([(0, .01, 0), (.0, -.12, .01), (0, -.26, .02), (.03, -.33, .03), (.12, -.37, .03)], 3), .036, st, 8)
+                t.tube([(0, .012, 0), (0, -.035, .002)], .041, S("canvas", (.55, .55, .5), wear=0), 8)
+            else:                                                     # towel
+                cloth([(.01, -.25, .25), (-.30, -.24, .25), (-.60, -.25, .24)], st, 2.2, 10, 7)
+                for y in (-.47, -.52):
+                    t.grid(lambda u, v: (-.245 + .49 * u, y - .022 * v, (.010 + .034 * (-y / .6) ** .7) * math.sin((-.245 + .49 * u) * 30 + 2.2 - 1.8 * y / .6) + .05 * (y / .6) ** 2 + .009), 10, 1, S("canvas", (.6, .58, .5), wear=0), smooth=75)
+            for x in (-.15, .15) if i != 2 else (0,):
+                t.box(x - .009, x + .009, -.045, .040, -.014, .016, WOOD, e=.003)
+
+
+def porthole(t, r=.15):
+    """round window in the xy plane"""
+    t.turn([(r + .035, 0), (r + .035, .014), (r + .01, .026), (r - .01, .026), (r - .012, .006)], BRASS, 22, caps=False)
+    t.turn([(r - .010, .006), (0, .010)], PANE, 20, caps=False)
+    t.bolts([((r + .020) * math.cos(a), (r + .020) * math.sin(a)) for a in [math.pi / 4 * i for i in range(8)]], .009, h=.026)
+
+
+def crate(t, x, y, z, yaw=0):
+    """wooden box of boards, 0.8 x 0.5 x 0.45"""
+    with t.at(x, y, z, yaw=yaw):
+        t.box(-.37, .37, -.22, .22, .02, .42, WOOD, e=0)
+        for i in range(3):
+            a, b = .03 + .135 * i, .155 + .135 * i
+            for s in (-1, 1):
+                t.box(-.385, .385, *sorted((s * .22, s * .238)), a, b, WOOD, e=.004)
+                t.box(*sorted((s * .37, s * .388)), -.238, .238, a, b, WOOD, e=.004)
+            t.box(-.39, .39, -.24 + .162 * i, -.084 + .162 * i, .42, .440, WOOD, e=.004)
+        for s in (-1, 1):
+            for x_ in (-.30, .30):
+                t.box(x_ - .035, x_ + .035, *sorted((s * .238, s * .256)), 0, .44, WOOD, e=.004, grain=(0, 0, 1))
+        for s in t.sides():
+            t.decal("enten", (0, .2385, .225), (-1, 0, 0), (0, 0, 1), .50)
 
 
 @model(14.0)
@@ -501,17 +683,65 @@ def landing_craft(t):
 def landing_craft_b(t):
     """landing craft on the beach: ramp down, tall bridge on its right side; 14 m, origin on the water line"""
     hull(t), ramp(t, -7), aft(t)
-    t.box(-6.0, -4.05, -1.98, -.72, TOP, TOP + 1.25, HULL, e=.03)
-    with t.on((-4.05, -1.35, TOP), (0, 1, 0), (0, 0, 1)):
-        t.decal("w_name", (0, .7, .004), (1, 0, 0), (0, 1, 0), 1.0)
-    z = house(t, -6.0, -3.95, .72, TOP + 1.25, 1.95, y0=-1.35)
-    mast(t, -5.3, -1.35, z + .09, 1.9)
-    for y in (-.50, -.12):                                            # steps to the bridge
-        t.prism([(-6.35, TOP), (-6.25, TOP), (-5.05, TOP + 1.25), (-5.15, TOP + 1.25)], y - .02, y + .02, HULL, e=.004)
+    Y, H = -.92, 1.25                                                 # bridge: middle of its width, height of its base
+    t.plate([(x, y + Y) for x, y in rect(-6.05, -3.85, -1.05, 1.05, .12)], H, HULL, e=.02, z=TOP)
+    t.box(-6.12, -3.70, Y - 1.14, Y + 1.14, TOP + H, TOP + H + .04, DECK, e=.01)
+    with t.on((-3.85, Y, TOP), (0, 1, 0), (0, 0, 1)):                 # front: name, two portholes, pipe, fire extinguisher
+        t.box(-.62, .62, .18, .50, 0, .02, NAVY.dark(.5), e=.005)
+        t.decal("w_name", (0, .34, .021), (1, 0, 0), (0, 1, 0), 1.2)
+        t.tube([(.92, -.0, .05), (.92, H + .02, .05)], .030, HULL, 8)
+        t.decal("m_nass", (-.55, .28, .003), (1, 0, 0), (0, 1, 0), .45, .55)
+    for y in (-.50, .0, .50):
+        with t.on((-3.85, Y + y, TOP + .86), (0, 1, 0), (0, 0, 1)):
+            porthole(t)
+    for x in (-5.5, -4.5):
+        with t.on((x, Y - 1.05, TOP + .80), (1, 0, 0), (0, 0, 1)):
+            porthole(t)
+    with t.on((-4.45, Y + 1.05, TOP), (-1, 0, 0), (0, 0, 1)):         # steel door to the engine, with its six levers
+        t.plate(rect(-.34, .34, .14, 1.12, .14), .030, HULL, e=.008, back=False)
+        t.plate(rect(-.29, .29, .19, 1.07, .10), .050, HULL.dark(1.25), e=.010, back=False)
+        for x in (-.31, .31):
+            for y in (.30, .62, .95):
+                t.box(x - .05, x + .05, y - .012, y + .012, .045, .065, STEEL, e=.003)
+        t.decal("s_nicht", (0, .72, .051), (1, 0, 0), (0, 1, 0), .50)
+    with t.at(0, 0, 0, flip=True):                                    # mirrored: its door is at the stairs
+        z = house(t, -6.0, -3.95, 1.0, TOP + H + .02, 1.95, y0=-Y)
+    mast(t, -5.3, Y, z + .09, 1.9)
+    with t.at(-4.15, Y - .6, z + .10):                                # search lamp on the roof
+        t.rod((0, 0, 0), (0, 0, .16), .02, WHITE, 7)
+        with t.at(0, 0, .28, pitch=10):
+            t.turn([(0, -.14), (.05, -.14), (.12, -.10), (.15, .05), (.14, .08), (0, .06)], WHITE, 16, axis="x", caps=False, sts=[WHITE, WHITE, WHITE, STEEL, LAMP])
+    y0, y1 = Y + 1.14, Y + 1.84                                       # landing before the door, stairs down to the bow side
+    t.box(-6.12, -5.12, y0, y1, TOP + H, TOP + H + .04, TREAD, e=.008)
+    for x in (-6.06, -5.18):
+        t.rod((x, y1 - .05, TOP), (x, y1 - .05, TOP + H), .030, HULL, 8)
+    for y in (y0 + .04, y1 - .04):
+        t.prism([(-3.98, TOP), (-3.80, TOP), (-5.02, TOP + H + .03), (-5.14, TOP + H + .03), (-5.14, TOP + H - .10)], y - .02, y + .02, HULL, e=.004)
     for i in range(6):
-        t.box(-6.20 + .19 * i, -5.98 + .19 * i, -.48, -.14, TOP + .17 + .20 * i, TOP + .195 + .20 * i, TREAD, e=.004)
+        t.box(-4.22 - .175 * i, -3.96 - .175 * i, y0 + .06, y1 - .06, TOP + .16 + .185 * i, TOP + .185 + .185 * i, TREAD, e=.004)
+    R_ = [(-3.92, y1 - .04, TOP + .02), (-3.92, y1 - .04, TOP + .88), (-5.10, y1 - .04, TOP + H + .90), (-6.08, y1 - .04, TOP + H + .90), (-6.08, y0 + .04, TOP + H + .90)]
+    t.tube(R_, .018, WHITE, 7, bend=.08)
+    for x in (-6.08, -5.12):
+        t.rod((x, y1 - .04, TOP + H), (x, y1 - .04, TOP + H + .90), .016, WHITE, 6)
+    t.tube([(-6.08, y1 - .04, TOP + H + .45), (-5.12, y1 - .04, TOP + H + .45)], .008, STEEL, 5)
     flag(t, -6.95, -.25, TOP + .30)
-    washing(t, (-5.3, -.9, z + 1.2), (-6.9, 1.9, TOP + .9))
+    washing(t, (-5.3, -.5, z + 1.2), (-6.9, 1.9, TOP + .9))
     with t.at(-2.5, -1.05, FLOOR):
         coil(t, .30, 5, .030, ROPE)
-    duck(t, 1.2, .2, FLOOR, 1.5, 10)
+    bucket(t, -2.9, .45, FLOOR)
+    for i in range(3):
+        jerrycan(t, -3.12, -.15 - .2 * i, FLOOR, 90, (RED, NAVY, NAVY)[i])
+    t.keep = True
+    duck(t, 1.2, .2, FLOOR, 1.5, 0)                                   # freight, lashed down as the rules ask for
+    t.keep = False
+    for x in (-.22, -.03):
+        w = .385 * (1 - (x / .5) ** 2) ** .5 * 1.5 * 1.06 + .015
+        P = [(w * math.copysign(abs(math.cos(a)) ** .85, math.cos(a)), .435 + (.465 + 1.9 * max(0, -.12 - x) ** 1.6) * math.sin(a)) for a in [math.pi / 12 * i for i in range(-3, 16)]]
+        with t.at(1.2, .2, FLOOR):
+            lash(t, x * 1.5, P, (.92, .03), (-.92, .03), .08, S("burlap", (.05, .09, .15), scale=.5, wear=0))
+    for a in (40, 140, 220, 320):                                     # chocks
+        with t.at(1.2 + .66 * math.cos(math.radians(a)), .2 + .55 * math.sin(math.radians(a)), FLOOR, yaw=a):
+            t.prism([(-.05, 0), (.16, 0), (.16, .05), (-.02, .16)], -.10, .10, WOOD, e=.006)
+    for y, n in ((-1.38, 3), (-1.0, 2)):                              # boxes along the wall
+        for i in range(n):
+            crate(t, 2.9 + .84 * i, y if n == 3 else -1.38, FLOOR + (.0 if n == 3 else .45), 3 * (i % 2) - 1)

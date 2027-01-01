@@ -4,9 +4,9 @@ import math
 INK, CREAM = (30, 28, 25, 255), (226, 220, 198, 255)
 PAPERS = ("gesucht", "dienst", "tanz", "speise", "entlaufen", "befehl", "urlaub", "socke")
 ROWS = [
-    (128, [(f"p_{n}", 96, f"@{n}", None, None) for n in PAPERS] + [("o_punkte", 192, "@punkte", None, None), ("o_schwimm", 512, "SCHWIMMEN NUR AUF BEFEHL", "w", "b"), ("o_brett", 512, "SCHWARZES BRETT", "w", "o")]),
+    (128, [(f"p_{n}", 96, f"@{n}", None, None) for n in PAPERS] + [("o_punkte", 192, "@punkte", None, None), ("o_schwimm", 512, "SCHWIMMEN NUR AUF BEFEHL", "w", "b"), ("o_brett", 384, "SCHWARZES BRETT", "w", "o"), ("dn800", 192, "DN 800", "k", None)]),
     (64, [("o_beton", 512, "FRISCHER BETON · NICHT HÜPFEN", "k", "y"), ("o_sand", 512, "LÖSCHSAND · KEIN KATZENKLO", "w", "r"), ("o_grill", 512, "GRILLMEISTER VOM DIENST", "k", "y"), ("o_zwerge", 512, "1. ZWERGENKOMPANIE", "w", "o")]),
-    (64, [("o_belegt", 256, "BELEGT", "r", "w"), ("o_frei", 256, "FREI", "w", "o"), ("o_general", 256, "GENERAL", "k", "y"), ("o_privat", 256, "PRIVAT", "r", "w"), ("o_beet", 512, "BLUMEN SIND ZU GRÜSSEN", "w", "o"), ("o_trink", 512, "TRINKWASSER (MEISTENS)", "w", "b")]),
+    (64, [("o_belegt", 256, "BELEGT", "r", "w"), ("o_frei", 256, "FREI", "w", "o"), ("o_general", 256, "GENERAL", "k", "y"), ("o_nicht", 256, "NICHT BETRETEN", "k", "y"), ("o_beet", 384, "BLUMEN SIND ZU GRÜSSEN", "w", "o"), ("o_trink", 384, "TRINKWASSER (MEISTENS)", "w", "b"), ("o_zement", 256, "ZEMENT 25 kg", "b", None)]),
 ]
 
 

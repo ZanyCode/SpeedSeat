@@ -72,6 +72,8 @@ PLY = S("plywood", wear=0)
 EARTH = S("earth", wear=0)
 TREAD = S("tread", (0.14, 0.145, 0.10), wear=0.6)
 BRICK = S("brick", wear=0)
+CAST = S("cast", (0.50, 0.47, 0.41), wear=0)              # smooth precast concrete (CONC shows the boards of its formwork)
+LOG = S("log", wear=0)                                    # round wood; rod and tube of 4 cm radius and more turn WOOD into it by themselves
 BLOCK = S("block", (0.58, 0.54, 0.45), wear=0)
 PLASTIC = S("plastic", (0.05, 0.05, 0.05), wear=0)
 PANE = S("plastic", (0.02, 0.03, 0.035), 3, wear=0)      # window that needs no room behind it
@@ -363,11 +365,22 @@ class T:
         """wood: turns the grain of the faces since n0 from round the bar to along it, all round on one board"""
         row = (self.prim * 7) % 10
         W = [i for i in range(n0, len(self.F)) if self.F[i][2].sl in ("wood", "painted_wood") and len(self.F[i][1]) == 4]
+        for i in [i for i in range(n0, len(self.F)) if self.F[i][2].sl == "log" and len(self.F[i][1]) == 4]:
+            f = self.F[i]
+            self.F[i] = (f[0], [(q[1] + row * .17, q[0] + row * .31) for q in f[1]], *f[2:])
         if W:
             lo, hi = min(q[0] for i in W for q in self.F[i][1]), max(q[0] for i in W for q in self.F[i][1])
             for i in W:
                 f = self.F[i]
                 self.F[i] = (f[0], [(q[1] + row * .17, (row + .12 + .76 * (q[0] - lo) / max(1e-6, hi - lo)) / 10) for q in f[1]], *f[2:])
+
+    def _end(self, q, st):
+        """flat end of a round bar; round wood shows its rings"""
+        uv = None
+        if st.sl in ("log", "wood"):
+            st = st.but(sl="endgrain")
+            uv = [(.5 + .48 * math.cos(2 * math.pi * i / len(q)), .5 + .48 * math.sin(2 * math.pi * i / len(q))) for i in range(len(q))]
+        self.poly(q, st, uv=uv, smooth=0)
 
     def rod(self, a, b, r, st, n=10, r2=None, caps=True, e=0.0, smooth=50):
         """round bar or cone from a to b"""
@@ -376,6 +389,8 @@ class T:
         L = (b - a).length
         if L < 1e-6:
             return
+        if st.sl == "wood" and max(r, r2) >= .04 and L > 3 * r:
+            st = st.but(sl="log")
         prof = [(r, 0), (r2, L)]
         if e and not self.lod:
             prof = [(r - e, 0), (r, e), (r2, L - e), (r2 - e, L)]
@@ -417,8 +432,8 @@ class T:
         if caps and full:
             for (r, w), top in ((prof[0], False), (prof[-1], True)):
                 if r > 1e-5:
-                    q = [ax(r, a, w) for a in A[:-1]]
-                    self.poly(q if top == up else q[::-1], (sts[-1] if top else sts[0]) if sts else st, smooth=0)
+                    q, s = [ax(r, a, w) for a in A[:-1]], (sts[-1] if top else sts[0]) if sts else st
+                    self._end(q if top == up else q[::-1], s)
         self.end()
 
     def tube(self, pts, r, st, n=8, bend=0.0, closed=False, caps=True):
@@ -426,6 +441,8 @@ class T:
         self.begin()
         n0 = len(self.F)
         P = [V(p) for p in pts]
+        if st.sl == "wood" and (r if isinstance(r, (int, float)) else max(r)) >= .04:
+            st = st.but(sl="log")
         if bend and len(P) > 2:
             Q = [P[0]] if not closed else []
             k = (5, 2, 1)[self.lod]
@@ -462,8 +479,8 @@ class T:
                 q = (j + 1) % m
                 self.poly([A[j], A[q], B[q], B[j]], st, uv=[(j / m * per, ua), ((j + 1) / m * per, ua), ((j + 1) / m * per, ub), (j / m * per, ub)], smooth=70)
         if caps and not closed:
-            self.poly(R[0][0][::-1], st)
-            self.poly(R[-1][0], st)
+            self._end(R[0][0][::-1], st)
+            self._end(R[-1][0], st)
         self.lengthwise(n0)
         self.end()
 
@@ -760,7 +777,17 @@ class T:
     def _outside(self):
         """Unreal draws only the front of a face. Looks at the model from many sides: parts of which only backs are seen are turned,
         sheets seen from both sides get a second skin. Returns the number of faces before these"""
-        F = self.F
+        F = []
+        for f in self.F:                          # bent quads become triangles, front and back skin along the same diagonal
+            q = f[0]
+            if len(q) == 4:
+                n = (q[1] - q[0]).cross(q[2] - q[0])
+                if n.length > 1e-9 and abs((q[3] - q[0]).dot(n.normalized())) > .0008:
+                    m = min(range(4), key=lambda i: round(q[i].x * .31 + q[i].y * .53 + q[i].z * .79, 5))
+                    F += [([q[(i + m) % 4] for i in t], [f[1][(i + m) % 4] for i in t], *f[2:]) for t in ((0, 1, 2), (0, 2, 3))]
+                    continue
+            F.append(f)
+        self.F = F
         P = [p for f in F for p in f[0]]
         bvh = BVHTree.FromPolygons(P, _runs([len(f[0]) for f in F]))
         lo, hi = V([min(p[i] for p in P) for i in range(3)]), V([max(p[i] for p in P) for i in range(3)])

@@ -16,7 +16,8 @@ OUT = os.path.join(HERE, "..", "out", "tormenta", "tex")
 S = 1024
 # name, metres covered by one tile
 SLICES = [("paint", 1.6), ("steel", 1.2), ("rust", 1.5), ("rubber", 0.6), ("canvas", 0.9), ("corr", 1.824), ("concrete", 3.0), ("plaster", 3.0), ("wood", 1.6),
-          ("painted_wood", 1.6), ("burlap", 0.4), ("plywood", 2.4), ("earth", 2.0), ("tread", 0.6), ("block", 1.6), ("plastic", 1.0), ("brick", 1.5)]
+          ("painted_wood", 1.6), ("burlap", 0.4), ("plywood", 2.4), ("earth", 2.0), ("tread", 0.6), ("block", 1.6), ("plastic", 1.0), ("brick", 1.5),
+          ("cast", 1.5), ("log", 0.8), ("endgrain", 1.0)]
 INDEX = {s[0]: i for i, s in enumerate(SLICES)}
 TILE = {s[0]: s[1] for s in SLICES}
 CAMO_M = 9.0                                           # metres of one tile of the camouflage
@@ -223,7 +224,7 @@ def decals():
     n1, n2 = wide(9, 91), wide(170, 92) * .6 + wide(420, 95) * .4
     less = np.full((DH, DW), .845, np.float32)          # small writing is chipped less, it has to stay readable
     for x, y, w, h in DECALS.values():
-        less[y:y + h, x:x + w] = .90 if h <= 80 else .87 if h <= 140 else .845
+        less[y:y + h, x:x + w] = .93 if h <= 80 else .91 if h <= 140 else .87
     wear = np.clip((n1 * .42 + n2 * .75 - less) / .07, 0, 1)                            # chipped and rubbed off
     for q in ("dial", "gauges", "screen_radar", "panel", "map"):
         x, y, w, h = DECALS[q]
@@ -511,6 +512,55 @@ def main(only=None):
         c = (.66 * (.85 + .28 * g) * (.78 + .44 * f) * (1 + (a - .5) * .4))[..., None] * col(1, .98, .94)
         c = mixc(c, col(.40, .375, .33) * (.8 + .4 * f)[..., None], joint)
         return c * 1.2, 1 - joint * .6, -joint * .008 + (f - .5) * .005, .90 + (f - .5) * .1, 1 - .35 * joint
+
+    def cast(m):                                        # smooth precast concrete: no boards, pores, a few broken spots with gravel
+        a, b, f, p = fbm(3, 191), fbm(14, 192), fbm(150, 193, 3), fbm(95, 194, 2)
+        pore = step(.735, .76, p * .82 + a * .18)
+        chip = step(.700, .712, b * .80 + f * .20)
+        gravel = step(.50, .58, fbm(70, 195, 2))
+        lum = .58 * (1 + (a - .5) * .42 + (b - .5) * .22 + (f - .5) * .20) * (1 - .40 * pore)
+        c = lum[..., None] * col(1, .975, .92)
+        c = mixc(c, mixc(np.ones((S, S, 1)) * col(.30, .275, .235), col(.50, .47, .42), gravel), chip)
+        return c * 1.45, np.ones((S, S)) * .85, (f - .5) * .0016 + (b - .5) * .0015 - pore * .003 - chip * (.004 - .003 * gravel), .86 + (f - .5) * .12, 1 - .45 * pore - .15 * chip
+
+    def log(m):                                         # peeled round wood, x along, y round; same colours as wood
+        a, f = fbm(3, 201), fbm(120, 202, 2)
+        fib = noise(6, 203, S, 40) * .55 + noise(24, 204, S, 10) * .45
+        warp = (noise(4, 205) - .5) * .12
+        knot, dy_ = np.zeros((S, S), np.float32), np.zeros((S, S), np.float32)
+        g = np.random.default_rng(206)
+        for k in range(9):
+            dx, dy = (X - g.random() + .5) % 1 - .5, (Y - g.random() + .5) % 1 - .5
+            r2 = dx ** 2 / (g.uniform(.020, .034) ** 2) + dy ** 2 / (g.uniform(.014, .024) ** 2)
+            knot = np.maximum(knot, np.exp(-r2))
+            dy_ += np.exp(-r2 / 9) * np.sign(dy) * .020
+        rings = .5 + .5 * np.sin(2 * math.pi * (11 * Y) + (warp - dy_ * 1.0) * 60 + noise(3, 207, S, 5) * 9)
+        crack = np.zeros((S, S), np.float32)
+        for k in range(16):
+            x0, y0, L = g.random(), g.random(), g.uniform(.12, .42)
+            dx = ((X - x0) % 1) / L
+            dy = (Y - y0 + (noise(5, 220 + k, S, .2) - .5) * .05 + .5) % 1 - .5
+            crack = np.maximum(crack, np.where(dx < 1, np.exp(-(np.abs(dy) * S / (.6 + 2.6 * np.sin(math.pi * np.clip(dx, 0, 1)))) ** 2), 0))
+        bark = step(.625, .645, fbm(5, 208) * .72 + fib * .28)
+        base = mixc(np.ones((S, S, 1)) * col(.33, .225, .135), col(.37, .325, .26), step(.35, .65, a))
+        c = base * ((.84 + .18 * rings) * (.74 + .52 * fib) * (1 - .72 * crack) * (1 - .55 * knot))[..., None]
+        c = mixc(c, col(.155, .105, .070) * (.55 + .9 * f)[..., None], bark * .9)
+        return c, np.zeros((S, S)), (fib - .5) * .0022 + rings * .0007 - crack * .005 + knot * .002 + bark * (.003 + (f - .5) * .003), .82 + .08 * bark, 1 - .55 * crack
+
+    def endgrain(m):                                    # sawn end of a log, its edge at .48 from the middle
+        dx, dy = X - .47, Y - .52
+        r, w = np.hypot(dx, dy), np.arctan2(dy, dx)
+        rr = r * (1 + .05 * np.sin(2 * w + 1) + .03 * np.sin(5 * w)) + (fbm(5, 211) - .5) * .02
+        rings = .5 + .5 * np.sin(rr * 2 * math.pi * 24)
+        f = fbm(150, 212, 2)
+        crack = np.zeros((S, S), np.float32)
+        for q, L, b in ((.4, .47, 5), (1.9, .30, 3), (2.9, .40, 4), (4.3, .33, 3), (5.3, .45, 3)):
+            d = np.abs((w - q - .04 * np.sin(r * 22) + math.pi) % (2 * math.pi) - math.pi) * r * S
+            crack = np.maximum(crack, np.exp(-(d / (.8 + b * r / .47)) ** 2) * (r < L) * (r > .01))
+        rim = step(.435, .465, np.hypot(X - .5, Y - .5))
+        c = mixc(np.ones((S, S, 1)) * col(.40, .30, .19), col(.30, .215, .13), rings * .7 + .3 * step(.25, .05, r))
+        c = c * ((.75 + .5 * f) * (1 - .75 * crack) * (1 - .55 * rim))[..., None]
+        return c, np.zeros((S, S)), (f - .5) * .0015 + rings * .0006 - crack * .006, .86 + 0 * f, 1 - .5 * crack
 
     def brick(m):
         rows, cols = 20, 6                              # 25 x 7.5 cm, bond of stretchers
