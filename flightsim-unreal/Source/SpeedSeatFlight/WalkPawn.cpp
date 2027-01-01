@@ -176,7 +176,7 @@ void ACessnaPawn::DriveWalk(float Dt)
 		if (Foot->IsDown()) Model.Walk.Forward = Model.Walk.Right = 0.f;
 	}
 	Model.Walk.HeadingDeg = FRotator::NormalizeAxis(Model.Walk.HeadingDeg + Key("yaw_right", "yaw_left") * 110.f * Dt);      // without a mouse
-	if (bLandCheck) { Model.Walk.Forward = CheckStep == 3 || CheckStep == 4 ? 1.f : 0.f; Model.Walk.Right = LandStuck > 0.f ? 1.f : 0.f; Model.Walk.bRun = true; }
+	if (bLandCheck && PilotWalk.IsZero()) { Model.Walk.Forward = (CheckStep == 3 && !(UFootFight::Get(this) && UFootFight::Get(this)->IsOn())) || CheckStep == 4 ? 1.f : 0.f; Model.Walk.Right = LandStuck > 0.f ? 1.f : 0.f; Model.Walk.bRun = true; }
 	if (Input.WasPressed("jump")) Model.Jump();
 
 	// what the feet are on

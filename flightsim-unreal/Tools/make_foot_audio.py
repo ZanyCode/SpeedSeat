@@ -192,6 +192,18 @@ def bounce():
 
 
 @clip
+def clank():
+    """the helmet that was knocked off falls on the ground: thin steel, dull inside"""
+    out = []
+    for k in range(3):
+        r = np.random.default_rng(1340 + k)
+        f = r.uniform(880, 1060)
+        x = modes([f, f * 1.47, f * 2.09, f * 3.31], [0.075, 0.05, 0.035, 0.012], [1, 0.7, 0.5, 0.3], 0.4) + bp(noise(r, 0.4, 0.005), 900, 6000) * 0.6
+        out.append((end(soft(x, 1.5), 0.1), 0.55))
+    return out
+
+
+@clip
 def throw():
     r = np.random.default_rng(1290)
     t = t_of(0.28)

@@ -77,6 +77,7 @@ template <class T> struct TArray : std::vector<T>
 	void AddDefaulted() { V::emplace_back(); }
 	void Reset() { V::clear(); }
 	void RemoveAt(int32 I) { V::erase(V::begin() + I); }
+	T Pop() { T X = V::back(); V::pop_back(); return X; }
 	T& Last() { return V::back(); }
 	const T& Last() const { return V::back(); }
 	bool IsValidIndex(int32 I) const { return I >= 0 && I < Num(); }

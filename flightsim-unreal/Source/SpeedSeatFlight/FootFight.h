@@ -52,6 +52,7 @@ public:
 	/** The player is knocked out and has not woken up yet. */
 	bool IsDown() const { return Rules.Phase == EFootPhase::Down; }
 	const FFootRules& Game() const { return Rules; }
+	int32 Wakes = 0;                         // how often the player has woken up beside the aircraft
 
 private:
 	/** A figure on the island. */
@@ -83,7 +84,12 @@ private:
 	FRandomStream Rnd{ 815 };
 	FVector LastFeet = FVector::ZeroVector, Vel = FVector::ZeroVector, WakeNed = FVector::ZeroVector;
 	float WakeHeading = 0.f, KickPitch = 0.f, KickYaw = 0.f, KickBack = 0.f, ShakeAge = 9.f, ShakeSize = 0.f, Sway = 0.f, SwayY = 0.f, BobAt = 0.f, Drop = 0.f, ThrowAge = 9.f, Runs = 0.f;
-	bool bReady = false, bSlow = false, bHaveFeet = false, bPilot = false, bAtOnce = false;
+	bool bReady = false, bSlow = false, bHaveFeet = false, bPilot = false, bAtOnce = false, bLand = false;
+	float PilotStuck = 0.f;
+	double FrameMs = 0.0, GpuMs = 0.0;
+	mutable uint64 WayFrame = 0;             // one search for a way in a frame
+	/** The weapon is this much nearer and smaller than it looks: the same picture, but it does not reach into walls. */
+	static constexpr float HandSize = 0.55f;
 	float PilotEnd = 0.f, PilotTime = 0.f, LogIn = 0.f, PicTime = 0.f, PicEvery = 2.f, PicFor = 60.f;
 	int32 PicN = 0;
 	FString PicDir;

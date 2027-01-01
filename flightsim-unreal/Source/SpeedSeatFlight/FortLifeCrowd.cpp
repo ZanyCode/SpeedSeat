@@ -72,17 +72,17 @@ void FFlGround::MarkSlow(const FFlVec& P, double Radius)
 		}
 }
 
-bool FFlGround::FindWay(const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& Out) const
+bool FFlGround::FindWay(const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& Out, bool bNear) const
 {
 	Out.clear();
 	const int S = NearestFree(A, 4), G = NearestFree(B, 4);
 	if (S < 0 || G < 0) return false;
 	// first only the ground around the two, the whole island is 5 million cells; if there is no way in it, everywhere
-	const int Edge = std::max(100, int(0.6 * FFlVec::Dist2D(A, B)));
+	const int Edge = std::max(bNear ? 30 : 100, int((bNear ? 0.4 : 0.6) * FFlVec::Dist2D(A, B)));
 	const int I0 = std::max(std::min(S / Ny, G / Ny) - Edge, 0), I1 = std::min(std::max(S / Ny, G / Ny) + Edge, Nx - 1);
 	const int J0 = std::max(std::min(S % Ny, G % Ny) - Edge, 0), J1 = std::min(std::max(S % Ny, G % Ny) + Edge, Ny - 1);
 	if (FindWay(A, B, S, G, I0, I1, J0, J1, Out)) return true;
-	if (I0 == 0 && J0 == 0 && I1 == Nx - 1 && J1 == Ny - 1 || IsShut(S) || IsShut(G)) return false;
+	if (bNear || I0 == 0 && J0 == 0 && I1 == Nx - 1 && J1 == Ny - 1 || IsShut(S) || IsShut(G)) return false;
 	return FindWay(A, B, S, G, 0, Nx - 1, 0, Ny - 1, Out);
 }
 

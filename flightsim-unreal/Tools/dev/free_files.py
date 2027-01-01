@@ -1,4 +1,4 @@
-"""Last resort when a stopped Unreal editor hangs in the graphics driver and keeps assets locked (shows as exited, burns one core, survives taskkill):
+"""Last resort when a stopped Unreal editor hangs and keeps assets locked (shows as exited, burns one core, survives taskkill; comes from `timeout` or `kill` of Git Bash, see ssf.py):
 closes the files of this project in that dead process, without a reboot. free_files.py <pid>. Only for editors started by ssf.py."""
 import ctypes as C
 import os
