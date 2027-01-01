@@ -6,11 +6,13 @@ on:
   push:
     paths:
       - 'flightsim-unreal/Source/SpeedSeatFlight/FlightModel*'
+      - 'flightsim-unreal/Source/SpeedSeatFlight/Campaign*'
       - 'flightsim-unreal/Tools/headless/**'
       - '.github/workflows/flightsim-physics-tests.yml'
   pull_request:
     paths:
       - 'flightsim-unreal/Source/SpeedSeatFlight/FlightModel*'
+      - 'flightsim-unreal/Source/SpeedSeatFlight/Campaign*'
       - 'flightsim-unreal/Tools/headless/**'
 
 jobs:
@@ -20,3 +22,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and run flight-model tests
         run: flightsim-unreal/Tools/headless/run_physics_tests.sh
+      - name: Play the campaign without Unreal
+        run: flightsim-unreal/Tools/headless/run_campaign_tests.sh
