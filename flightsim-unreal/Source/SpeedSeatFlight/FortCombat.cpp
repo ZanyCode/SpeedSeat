@@ -157,11 +157,11 @@ void UFortCombat::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	Dt = FMath::Min(Dt, 0.1f);      // as the pawn does: in a slow frame the aircraft flies no further than that
+	if (!PicDir.IsEmpty()) Pictures(Dt);
 	UFortState* S = UFortState::Get(this);
 	if (!S || S->bPosed) return;
 	ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!bSites) FindSites();
-	if (!PicDir.IsEmpty()) Pictures(Dt);
 	if (!PoseName.IsEmpty()) { PosePlay(Dt, *S, P); return; }
 	if (bOff || !P) return;
 

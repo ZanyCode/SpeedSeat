@@ -18,7 +18,7 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [] if bpy.app.binary_path else sys.argv[1:]
 dirs = [a for a in argv if not a.startswith("--")]
 OUT = dirs[0] if dirs else os.path.join(HERE, "out", "apache")
 os.makedirs(OUT, exist_ok=True)
