@@ -25,7 +25,9 @@ import numpy as np
 
 CELL = 40                 # px of a cell of the 1080p picture in which faults are gathered
 SEEN = 4.0                # steps of 255: smaller flicker is hardly visible
+RESTLESS = 4.0            # standard deviation over time of a place of 18 px, camera at rest
 STEP = 10.0               # a change that stays has to be this strong to count as pop-in
+LATER = (3,)               # also compared with the frames that far before and after
 FLOW_ERROR = 1.0          # px by which there-and-back may miss
 
 
@@ -108,9 +110,22 @@ def check(folder, out, still=False, masks=(), settle=45):
         ok = oka & okb & use
         w = np.maximum(cells(ok.astype(np.float32), np.mean), 1e-6)
         enough = w > 0.3
+        # a jitter of the camera's samples often holds a wrong state for two or three frames: then only neighbours farther away tell
+        far = [(a, b, ok, enough, w)]
+        for k in LATER:
+            if i - k < 0 or i + k >= n:
+                continue
+            a2, oka2 = move.onto(frames[i], frames[i - k])
+            b2, okb2 = move.onto(frames[i], frames[i + k])
+            ok2 = oka2 & okb2 & use
+            w2 = np.maximum(cells(ok2.astype(np.float32), np.mean), 1e-6)
+            far.append((a2, b2, ok2, w2 > 0.3, w2))
         for store, blur in ((fine, 0), (coarse, 3)):
-            d = np.where(ok, there_and_back(mid, a, b, blur), 0)
-            store.append(np.where(enough, np.sqrt(cells(d * d, np.mean) / w), 0))
+            best = 0
+            for a2, b2, ok2, enough2, w2 in far:
+                d = np.where(ok2, there_and_back(mid, a2, b2, blur), 0)
+                best = np.maximum(best, np.where(enough2, np.sqrt(cells(d * d, np.mean) / w2), 0))
+            store.append(best)
         trusted.append(enough | ~share)
         # a step: a and mid alike, b different over an area (the new state has to last, checked below)
         ab, bb, mb = (cv2.GaussianBlur(v, (0, 0), 3) for v in (a, b, mid))
@@ -147,6 +162,7 @@ def check(folder, out, still=False, masks=(), settle=45):
         if flash[y, x] > 6 * max(float(np.median(coarse[:, y, x])), 0.5) and all(abs(s["x"] - x * CELL) > 3 * CELL or abs(s["y"] - y * CELL) > 3 * CELL for s in flashes):
             flashes.append({"x": int(x * CELL), "y": int(y * CELL), "strength": round(float(flash[y, x]), 1), "frame": int(np.argmax(coarse[:, y, x])) + 1})
 
+    os.makedirs(out, exist_ok=True)
     r = {"clip": os.path.basename(os.path.normpath(folder)), "frames": n, "still": still,
          "flicker_share": round(float((score > SEEN)[share].mean()), 4),      # of the picture
          "fine_p95": round(float(np.percentile(mean_f[share], 95)), 2), "coarse_p95": round(float(np.percentile(mean_c[share], 95)), 2),
@@ -155,6 +171,20 @@ def check(folder, out, still=False, masks=(), settle=45):
          "pops": [{"strength": round(s, 1), "frame": t, "x": x, "y": y} for s, t, x, y in pops[:12]], "pop_cells": len(pops)}
     if still:
         r["trail"] = trail(frames, use, settle)
+        # nothing may move in front of a camera that stands: small places that change, whatever their rhythm (wind and water do it too)
+        half = np.array([cv2.GaussianBlur(f, (0, 0), 1.5)[::2, ::2] for f in frames[n // 3:]], np.float32)
+        sd = np.where(use[::2, ::2], half.std(0), 0)
+        del half
+        m = cv2.blur(sd, (9, 9))
+        r["restless"] = []
+        while len(r["restless"]) < 8:
+            y, x = np.unravel_index(np.argmax(m), m.shape)
+            if m[y, x] < RESTLESS:
+                break
+            r["restless"].append({"x": int(x * 2), "y": int(y * 2), "strength": round(float(m[y, x]), 1), "frame": n // 2})
+            m[max(0, y - 30):y + 30, max(0, x - 30):x + 30] = 0
+        r["restless_share"] = round(float((sd > RESTLESS).mean()), 5)
+        write(os.path.join(out, "restless.png"), np.clip(sd * 12, 0, 255).astype(np.uint8))
 
     os.makedirs(out, exist_ok=True)
     json.dump(r, open(os.path.join(out, "report.json"), "w"), indent=1)
@@ -163,7 +193,7 @@ def check(folder, out, still=False, masks=(), settle=45):
     write(os.path.join(out, "flicker.png"), cv2.addWeighted(base, 0.5, cv2.applyColorMap(heat, cv2.COLORMAP_INFERNO), 0.7, 0))
     for old in glob.glob(os.path.join(out, "worst_*.png")):
         os.remove(old)
-    look = [("flicker", s) for s in spots[:4]] + [("flash", s) for s in flashes[:2]] + [("pop", s) for s in r["pops"][:2]]
+    look = [("flicker", s) for s in spots[:4]] + [("flash", s) for s in flashes[:2]] + [("pop", s) for s in r["pops"][:2]] + [("restless", s) for s in r.get("restless", [])[:3]]
     for i, (kind, s) in enumerate(look):
         write(os.path.join(out, f"worst_{i}_{kind}_f{s['frame']:04d}.png"), strip(files, s["frame"], s["x"], s["y"]))
     return r
@@ -205,6 +235,8 @@ def say(r):
           + (f", settled after {r['trail']['frames_until_settled']} frames" if "trail" in r else ""))
     for s in r["spots"][:4]:
         print(f"    flicker at {s['x']},{s['y']} fine {s['fine']} coarse {s['coarse']}, strongest in frame {s['frame']}")
+    for s in r.get("restless", [])[:4]:
+        print(f"    restless at {s['x']},{s['y']} strength {s['strength']}")
     for s in r["pops"][:3]:
         print(f"    pop in frame {s['frame']} at {s['x']},{s['y']} strength {s['strength']}")
 
@@ -230,6 +262,8 @@ def selftest(tmp):
                 im[place] += rng.normal(0, 12, im[place].shape)
             if fault == "shadow" and t % 4 == 0:
                 im[place] -= 15
+            if fault == "slow" and t % 14 in (3, 4, 5):
+                im[place] -= 20
             if fault == "flash" and t == 20:
                 im[place] += 40
             if fault == "pop" and t >= 20:      # fixed in the world, as a real object
@@ -252,13 +286,14 @@ def selftest(tmp):
             bad.append(name)
 
     for speed in (0, 3.3):
-        for fault in ("none", "grain", "shadow", "flash", "pop"):
+        for fault in ("none", "grain", "shadow", "slow", "flash", "pop"):
             name = f"{fault}_{'still' if speed == 0 else 'moving'}"
             r = check(clip(name, speed, fault), os.path.join(tmp, "out", name), still=speed == 0)
             quiet = not r["spots"]
             expect(name, {"none": quiet and not r["pops"] and not r["flashes"],
                           "grain": not quiet and all(near(s) for s in r["spots"]) and not r["pops"],
                           "shadow": not quiet and all(near(s) for s in r["spots"]) and not r["pops"],
+                          "slow": not quiet and all(near(s) for s in r["spots"]),
                           "flash": bool(r["flashes"]) and all(near(s) and s["frame"] == 20 for s in r["flashes"]) and not r["pops"],
                           "pop": bool(r["pops"]) and all(near(s) and s["frame"] == 20 for s in r["pops"]) and quiet}[fault], r)
     r = check(clip("ghost", 0, "ghost"), os.path.join(tmp, "out", "ghost"), still=True, settle=15)

@@ -684,6 +684,7 @@ def ubt(target, config):
     """When the memory ran out during a compile, the compiler can hang for good without using the processor: seen on
     28.12., seven agents waited 25 minutes behind it. Such a build is stopped and started again."""
     log = os.path.join(WORK, f"compile_{target}.log")
+    os.makedirs(WORK, exist_ok=True)      # not there yet in a fresh copy of the repository
     for attempt in range(3):
         with open(log, "w") as f:
             p = subprocess.Popen([os.path.join(UE, r"Engine\Build\BatchFiles\Build.bat"), target, "Win64", config, f"-Project={UPROJECT}", "-WaitMutex", "-NoHotReloadFromIDE"], stdout=f, stderr=f, creationflags=NOWIN)

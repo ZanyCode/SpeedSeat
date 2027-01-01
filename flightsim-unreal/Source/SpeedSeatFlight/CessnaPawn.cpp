@@ -284,7 +284,7 @@ void ACessnaPawn::BeginPlay()
 			L.TrimStartAndEndInline();
 			if (L.IsEmpty() || L.StartsWith(TEXT("#"))) continue;
 			FShot S;
-			if (ParseShot(L, S)) Shots.Add(S);
+			if (ParseShot(L, S)) { Shots.Add(S); MotionScenes.Add(ParseMotion(L)); }
 		}
 		ShotIndex = Shots.Num() ? 0 : -1;
 		bHudVisible = false;
@@ -357,6 +357,8 @@ void ACessnaPawn::BeginPlay()
 		FParse::Value(Cl, TEXT("netcheck="), NetCheck, false);
 	}
 	if (Bench) Bench->Started = FFlightBench::ProcessAge();
+	Motion = FMotionRecorder::Create();
+	if (Motion && Motion->Pictures() && !Motion->ShowHud()) bHudVisible = false;
 }
 
 bool ACessnaPawn::ParseShot(const FString& L, FShot& S)
@@ -1074,6 +1076,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (GetComponents().Num() != PartsWithoutDecals) KeepDecalsOff();      // another vehicle, wreckage or the person came along
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
+	if (Motion) Motion->Tick(GetWorld(), MotionPlace());
 	if (bDemo) UpdateDemo(Dt);
 	if (bTour) UpdateTour(Dt);
 	if (bStartScreen)
@@ -1090,7 +1093,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 	}
 	if (bMenuShots) UpdateMenuShots(Dt);
 	if (Bench) { if (!UpdateBench(Dt)) return; }
-	else if (ShotIndex >= 0) { UpdateShots(Dt); return; }
+	else if (ShotIndex >= 0) { if (Motion && Motion->Pictures()) UpdateMotion(Dt); else UpdateShots(Dt); return; }
 
 	APlayerController* Pc = Cast<APlayerController>(GetController());
 	auto IsKeyDown = [Pc](const FKey& K) { return Pc && Pc->IsInputKeyDown(K); };

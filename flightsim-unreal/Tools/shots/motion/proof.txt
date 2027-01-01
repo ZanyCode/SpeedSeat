@@ -1,0 +1,15 @@
+# the measurement itself: the same clip twice, and faults made on purpose. Run on Mittel or above for the clouds
+p_good_a@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze
+p_good_b@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze
+p_walk_a@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+p_walk_b@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+p_noaa_still@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze ; vars=r.AntiAliasingMethod=0
+p_noaa_walk@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0 ; vars=r.AntiAliasingMethod=0
+p_shadow_walk@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0 ; vars=r.Shadow.MaxCSMResolution=128+r.Shadow.MaxResolution=128+r.Shadow.Virtual.ResolutionLodBiasDirectional=5
+p_shadow_sun@11, -2330, -1060, 5.65, -68, 0, 75 ; timespeed=60 ; vars=r.Shadow.MaxCSMResolution=128+r.Shadow.MaxResolution=128+r.Shadow.Virtual.ResolutionLodBiasDirectional=5
+p_lod_good@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0
+p_lod_bad@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0 ; vars=r.StaticMeshLODDistanceScale=12+foliage.LODDistanceScale=0.05+r.Nanite.MaxPixelsPerEdge=32
+p_cloud_good@11, -2600, -3900, 600, 60, 3, 75 ; freeze
+p_cloud_few@11, -2600, -3900, 600, 60, 3, 75 ; freeze ; vars=r.VolumetricCloud.ViewRaySampleMaxCount=8+r.VolumetricRenderTarget=0+r.AntiAliasingMethod=0
+p_ghost_good@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120
+p_ghost_bad@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120 ; vars=r.TemporalAACurrentFrameWeight=0.01+r.TSR.History.SampleCount=32

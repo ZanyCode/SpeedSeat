@@ -9,6 +9,7 @@
 #include "SpeedSeatTelemetry.h"
 #include "FlightNet.h"
 #include "FlightBench.h"
+#include "MotionRecorder.h"
 #include "CessnaPawn.generated.h"
 
 class UStaticMeshComponent;
@@ -137,6 +138,8 @@ public:
 	TUniquePtr<FFlightNet> Net;
 	/** Only in a -bench run. */
 	TUniquePtr<FFlightBench> Bench;
+	/** Only with -motiondir or -hitchlog. */
+	TUniquePtr<FMotionRecorder> Motion;
 	EFlightCamera CameraMode = EFlightCamera::Chase;
 	bool bHudVisible = true;
 	bool bAutopilot = false;
@@ -320,6 +323,17 @@ private:
 	double PerfFrame = 0, PerfGame = 0, PerfRender = 0, PerfGpu = 0, PerfWorst = 0; int32 PerfN = 0;
 	FString ShotDir;
 	void UpdateShots(float Dt);
+	// MotionRun.cpp: every frame of short clips, with a camera that stands, moves or stops (-shotlist with -motiondir)
+	struct FMotionScene { FVector CamSpeed = FVector::ZeroVector; float YawRate = 0.f, PitchRate = 0.f, Stop = 0.f, Fly = 0.f, TimeSpeed = 0.f, Settle = 4.f; int32 Frames = 90; bool bFreeze = false; TArray<FString> Vars, Cmds; };
+	TArray<FMotionScene> MotionScenes;
+	FShot MotionBase;
+	int32 MotionFrame = -1;
+	double MotionSince = 0;
+	TArray<FString> MotionBack;
+	static FMotionScene ParseMotion(const FString& Line);
+	void UpdateMotion(float Dt);
+	void SetMotionVars(const TArray<FString>& List, TArray<FString>* Before);
+	FString MotionPlace() const;
 	static bool ParseShot(const FString& Line, FShot& Out);
 	void PlaceShot(const FShot& S);
 	// ShotRun.cpp: jeep and model plane, standing, flying or driving, with the camera fixed to them

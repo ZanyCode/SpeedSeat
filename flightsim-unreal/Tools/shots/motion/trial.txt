@@ -1,0 +1,25 @@
+# motion trial: Source/SpeedSeatFlight/MotionRun.cpp explains the words behind the semicolons
+# clouds from the air
+wolken_still@11, -2600, -3900, 600, 60, 3, 75 ; freeze
+wolken_flug@11, -2600, -3900, 600, 60, 3, 75 ; move=30,52,0
+wolken_stop@11, -2600, -3900, 600, 60, 3, 75 ; stop=60
+wolken_nah_flug@11, -2600, -3900, 1100, 60, 5, 75 ; move=45,78,0
+wolken_abend_flug@17.95, -2600, -4300, 300, 265, 4, 70 ; move=-5,-60,0
+# village: houses, palms, their shadows
+dorf_still@11, -2140, -1510, 45, 112, -8, 70 ; freeze
+dorf_flug@11, -2140, -1510, 45, 112, -8, 70 ; move=-15,37,0
+dorf_stop@11, -2140, -1510, 45, 112, -8, 70 ; stop=90
+strasse_still@11, -2330, -1060, 5.65, -68, 0, 75 ; freeze
+strasse_wind@11, -2330, -1060, 5.65, -68, 0, 75
+strasse_gehen@11, -2330, -1060, 5.65, -68, 0, 75 ; move=0.56,-1.39,0
+strasse_sonne@11, -2330, -1060, 5.65, -68, 0, 75 ; timespeed=60
+strasse_stop@11, -2330, -1060, 5.65, -68, 0, 75 ; stop=120
+# palms on the beach
+palmen_still@11, -1660, 3220, 2.43, 30, 4, 70 ; freeze
+palmen_wind@11, -1660, 3220, 2.43, 30, 4, 70
+palmen_gehen@11, -1660, 3220, 2.43, 30, 4, 70 ; move=1.3,0.75,0
+palmen_stop@11, -1660, 3220, 2.43, 30, 4, 70 ; stop=120
+# cockpit of the Cessna
+cockpit_still@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; freeze
+cockpit_flug@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50
+cockpit_stop@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; stop=120
