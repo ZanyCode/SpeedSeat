@@ -19,6 +19,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "RHI.h"
 #include "UnrealClient.h"
 
 namespace
@@ -38,7 +39,8 @@ void UFootFight::OnWorldBeginPlay(UWorld& W)
 	Super::OnWorldBeginPlay(W);
 	const TCHAR* Cmd = FCommandLine::Get();
 	bPilot = FParse::Param(Cmd, TEXT("footpilot"));
-	bAtOnce = bPilot || FParse::Param(Cmd, TEXT("footfight"));
+	bLand = FParse::Param(Cmd, TEXT("landcheck"));
+	bAtOnce = !bLand && (bPilot || FParse::Param(Cmd, TEXT("footfight")));
 	FParse::Value(Cmd, TEXT("footpics="), PicDir);
 	FParse::Value(Cmd, TEXT("footevery="), PicEvery);
 	FParse::Value(Cmd, TEXT("footfor="), PicFor);
@@ -63,6 +65,14 @@ void UFootFight::Connect()
 			const FFlVec P = H.P + FFlVec(FMath::Cos(H.Yaw), FMath::Sin(H.Yaw)) * 0.8;
 			Rules.World.Doors.Add(World(P, UFortState::Centre.Z + Ground->HeightAt(P.X, P.Y) * 100.0));
 		}
+	// the edges of the runway are one blocked cell wide on the map of the ground; the garrison does not walk there, but in the fight it has to
+	for (int32 C = Ground->Ny; C < Ground->Nx * Ground->Ny - Ground->Ny; ++C)
+	{
+		const int32 X = Ground->X0 + C / Ground->Ny;
+		if (X < -922 || X > -884 || Ground->Kind[C] != FFlGround::Blocked || Ground->Kind[C - Ground->Ny] == FFlGround::Blocked || Ground->Kind[C + Ground->Ny] == FFlGround::Blocked) continue;
+		Ground->Kind[C] = FFlGround::Free;
+		Ground->Height[C] = int16((Ground->Height[C - Ground->Ny] + Ground->Height[C + Ground->Ny]) / 2);
+	}
 	Rules.World.Trace = [this](const FVector& A, const FVector& B, FVector& At, FVector& N, FName& What) { return Trace(A, B, At, N, What); };
 	Rules.World.Stand = [this](FVector& P) { return Stand(P); };
 	Rules.World.Way = [this](const FVector& A, const FVector& B, TArray<FVector>& Out) { return Way(A, B, Out); };
@@ -108,9 +118,11 @@ bool UFootFight::Stand(FVector& P) const
 
 bool UFootFight::Way(const FVector& A, const FVector& B, TArray<FVector>& Out) const
 {
-	if (!Ground) return false;
+	// one search in a frame; whoever gets none asks again
+	if (!Ground || WayFrame == GFrameCounter) return false;
+	WayFrame = GFrameCounter;
 	std::vector<FFlVec> W;
-	if (!Ground->FindWay(Local(A), Local(B), W) || W.empty()) return false;
+	if (!Ground->FindWay(Local(A), Local(B), W, true) || W.empty()) return false;
 	for (const FFlVec& P : W) Out.Add(World(P, UFortState::Centre.Z + Ground->HeightAt(P.X, P.Y) * 100.0));
 	return true;
 }
@@ -176,6 +188,9 @@ void UFootFight::Tick(float Dt)
 	{
 		if (Rules.Phase != EFootPhase::Won) Rules.Leave();
 		bHaveFeet = false;
+		// loading takes a tenth of a second: while the aircraft stands, before he gets out
+		const UFortState* F = UFortState::Get(this);
+		if (!bReady && bLevel && F && F->bHostile && !P->IsWalker() && P->CanGetOut()) Prepare();
 		if (!bReady) return;
 	}
 	else if (Rules.Phase == EFootPhase::Off)
@@ -210,8 +225,17 @@ void UFootFight::Tick(float Dt)
 	Cost += Ms;
 	CostMost = FMath::Max(CostMost, Ms);
 	++CostN;
+	if (bPilot)
+	{
+		FrameMs += FApp::GetDeltaTime() * 1000.0;
+		GpuMs += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+	}
 	if (bPilot && (LogIn += Dt) > 5.f)
 	{
+		UE_LOG(LogTemp, Display, TEXT("FootCost: %s, %d soldiers, frame %.2f ms, graphics card %.2f ms, %d frames"), Holder && Holder->IsHidden() ? TEXT("hidden") : TEXT("shown"), Rules.Enemies.Num(), FrameMs / CostN, GpuMs / CostN, CostN);
+		FrameMs = GpuMs = 0.0;
+		// -footcost: every other time without soldiers and hands, to see what they cost
+		if (Holder && FParse::Param(FCommandLine::Get(), TEXT("footcost"))) Holder->SetActorHiddenInGame(!Holder->IsHidden());
 		LogIn = 0.f;
 		UE_LOG(LogTemp, Display, TEXT("FootFight: phase %d, wave %d, %d up, %d out of %d, health %.2f, %d points, %.3f ms (longest %.3f), at %s m"), int32(Rules.Phase), Rules.Wave, Rules.Up(), Rules.Player.Out, Rules.Player.OutToWin,
 			Rules.Player.Health, Rules.Player.Points, Cost / CostN, CostMost, *((In.Feet - UFortState::Centre) * 0.01).ToCompactString());
@@ -260,6 +284,7 @@ void UFootFight::Pilot(ACessnaPawn& P, float Dt, FFootInput& In)
 	if (Rules.Phase == EFootPhase::Won || PilotTime > 420.f)
 	{
 		P.PilotWalk = FVector2D::ZeroVector;
+		if (bLand) return;      // LandCheck.cpp goes on
 		if ((PilotEnd += Dt) < 6.f) return;
 		UE_LOG(LogTemp, Display, TEXT("FootPilot: %s after %.0f s, %d of %d out, %d points"), Rules.Phase == EFootPhase::Won ? TEXT("won") : TEXT("NOT finished"), PilotTime, Rules.Player.Out, Rules.Player.OutToWin, Rules.Player.Points);
 		if (GEngine) GEngine->Exec(GetWorld(), TEXT("quit"));
@@ -279,6 +304,12 @@ void UFootFight::Pilot(ACessnaPawn& P, float Dt, FFootInput& In)
 	}
 	P.PilotWalk = FVector2D::ZeroVector;
 	if (!Best) return;
+	if (bLand && Wakes == 0)
+	{
+		// first to be knocked out: out into the open and no shot
+		if (Rules.Phase == EFootPhase::Fight && PilotTime < 25.f) P.PilotWalk = FVector2D(1.f, 0.f);
+		return;
+	}
 	const FVector To = (bSees ? Best->Head * 0.4 + Best->Chest * 0.6 : Best->Chest) - In.Eye;
 	const FRotator Want = To.Rotation(), Has = In.Look.Rotation();
 	const float Max = 260.f * Dt, Off = FRotator::NormalizeAxis(Want.Yaw - Has.Yaw);
@@ -288,6 +319,10 @@ void UFootFight::Pilot(ACessnaPawn& P, float Dt, FFootInput& In)
 	In.bAim = bOn && To.Size() > 1500.0;
 	In.bThrow = bSees && Rules.Player.Coconuts > 0 && To.Size() > 900.0 && To.Size() < 2200.0 && FMath::Fmod(PilotTime, 7.f) < Dt;
 	In.Choose = To.Size() < 800.0 ? 1 : 0;
+	// runs against something: round it
+	if (bSees || In.Vel.SizeSquared2D() > 10000.0) PilotStuck = FMath::Max(PilotStuck - Dt, 0.f);
+	else if ((PilotStuck += Dt) > 2.5f) PilotStuck = 2.5f;
+	if (!bSees && PilotStuck > 0.6f) { P.PilotWalk = FVector2D(-0.3f, FMath::Fmod(PilotTime, 16.f) < 8.f ? 1.f : -1.f); return; }
 	P.PilotWalk = FVector2D(!bSees || To.Size() > 2500.0 ? 1.f : To.Size() < 700.0 ? -1.f : 0.f, bSees ? (FMath::Sin(PilotTime * 0.9f) > 0.f ? 1.f : -1.f) : 0.f);
 }
 

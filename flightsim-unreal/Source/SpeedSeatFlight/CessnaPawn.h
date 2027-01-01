@@ -356,6 +356,7 @@ private:
 	void UpdateLandCheck(float Dt);
 	bool bLandCheck = false, bPressUse = false;
 	float LandFar = 0.f, LandWalked = 0.f, LandStuck = 0.f;
+	bool bLandAwake = false;
 	FVector LandLast = FVector::ZeroVector;
 	bool bCarCheck = false;
 	float CheckFast = 0.f;

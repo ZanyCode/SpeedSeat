@@ -1,5 +1,5 @@
 // A computer player plays whole rounds in a yard with crates, at three levels of skill.
-#include "../FootRules.h"
+#include "FootRules.h"
 #include <cstdio>
 #include <random>
 

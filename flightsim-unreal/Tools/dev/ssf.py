@@ -14,6 +14,11 @@
 
 Set SSF_AGENT=<name> (or --agent) so that the timings show who waited for what.
 
+Limit the time with --time-limit <seconds>, never with `timeout` or `kill` of Git Bash: those make Unreal call ExitProcess on
+itself, and it then waits for ever for its own log writer, which is already gone. It keeps its memory and one core, and not even
+taskkill ends it (ten of them on 31.12.2026: 68 GB). Such a start is refused. When the limit is reached the exit code is 124;
+a game or a studio job is ended, a compile or a package only gives up waiting for its turn.
+
 Who may run at the same time: up to SLOTS programs that draw; a package and a frame time measurement run alone;
 a compile only keeps others from starting for its minute.
 `stage`, `py` and `level` go to a studio: an Unreal editor without a window that stays open between calls, so only the first
@@ -53,6 +58,71 @@ NOWIN = 0x08000000
 # one who has it open goes on reading the old one). Every editor and game has to be started with it.
 SHARE = "-ini:Engine:[ConsoleVariables]:file.allowdeleteopenfiles=1"
 ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "rccar", "vegetation")      # of build_level.py: they only import
+
+
+# ---------------------------------------------------------------- time limit
+
+DEADLINE = None     # time.time() at which this call gives up, see --time-limit
+
+
+def left():
+    """seconds until the time limit, never below 0; None without a limit"""
+    return None if DEADLINE is None else max(0.0, DEADLINE - time.time())
+
+
+def give_up_when_late(doing):
+    if left() == 0:
+        print(f"[ssf] time limit reached while {doing}", flush=True)
+        sys.exit(124)
+
+
+def end_tree(p):
+    """ends an Unreal that is still healthy, with everything it started. TerminateProcess, so none of its own code runs any more."""
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        p.wait(30)
+    if p.poll() is None:
+        print(f"[ssf] process {p.pid} could not be ended", flush=True)
+
+
+def under_timeout():
+    """was this started by `timeout` of Git Bash, directly or through other programs?"""
+    class Entry(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("usage", ctypes.c_ulong), ("pid", ctypes.c_ulong), ("heap", ctypes.c_size_t), ("module", ctypes.c_ulong),
+                    ("threads", ctypes.c_ulong), ("parent", ctypes.c_ulong), ("priority", ctypes.c_long), ("flags", ctypes.c_ulong), ("exe", ctypes.c_wchar * 260)]
+    k = ctypes.WinDLL("kernel32")
+    k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [ctypes.c_void_p, ctypes.POINTER(Entry)]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    snap = k.CreateToolhelp32Snapshot(2, 0)
+    e, all_ = Entry(), {}
+    e.size = ctypes.sizeof(e)
+    more = k.Process32FirstW(snap, ctypes.byref(e))
+    while more:
+        all_[e.pid] = (e.parent, e.exe.lower())
+        more = k.Process32NextW(snap, ctypes.byref(e))
+    k.CloseHandle(snap)
+    pid, seen = os.getpid(), set()
+    while pid in all_ and pid not in seen:
+        seen.add(pid)
+        pid, exe = all_[pid]
+        if exe == "timeout.exe":
+            return True
+    # Git Bash starts its programs through helpers that end at once, so Windows loses the way up at every bash; its own ps knows it
+    try:
+        text = subprocess.run([shutil.which("ps") or "ps", "-l"], capture_output=True, text=True, errors="replace", creationflags=NOWIN, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    rows = {int(m[1]): (int(m[2]), int(m[3]), m[4]) for m in re.finditer(r"^\s*[A-Z]?\s*(\d+)\s+(\d+)\s+\d+\s+(\d+)\s.*?(\S+)\s*$", text, re.M)}
+    todo, done = [p for p, row in rows.items() if row[1] in seen], set()
+    while todo:
+        p = todo.pop()
+        if p in rows and p not in done:
+            done.add(p)
+            if os.path.basename(rows[p][2]) in ("timeout", "timeout.exe"):
+                return True
+            todo.append(rows[p][0])
+    return False
 
 
 # ---------------------------------------------------------------- who runs when
@@ -163,6 +233,10 @@ def acquire(what, alone=False):
     me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time() - (3600 if AGENT == "lead" else 0)}
     t0, said = time.time(), 0
     while True:
+        if left() == 0:
+            with state() as s:
+                s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
+            give_up_when_late("waiting for a place")
         with state() as s:
             if not any(w["pid"] == me["pid"] for w in s["waiting"]):
                 s["waiting"].append(me)
@@ -267,12 +341,13 @@ def start_game(a, extra, log, limit=1500):
         cmd = [EDITOR, UPROJECT, "/Game/Maps/Island", "-game", SHARE]
     cmd += game_args(a, extra) + [f"-abslog={log}"]
     p = subprocess.Popen(cmd, creationflags=NOWIN, env=None if a.pkg else own_temp())
+    t0, late = time.time(), left() is not None and left() < limit
     try:
-        return p.wait(limit)
+        return p.wait(left() if late else limit)
     except subprocess.TimeoutExpired:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-        print(f"[ssf] stopped after {limit} s")
-        return 1
+        end_tree(p)
+        print(f"[ssf] stopped after {time.time() - t0:.0f} s")
+        return 124 if late else 1
 
 
 def perf_lines(log):
@@ -424,14 +499,12 @@ def studio_host():
         while has("renew") and not after and not has("stop") and time.time() - t1 < 20:      # the editor had grown too large; does anybody want a fresh one?
             after = take("switch")
             time.sleep(0.5)
-        # the studio quits by itself; an editor that is killed while it draws can hang in the driver
+        # the studio quits by itself; only when it does not is it ended from outside
         put("quit" if after else "stop")
         with contextlib.suppress(subprocess.TimeoutExpired):
             p.wait(45)
         if p.poll() is None:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                p.wait(30)
+            end_tree(p)
         return after
 
     def go():
@@ -457,11 +530,13 @@ def open_studio(mode, t0):
     is_ready = lambda: studio_alive() and studio_info().get("mode") == mode and os.path.exists(os.path.join(d, "ready"))
     said, asked = time.time(), 0
     while not is_ready():
+        give_up_when_late("waiting for the studio, which stays open for the next call")
         if time.time() - t0 > 5400:
             sys.exit("the studio did not start, see " + os.path.join(d, "studio.log"))
         if not studio_alive():
             with contextlib.suppress(TypeError, KeyError):      # the last one may still be closing: never two at once
                 while alive(studio_info()["pid"]):
+                    give_up_when_late("waiting for the last studio to close")
                     time.sleep(1)
             asked += 1
             if asked > 3:
@@ -503,6 +578,7 @@ def studio_job(what, payload, limit=3600, mode="stage"):
     os.makedirs(os.path.join(d, "in"), exist_ok=True)
     t0 = time.time()
     while AGENT in SHARES_ASSETS and island_is_built():     # two editors that import the same asset at once crash
+        give_up_when_late("another agent builds the island")
         time.sleep(2)
     open_studio(mode, t0)       # another mode is another editor: a test scene never shows assets from before an import
     waited = time.time() - t0
@@ -518,6 +594,10 @@ def studio_job(what, payload, limit=3600, mode="stage"):
             note("studio job", what, waited, time.time() - t1, False)
             print("".join(open(os.path.join(d, "studio.log"), encoding="utf-8", errors="replace").readlines()[-40:]))
             sys.exit("[ssf] the studio's editor ended during the job (crash?)")
+        if left() == 0:
+            open(os.path.join(d, "stop"), "w").close()
+            note("studio job", what, waited, time.time() - t1, False)
+            give_up_when_late("the studio was working, it is being closed")
         if time.time() - t1 > limit:
             open(os.path.join(d, "stop"), "w").close()
             sys.exit(f"[ssf] no answer after {limit} s, studio stopped")
@@ -564,6 +644,7 @@ def island_lock(name="island"):
             with contextlib.suppress(OSError, ValueError):
                 if not alive(int(open(path).read() or 0)):
                     os.remove(path)
+            give_up_when_late("waiting for the map, which another job is changing")
             time.sleep(1)
     try:
         yield
@@ -844,16 +925,18 @@ def cmd_timings(a):
 
 
 def main():
-    global AGENT
+    global AGENT, DEADLINE
     if len(sys.argv) > 1 and sys.argv[1] == "_studio":
         return studio_host()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--agent")
+    p.add_argument("--time-limit", type=float, metavar="S", help="give up after this many seconds, waiting included (instead of `timeout` of Git Bash)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, game=False):
         q = sub.add_parser(name)
         q.add_argument("--agent", default=argparse.SUPPRESS)
+        q.add_argument("--time-limit", type=float, metavar="S", default=argparse.SUPPRESS)
         q.set_defaults(fn=fn)
         if game:
             q.add_argument("--gfx", type=int, default=3)
@@ -919,6 +1002,10 @@ def main():
         a.extra = game
     AGENT = getattr(a, "agent", None) or AGENT
     os.environ["SSF_AGENT"] = AGENT
+    if a.cmd not in ("status", "stop", "timings", "sheet") and under_timeout():
+        sys.exit("[ssf] not started: `timeout` of Git Bash leaves Unreal hanging until the PC is restarted. Leave it out and use: ssf.py " + a.cmd + " ... --time-limit <seconds>")
+    if a.time_limit is not None:
+        DEADLINE = time.time() + a.time_limit
     r = a.fn(a)
     sys.exit(r if isinstance(r, int) else 0)
 

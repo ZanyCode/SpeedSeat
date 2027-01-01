@@ -252,6 +252,6 @@ void UFootFight::ShowHands(float Dt)
 			R = FRotator(50.f - 130.f * X, 0, 0);
 		}
 		const FQuat View = Cam->GetCameraRotation().Quaternion();
-		C->SetWorldLocationAndRotation(Cam->GetCameraLocation() + View.RotateVector(At), View * R.Quaternion());
+		C->SetWorldTransform(FTransform(View * R.Quaternion(), Cam->GetCameraLocation() + View.RotateVector(At * HandSize), FVector(HandSize)));
 	}
 }
