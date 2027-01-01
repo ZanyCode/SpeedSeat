@@ -404,7 +404,7 @@ void AFlightHUD::DrawStartPage(ACessnaPawn* P)
 	const int32 Ways = 1 + (Craft.StartAir != nullptr) + bFlies;
 	const float WayH = Ways == 1 ? 112.f : 74.f;      // one way only: it gets the room
 	float Y = Section(P->IsDriven() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), Top);
-	const TCHAR* About = P->IsJeep() ? TEXT("Rampen und Steilkurven, danach die ganze Insel") : P->IsWalker() ? TEXT("Das Dorf und die Insel zu Fuß erkunden") : P->IsToy() ? TEXT("Vom Boden aus zwischen die Bäume") : P->IsRcCar() ? TEXT("Durch das Dorf driften, über Stock und Stein springen")
+	const TCHAR* About = P->IsJeep() ? TEXT("Rampen und Steilkurven, danach die ganze Insel") : P->IsWalker() ? TEXT("Das Dorf und die Insel zu Fuß erkunden") : P->IsToy() ? TEXT("Vom Boden aus zwischen die Bäume") : P->IsRcCar() ? TEXT("Durch das Dorf driften, über Stock und Stein springen") : P->IsHeli() ? TEXT("Senkrecht starten, überall landen, scharf schießen")
 		: TEXT("Gas geben und von der Startbahn abheben");
 	BigButton(Craft.StartHere, About, "start_runway", Y, WayH, true); Y += WayH + 8.f;
 	if (Craft.StartAir) { BigButton(Craft.StartAir, TEXT("Sofort fliegen, ohne Start"), "start_air", Y, WayH); Y += WayH + 8.f; }
@@ -734,7 +734,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P)
 		if (R.Group) Groups.AddDefaulted();
 		if (RowLabel(R, P->Craft(), In.IsLatchThrottle())) Groups.Last().Add(&R);
 	}
-	const FString GroupNames[] = { P->IsDriven() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), P->IsDriven() || P->IsToy() ? TEXT("Gas und Bremse") : P->IsJet() ? TEXT("Gas, Bremse, Fahrwerk") : TEXT("Gas, Bremse, Klappen"), TEXT("Ansicht und Spiel") };
+	const FString GroupNames[] = { P->IsDriven() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), P->IsDriven() || P->IsToy() ? TEXT("Gas und Bremse") : P->IsHeli() ? TEXT("Steigen und sinken") : P->IsJet() ? TEXT("Gas, Bremse, Fahrwerk") : TEXT("Gas, Bremse, Klappen"), TEXT("Ansicht und Spiel") };
 	if (!Groups.IsValidIndex(ControlsGroup) || Groups[ControlsGroup].Num() == 0) ControlsGroup = 0;
 	TArray<FString> TabNames;
 	TArray<FName> TabIds;

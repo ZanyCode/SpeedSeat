@@ -130,7 +130,27 @@ FFortPlayer UFortCombat::ReadPlayer(const ACessnaPawn& Pawn) const
 	FFortPlayer P = FFortPilot::Player(M);
 	P.Height = Pawn.AltitudeAglM;
 	P.bOverWater = FMath::Abs(P.Pos.Z - P.Height) < 3.0;
+	if (P.bHeli) P.Fwd = Pawn.HeliAimDir();      // gun, seeker and rockets look where the gunner does
 	return P;
+}
+
+void UFortCombat::ReadKeys(FFortPlayer& Q, const ACessnaPawn& P) const
+{
+	Q.bFireMissile = P.Input.WasPressed("fire_missile");
+	Q.bFireHeld = P.Input.IsHeld("fire_missile");
+	Q.bCannon = P.Input.IsHeld("fire_cannon");
+	Q.bFlares = P.Input.WasPressed("flares");
+}
+
+/** Apache without a fight around it: its weapons work everywhere. */
+void UFortCombat::FreeFire(float Dt, UFortState& S, ACessnaPawn* P)
+{
+	FFortPlayer Q = ReadPlayer(*P);
+	ReadKeys(Q, *P);
+	Fight.FreeFire(Dt, Q);
+	Write(S, P, true);
+	Tell(S, P);
+	Damage(P);
 }
 
 void UFortCombat::Tick(float Dt)
@@ -149,10 +169,16 @@ void UFortCombat::Tick(float Dt)
 	const bool bStanding = P->Model.bOnGround && !P->Model.bCrashed;
 	if (bWasCrashed && !P->Model.bCrashed) { Fight.Hits = 0; Fight.MendIn = 0.f; Damage(P); }      // starts anew, whole
 	bWasCrashed = P->Model.bCrashed;
+	Fight.Arms.Fit(P->Model.IsHeli());
+	const bool bPeace = !bNear || ((!S->bHostile || Fight.Alert == EFortAlert::Disarmed) && Fight.Rockets.Num() == 0 && Fight.Alert != EFortAlert::Alarm);
+	const bool bFree = bPeace && P->Model.IsHeli() && !bStanding && !P->Model.bCrashed;
+	if (bWasFree && !bFree) { Fight.Arms.Clear(); Fight.Flares.Reset(); Write(*S, P, false); }
+	bWasFree = bFree;
 	if (!bNear)
 	{
 		if (bWasNear) { Fight.Clear(); Write(*S, P, false); }
 		bWasNear = false;
+		if (bFree) { FreeFire(Dt, *S, P); return; }
 		Fight.Rest(Dt, bStanding);
 		if (S->PlayerDamage > 0.f || Fight.Hits > 0)
 		{
@@ -165,6 +191,7 @@ void UFortCombat::Tick(float Dt)
 	}
 	bWasNear = true;
 	Fight.bHostile = S->bHostile;
+	if (bFree) { FreeFire(Dt, *S, P); return; }
 	const double T0 = FPlatformTime::Seconds();
 	FFortPlayer Q = ReadPlayer(*P);
 	if (Pilot)
@@ -173,12 +200,7 @@ void UFortCombat::Tick(float Dt)
 		Q.bCannon = PilotKeys.bCannon;
 		Q.bFlares = PilotKeys.bFlares;
 	}
-	else
-	{
-		Q.bFireMissile = P->Input.WasPressed("fire_missile");
-		Q.bCannon = P->Input.IsHeld("fire_cannon");
-		Q.bFlares = P->Input.WasPressed("flares");
-	}
+	else ReadKeys(Q, *P);
 	// peaceful or given up: nothing to work out
 	if ((!S->bHostile || Fight.Alert == EFortAlert::Disarmed) && Fight.IsQuiet() && Fight.Hits == 0 && Fight.Alert != EFortAlert::Alarm)
 	{
@@ -188,7 +210,7 @@ void UFortCombat::Tick(float Dt)
 		return;
 	}
 	Fight.Step(Dt, Q);
-	Write(*S, P, Q.bJet && S->bHostile && Fight.Alert != EFortAlert::Disarmed);
+	Write(*S, P, Q.HasArms() && S->bHostile && Fight.Alert != EFortAlert::Disarmed);
 	Tell(*S, P);
 	Damage(P);
 	const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
@@ -256,7 +278,9 @@ void UFortCombat::Write(UFortState& S, const ACessnaPawn* P, bool bArms)
 	S.MendIn = Fight.MendIn;
 	S.PlayerDamage = Fight.PlayerDamage();
 	S.Arms.bShown = bArms;
-	S.Arms.Missiles = A.Missiles; S.Arms.MissilesFull = FFortArmoury::FullMissiles;
+	S.Arms.Missiles = A.Missiles; S.Arms.MissilesFull = A.MostMissiles;
+	const bool bHeli = P && P->Model.IsHeli();
+	S.Arms.Rockets = bHeli ? FMath::FloorToInt32(A.Rockets) : 0; S.Arms.RocketsFull = bHeli ? FFortArmoury::FullRockets : 0;
 	S.Arms.Rounds = FMath::FloorToInt32(A.Rounds); S.Arms.RoundsFull = FFortArmoury::FullRounds;
 	S.Arms.Flares = A.Flares; S.Arms.FlaresFull = FFortArmoury::FullFlares;
 	S.Arms.Target = bArms ? A.Target : 0;

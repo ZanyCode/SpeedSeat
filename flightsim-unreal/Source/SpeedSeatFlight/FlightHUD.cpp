@@ -279,6 +279,14 @@ void AFlightHUD::DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, con
 		Shape({ { 0.13f, -0.25f }, { 0.82f, 0.62f }, { 0.82f, 0.74f }, { 0.13f, 0.74f } }, true);
 		Shape({ { 0.10f, -0.62f }, { 0.36f, -0.42f }, { 0.36f, -0.34f }, { 0.10f, -0.42f } }, true);
 		break;
+	case ECraft::Heli:
+		// slim body, tail boom, stub wings and the crossed blades
+		Shape({ { 0.f, -0.66f }, { 0.13f, -0.50f }, { 0.14f, 0.12f }, { 0.05f, 0.34f }, { 0.04f, 0.94f }, { -0.04f, 0.94f }, { -0.05f, 0.34f }, { -0.14f, 0.12f }, { -0.13f, -0.50f } }, false);
+		Shape({ { -0.44f, -0.16f }, { 0.44f, -0.16f }, { 0.44f, 0.02f }, { -0.44f, 0.02f } }, false);
+		Shape({ { -0.24f, 0.80f }, { 0.24f, 0.80f }, { 0.24f, 0.92f }, { -0.24f, 0.92f } }, false);
+		Pen.Line(At(-0.72f, -0.80f), At(0.72f, 0.64f), C, 0.075f * Lw);
+		Pen.Line(At(0.72f, -0.80f), At(-0.72f, 0.64f), C, 0.075f * Lw);
+		break;
 	case ECraft::Jeep:
 		Shape({ { -0.95f, 0.f }, { 0.95f, 0.f }, { 0.95f, 0.38f }, { -0.95f, 0.38f } }, false);
 		Pen.Line(At(-0.80f, 0.f), At(-0.72f, -0.52f), C, 0.09f * Lw);
@@ -469,7 +477,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		{
 			// the way back: far away in kilometres, like on the map
 			const float Way = float(FVector::Dist2D(V->PosNed, Wm.PosNed));
-			L.Add({ V->IsJeep() ? TEXT("zum Jeep") : TEXT("zum Flugzeug"), Way < 950.f ? Whole(Way) : Decimal(Way * 0.001f, 1), Way < 950.f ? TEXT("m") : TEXT("km"), White });
+			L.Add({ V->IsJeep() ? TEXT("zum Jeep") : V->IsHeli() ? TEXT("zum Apache") : TEXT("zum Flugzeug"), Way < 950.f ? Whole(Way) : Decimal(Way * 0.001f, 1), Way < 950.f ? TEXT("m") : TEXT("km"), White });
 		}
 		if (const TCHAR* Ground = Wm.bSwimming ? TEXT("schwimmt") : Wm.WaterDepth > 0.1f ? TEXT("watet") : Wm.Mud > 0.4f ? TEXT("Sumpf") : nullptr) L.Add({ TEXT("Boden"), Ground, nullptr, White });
 		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 30.f, 0.f, 2.f, L);
@@ -502,6 +510,17 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 60.f, 0.f, 2.f, { { TEXT("über Boden"), Decimal(Above, 1), TEXT("m"), White }, { TEXT("über Meer"), Whole(High), TEXT("m"), White } });
 		Cluster(true, Whole(Gas), TEXT("% Gas"), Gas / 100.f, 0.f, 2.f, { { TEXT("Steigen"), Signed(P->VerticalSpeedMs, 1), TEXT("m/s"), White } });
 		if (P->ToyFromFoot() && P->CanGetOut() && !P->Model.IsWreck()) Toast(P->Input.KeyText("use") + TEXT(": Zu Fuß weiter"), Good);
+	}
+	else if (P->IsHeli())
+	{
+		const FHeliModel& H = P->Model;
+		const float Kmh = float(H.VelWorld().Size2D()) * 3.6f;
+		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 320.f, 0.f, 2.f, { { TEXT("über Boden"), Whole(Above), TEXT("m"), White }, { TEXT("über Meer"), Whole(High), TEXT("m"), White }, { TEXT("Steigen"), Signed(P->VerticalSpeedMs, 1), TEXT("m/s"), White } });
+		Cluster(true, Whole(H.Torque * 100.f), TEXT("% Last"), H.Torque, 0.f, 0.95f, { { TEXT("Rotor"), Whole(H.RotorSpeed * 100.f), TEXT("%"), H.RotorSpeed < 0.8f && !H.bHeliLanded ? Warn : White },
+			{ TEXT("Zustand"), H.bHeliLanded ? TEXT("gelandet") : Kmh < 12.f ? TEXT("schwebt") : TEXT("fliegt"), nullptr, White } });
+		More = { { TEXT("Nase"), Signed(Pitch), TEXT("°"), White }, { TEXT("Neigung"), Signed(Roll), TEXT("°"), White } };
+		if (Brake && !M.Controls.bParkingBrake) Brake = nullptr;      // it only means that it sinks
+		if (H.bTerrainHelp) ChipX = Chip(TEXT("Geländehilfe"), ChipX, ChipY, Accent);
 	}
 	else
 	{
@@ -567,9 +586,10 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		}
 	}
 
-	if (M.StallWarning > 0.5f && !M.bOnGround)
+	const bool bTail = P->IsHeli() && P->Model.bTailLost;
+	if ((M.StallWarning > 0.5f || bTail) && !M.bOnGround && !M.bCrashed)
 	{
-		const FString S = P->IsJet() ? TEXT("ANSTELLWINKEL") : TEXT("STRÖMUNGSABRISS");
+		const FString S = bTail ? TEXT("HECKROTOR WEG: LANDEN!") : P->IsJet() ? TEXT("ANSTELLWINKEL") : TEXT("STRÖMUNGSABRISS");
 		const float Pulse = 0.78f + 0.22f * FMath::Sin(GetWorld()->GetTimeSeconds() * 14.f), Tw = HudText::Width(S, 30.f * Scale, EWeight::SemiBold, 2.f * Scale) / Scale + 52.f, Y = FullH * 0.27f;
 		FCanvasPen Pen;
 		Pen.RoundBox((FullW - Tw) * 0.5f * Scale, (Y - 25) * Scale, Tw * Scale, 50 * Scale, 12 * Scale, Fade(Warn, 0.9f * Pulse), Fade(FLinearColor(0.6f, 0.02f, 0.02f), 0.9f * Pulse));
@@ -624,12 +644,13 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 			else
 			{
 				Add({ TEXT("pitch_down"), TEXT("roll_left"), TEXT("pitch_up"), TEXT("roll_right") }, TEXT("steuern"));
-				Add({ TEXT("throttle_up"), TEXT("throttle_down") }, TEXT("Gas"));
+				Add({ TEXT("throttle_up"), TEXT("throttle_down") }, P->IsHeli() ? TEXT("steigen, sinken") : TEXT("Gas"));
 			}
 		}
 		if (P->Craft() == ECraft::Cessna) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Klappen"));
 		if (P->IsRcCar()) Add({ TEXT("jump") }, TEXT("Handbremse"));
 		if (!P->IsModel() && P->CanGetOut()) Add({ TEXT("use") }, TEXT("aussteigen"));
+		if (P->IsHeli()) { Add({ TEXT("fire_cannon") }, TEXT("Kanone")); Add({ TEXT("fire_missile") }, TEXT("Raketen")); }
 		if (P->IsJet()) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Fahrwerk"));
 		Add({ TEXT("camera_next") }, TEXT("Kamera"));
 	}

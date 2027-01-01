@@ -57,11 +57,12 @@ struct FFortFlare
 	float Age = 0.f;                         // s, gone after 4
 };
 
-/** What the Eurofighter has on board against the launchers: FortCombat/FortWeapons write it every tick, the displays read it. */
+/** What the Eurofighter or the Apache has on board against the launchers: FortCombat/FortWeapons write it every tick, the displays read it. */
 struct FFortArms
 {
-	bool bShown = false;                     // the player sits in the jet and can use it
+	bool bShown = false;                     // the player sits in the jet or in the Apache and can use it
 	int32 Missiles = 0, MissilesFull = 0;
+	int32 Rockets = 0, RocketsFull = 0;      // small ones without a seeker, only the Apache (RocketsFull 0 = none)
 	int32 Rounds = 0, RoundsFull = 0;        // cannon
 	int32 Flares = 0, FlaresFull = 0;
 	int32 Target = 0;                        // FFortSite::Id the seeker looks at, 0 = none

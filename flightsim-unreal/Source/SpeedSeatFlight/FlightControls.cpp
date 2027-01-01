@@ -103,7 +103,7 @@ namespace
 	}
 }
 
-/** Can both do something in the same vehicle? The weapons of the Eurofighter may share a key or a button with what it does not have. */
+/** Can both do something in the same vehicle? The weapons of the Eurofighter and the Apache may share a key or a button with what it does not have. */
 static bool Collide(FName A, FName B)
 {
 	static const TSet<FName> Weapons = { "fire_missile", "fire_cannon", "flares" }, NotInJet = { "jump", "trim_up", "trim_down", "elevator_centre" };
@@ -650,11 +650,11 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	// latch mode with a throttle pedal: the keys lower / reset the held value instead of taking over
 	bool bThrottleAxis = false;
 	for (const FAxisBinding& B : AxisBindings) if (B.Target == NThrottle) for (const FJoyDeviceState& D : Devs) if (D.bConnected && SpecMatches(B.DeviceSpec, D.Name)) bThrottleAxis = true;
-	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis && !bDriving;
+	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis && !bDriving && !bHover;
 	bool bKeyThrottle = false;
 	if (!bLatch && Held.Contains("throttle_up")) { KeyThrottle += KeyThrottleRate * Dt; bKeyThrottle = true; }
 	if (!bLatch && Held.Contains("throttle_down")) { KeyThrottle -= KeyThrottleRate * Dt; bKeyThrottle = true; }
-	if (bDriving) KeyThrottle = Held.Contains("throttle_up") ? 1.f : 0.f;
+	if (bDriving || bHover) KeyThrottle = Held.Contains("throttle_up") ? 1.f : 0.f;
 	KeyThrottle = FMath::Clamp(KeyThrottle, 0.f, 1.f);
 
 	// Device axes: last moved source wins.

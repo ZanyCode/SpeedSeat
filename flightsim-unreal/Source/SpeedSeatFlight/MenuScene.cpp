@@ -39,6 +39,7 @@ namespace
 		switch (C)
 		{
 		case ECraft::Jet: return { 39.f, 0.2f, 7.f, 8.f };
+		case ECraft::Heli: return { 30.f, 0.4f, 7.f, 7.5f };
 		case ECraft::Toy: return { 0.66f, 0.02f, 9.f, 0.2f };
 		case ECraft::RcCar: return { 1.02f, 0.015f, 12.f, 0.3f };
 		case ECraft::Jeep: return { 8.6f, 0.15f, 8.f, 2.f };
@@ -59,6 +60,7 @@ namespace
 		switch (C)
 		{
 		case ECraft::Jet: return { 31.f, 0.3f, 12.f, 8.f };
+		case ECraft::Heli: return { 33.f, 0.3f, 12.f, 7.5f };
 		case ECraft::Toy: return { 0.64f, 0.02f, 12.f, 0.2f };
 		case ECraft::RcCar: return { 1.06f, 0.015f, 12.f, 0.3f };
 		case ECraft::Jeep: return { 9.8f, 0.05f, 12.f, 2.f };
@@ -421,7 +423,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 					// straight and level, where a flight begins: calm sea, the small island with the lagoon and the big one behind it
 					if (bLoadingPicture) Model.ResetAirborne(Model.PosNed + FVector(170.f, 60.f, 60.f), 105.f, 55.f);
 					else Model.ResetAirborne(Model.PosNed + FVector(170.f, 60.f, 60.f), 105.f, Model.bJet ? 150.f : 55.f);
-					Model.Controls.Throttle = 0.65f;
+					Model.Controls.Throttle = Model.IsHeli() ? 0.f : 0.65f;
 					SyncTransform();
 				}
 			}
@@ -440,7 +442,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 					Ned.Z = FMath::Min(double(QueryGround(Ned).GroundDown), -16.0);
 					Model.ResetOnRunway(Ned, 60.f);
 				}
-				if (S.bAir) Model.Controls.Throttle = 0.65f;
+				if (S.bAir) Model.Controls.Throttle = Model.IsHeli() ? 0.f : 0.65f;
 				SyncTransform();
 			}
 			CameraMode = S.Name.StartsWith(TEXT("mini_cockpit")) || S.Name.Contains(TEXT("_cockpit")) ? EFlightCamera::Cockpit : EFlightCamera::Chase;

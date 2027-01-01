@@ -10,6 +10,7 @@
 #include "JeepRig.h"
 #include "JeepSound.h"
 #include "RcCarRig.h"
+#include "HeliRig.h"
 #include "ToyRig.h"
 #include "WalkSound.h"
 #include "Components/PointLightComponent.h"
@@ -31,7 +32,7 @@ namespace
 	struct FHull { float Back, Front, R; };
 	FHull HullOf(ECraft C)
 	{
-		return C == ECraft::Jeep ? FHull{ -1.1f, 1.1f, 0.85f } : C == ECraft::Jet ? FHull{ -6.5f, 6.5f, 1.1f } : FHull{ -5.2f, 1.6f, 0.6f };
+		return C == ECraft::Jeep ? FHull{ -1.1f, 1.1f, 0.85f } : C == ECraft::Jet ? FHull{ -6.5f, 6.5f, 1.1f } : C == ECraft::Heli ? FHull{ -8.5f, 4.4f, 0.8f } : FHull{ -5.2f, 1.6f, 0.6f };
 	}
 
 	/** Horizontal vector from the hull's centre line to P. */
@@ -101,7 +102,7 @@ void ACessnaPawn::FindLakes()
 
 float ACessnaPawn::StandHeight() const
 {
-	return Model.IsWalker() ? FWalkModel::BodyCentre : Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.IsRcCar() ? FRcCarModel::CarRest : Model.bJet ? 2.11f : 1.13f;
+	return Model.IsWalker() ? FWalkModel::BodyCentre : Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.IsRcCar() ? FRcCarModel::CarRest : Model.bJet ? 2.11f : Model.IsHeli() ? FHeliModel::HeliStand : 1.13f;
 }
 
 void ACessnaPawn::FindVillageStart(FVector& Start, float& Heading)
@@ -245,6 +246,7 @@ USceneComponent* ACessnaPawn::RigOf(ECraft C) const
 {
 	if (C == ECraft::Jeep) return Jeep;
 	if (C == ECraft::Jet) return Eurofighter;
+	if (C == ECraft::Heli) return Apache;
 	return Airframe;
 }
 
@@ -257,7 +259,7 @@ bool ACessnaPawn::CanGetIn() const
 bool ACessnaPawn::CanGetOut() const
 {
 	if (Model.IsModel()) return !bAutopilot && !bDemo && !bTour && Model.VelBody.Size() < 1.5 && (Model.bOnGround || Model.WreckTime > 0.f);      // also on a roof or as a wreck in a tree
-	return !Model.IsWalker() && !bAutopilot && !bDemo && !bTour && !bJeepCheck && Model.VelBody.Size() < 1.5 && AltitudeAglM < 2.f;
+	return !Model.IsWalker() && !bAutopilot && !bDemo && !bTour && !bJeepCheck && Model.VelBody.Size() < 1.5 && AltitudeAglM < 2.f && (!Model.IsHeli() || Model.bHeliLanded);
 }
 
 void ACessnaPawn::GetOut()
@@ -267,9 +269,10 @@ void ACessnaPawn::GetOut()
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);
 	const FQuat Yaw(FVector(0, 0, 1), FMath::DegreesToRadians(Heading));
-	const float Side = HullOf(Model.Craft).R + 0.6f, Back = Model.bJet ? 9.f : Model.IsJeep() ? 3.f : 7.f;
+	const float Side = HullOf(Model.Craft).R + 0.6f, Back = Model.bJet ? 9.f : Model.IsJeep() ? 3.f : Model.IsHeli() ? 11.f : 7.f;
+	const float DoorX = Model.IsHeli() ? 2.6f : 0.f;      // in front of its wings
 	Obstacles.GatherSmall(GetWorld(), this, Model.PosNed, Back + 2.f);
-	for (const FVector& Door : { FVector(0, -Side, 0), FVector(0, Side, 0), FVector(-1.5, -Side - 1.0, 0), FVector(-1.5, Side + 1.0, 0), FVector(-Back, 0, 0) })
+	for (const FVector& Door : { FVector(DoorX, -Side, 0), FVector(DoorX, Side, 0), FVector(DoorX - 1.5, -Side - 1.0, 0), FVector(DoorX - 1.5, Side + 1.0, 0), FVector(-Back, 0, 0) })
 	{
 		FVector P = Model.PosNed + Yaw.RotateVector(Door);
 		const FGroundSample G = QueryWalkGround(P - FVector(0, 0, 0.5));
@@ -281,6 +284,7 @@ void ACessnaPawn::GetOut()
 		// the vehicle stays where it is, with the state of its model, until somebody gets in again
 		Model.Controls.Throttle = 0.f;
 		Model.EngineRpm = 0.f;
+		Model.RotorSpeed = Model.Torque = 0.f;
 		CameraBeforeWalk = CameraMode;
 		CameraMode = EFlightCamera::Cockpit;      // without the driver
 		AnimateParts(0.f);
@@ -323,7 +327,7 @@ void ACessnaPawn::GetIn()
 	// the rig came back by itself: no motion blur across the island
 	Rig->SetRelativeTransform(ParkedRest, false, nullptr, ETeleportType::TeleportPhysics);
 	// after a hard landing somebody has mended it meanwhile, so that one can always fly off again; not in the water
-	if (Model.Damage.Any() && !Model.IsJeep())
+	if ((Model.Damage.Any() || (Model.IsHeli() && Model.bTailLost)) && !Model.IsJeep())
 	{
 		const FGroundSample G = QueryGround(Model.PosNed - FVector(0, 0, 1.0));
 		if (G.bWater) return;
@@ -332,7 +336,7 @@ void ACessnaPawn::GetIn()
 		DamageRig->Repair();
 		Model.ResetOnRunway(FVector(Model.PosNed.X, Model.PosNed.Y, G.GroundDown), Heading);
 		SyncTransform();
-		Notice = TEXT("Dein Flugzeug ist wieder heil");
+		Notice = Model.IsHeli() ? TEXT("Dein Hubschrauber ist wieder heil") : TEXT("Dein Flugzeug ist wieder heil");
 		NoticeLeft = 5.f;
 	}
 }

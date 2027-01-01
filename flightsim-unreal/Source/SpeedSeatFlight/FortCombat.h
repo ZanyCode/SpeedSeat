@@ -77,6 +77,8 @@ public:
 	/** Far away: ammunition comes back, damage mends. */
 	void Rest(float Dt, bool bOnGround);
 	void Step(float Dt, const FFortPlayer& P);
+	/** The Apache may shoot everywhere: weapons without a fight, nobody is hurt and nobody fires back. */
+	void FreeFire(float Dt, const FFortPlayer& P);
 
 	int32 Left() const;
 	/** 0 = whole .. 1 = the next hit ends the flight; runs down while it mends. */
@@ -144,7 +146,7 @@ public:
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UFortCombat, STATGROUP_Tickables); }
 
 private:
-	bool bOff = false, bWasNear = false, bSites = false, bWasCrashed = false;
+	bool bOff = false, bWasNear = false, bSites = false, bWasCrashed = false, bWasFree = false;
 	FString PoseName;
 	int32 PoseSite = 3, PosePart = -1;
 	float PoseTime = 0.f, PoseRounds = 0.f;
@@ -165,4 +167,6 @@ private:
 	void Tell(class UFortState& S, ACessnaPawn* P);
 	void PosePlay(float Dt, class UFortState& S, ACessnaPawn* P);
 	void Damage(ACessnaPawn* P) const;
+	void ReadKeys(FFortPlayer& Q, const ACessnaPawn& P) const;
+	void FreeFire(float Dt, class UFortState& S, ACessnaPawn* P);
 };

@@ -638,11 +638,11 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 	const double High = P->AltitudeAglM;
 	bVisitorDown = At.Size2D() < 2200.0 && (bFeet || bJeep || bPlane && (M.bOnGround || High < 1.5));
 	Sim->Aircraft = At;
-	if (High < 6.f) Sim->Obstacles.push_back({ At, bFeet ? 0.4f : bJeep ? 1.6f : M.bJet ? 7.f : 5.f, bFeet || bJeep });
+	if (High < 6.f) Sim->Obstacles.push_back({ At, bFeet ? 0.4f : bJeep ? 1.6f : M.bJet || M.IsHeli() ? 7.f : 5.f, bFeet || bJeep });
 	if (const FPlayerModel* V = P->ParkedVehicle())
 	{
 		const FFlVec Vp = { V->PosNed.X - UFortState::Centre.X * 0.01, V->PosNed.Y - UFortState::Centre.Y * 0.01, -V->PosNed.Z };
-		Sim->Obstacles.push_back({ Vp, V->IsJeep() ? 1.8f : V->bJet ? 7.f : 5.f, false });
+		Sim->Obstacles.push_back({ Vp, V->IsJeep() ? 1.8f : V->bJet || V->IsHeli() ? 7.f : 5.f, false });
 	}
 
 	FRandomStream R(int32(Clock * 1000.f));

@@ -118,6 +118,20 @@ void FFortFight::Rest(float Dt, bool bOnGround)
 	Mend(Dt);
 }
 
+void FFortFight::FreeFire(float Dt, const FFortPlayer& P)
+{
+	Events.Reset();
+	if (P.bFlares && P.bTarget)
+	{
+		if (Arms.Flares > 0) { --Arms.Flares; ThrowFlares(P); }
+		else Events.Add({ FFortEvent::OutOfAmmo, P.Pos * 100.0 });
+	}
+	StepFlares(Dt);
+	Mend(Dt);
+	Warning = 0;
+	Arms.Step(Dt, P, TArray<FFortSite>(), true, NextId, Events, [](int32, float) {});
+}
+
 int32 FFortFight::Left() const
 {
 	int32 N = 0;
@@ -429,7 +443,7 @@ void FFortFight::Sub(float Dt, const FFortPlayer& P)
 		else if (More[i].IdleFor > 5.f) TurnArm(Sites[i], Dt, nullptr);
 	}
 
-	if (P.bFlares && P.bJet && P.bTarget && bFight)
+	if (P.bFlares && P.HasArms() && P.bTarget && bFight)
 	{
 		if (Arms.Flares > 0) { --Arms.Flares; ThrowFlares(P); }
 		else Events.Add({ FFortEvent::OutOfAmmo, P.Pos * 100.0 });

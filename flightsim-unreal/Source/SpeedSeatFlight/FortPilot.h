@@ -33,7 +33,8 @@ public:
 		P.Right = Flip(M.Attitude.RotateVector(FVector(0, 1, 0)));
 		P.Height = float(P.Pos.Z);
 		P.bJet = M.bJet;
-		P.bTarget = !M.bOnGround && !M.bCrashed && (M.bJet || M.Craft == ECraft::Cessna);
+		P.bHeli = M.IsHeli();
+		P.bTarget = !M.bOnGround && !M.bCrashed && (M.bJet || P.bHeli || M.Craft == ECraft::Cessna);
 		return P;
 	}
 
