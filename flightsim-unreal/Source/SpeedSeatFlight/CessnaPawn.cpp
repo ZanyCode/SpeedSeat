@@ -28,6 +28,7 @@
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
 #include "FieldFlora.h"
+#include "CampaignDirector.h"
 #include "FootFight.h"
 #include "FortCombat.h"
 #include "FieldGrass.h"
@@ -770,8 +771,9 @@ void ACessnaPawn::ApplyActions(float Dt)
 	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
 	const UFootFight* Foot = UFootFight::Get(this);
 	const bool bFights = Foot && Foot->IsOn();
-	if (Input.WasPressed("reset") && !bFights) ResetToRunway();      // on foot in the fight: reload
-	if (Input.WasPressed("use") || bPressUse)
+	UCampaignDirector* Camp = UCampaignDirector::Get(this);
+	if (Input.WasPressed("reset") && !bFights && !(Camp && Camp->TakesReset(*this))) ResetToRunway();      // on foot in the fight: reload
+	if ((Input.WasPressed("use") && !(Camp && Camp->TakesUse(*this))) || bPressUse)
 	{
 		bPressUse = false;
 		if (!Model.IsWalker()) GetOut();

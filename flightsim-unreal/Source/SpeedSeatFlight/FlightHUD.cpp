@@ -1,4 +1,5 @@
 #include "FlightHUD.h"
+#include "CampaignDirector.h"
 #include "CanvasPen.h"
 #include "CessnaPawn.h"
 #include "ControlRows.h"
@@ -168,7 +169,7 @@ void AFlightHUD::DrawHUD()
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) { OpenKeysPage(P, true); return; }
 	if (P->Input.WasPressed("map_toggle")) { OpenMapPage(P, true); return; }
-	if (P->IsWalker() && DrawFoot(P)) { if (P->bHudVisible) DrawMiniMap(P); DrawCurtain(); return; }
+	if (P->IsWalker() && DrawFoot(P)) { if (P->bHudVisible) DrawMiniMap(P); DrawCampaign(P); DrawCurtain(); return; }
 	DrawFightWarning(P);      // first: it keeps its place, all other messages move down
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
@@ -176,6 +177,7 @@ void AFlightHUD::DrawHUD()
 	DrawNetNote(P);
 	if (P->NoticeLeft > 0.f) Toast(P->Notice, Accent, FMath::Min(P->NoticeLeft, 1.f));
 	if (P->bHudVisible) DrawFortHint(P);
+	DrawCampaign(P);
 	DrawFightMarks(P);        // last: its signs go out of the way of all others
 	DrawCurtain();
 }
@@ -576,7 +578,8 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		Pen.Flush(Canvas);
 		Label(S, FullW * 0.5f, Y, 30, White, true, 0.5f, 0.f, 2.f);
 	}
-	if (M.bCrashed)
+	const UCampaignDirector* Camp = UCampaignDirector::Get(this);
+	if (M.bCrashed && !(Camp && Camp->IsOn()))      // a mission says it itself
 	{
 		Panel(FullW * 0.5f - 260, FullH * 0.42f, 520, 112, 0.88f);
 		Fit(M.CrashReason, FullW * 0.5f, FullH * 0.42f + 38, 480, 32, Warn, true, 0.5f);
