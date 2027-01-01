@@ -148,10 +148,10 @@ namespace CampTest
 			case ECampGoal::Boss:
 			{
 				const double Far = FVector::Dist(S.Pos, C.Seat.Pos);
-				Throttle = Far < 900.0 ? 0.7f : 1.f;
-				FVector To = C.Seat.Pos + C.Seat.Vel * FMath::Min(Far / 180.0, 8.0);
-				// turns away from tins that come near
-				for (const FFlyingSeat::FTin& X : C.Seat.Tins) if (FVector::Dist(X.Pos, S.Pos) < 700.0 && FVector::DotProduct(S.Pos - X.Pos, X.Vel) > 0.0) To = S.Pos + Dir * 300.0 + FVector(-Dir.Y, Dir.X, 0) * 600.0;
+				// gets behind it and keeps its speed; a tin that comes near is passed above or below, because three of them fly side by side
+				Throttle = Far < 1200.0 ? FMath::Clamp(float((C.Seat.Vel.Size() + (Far - 450.0) * 0.12) / 180.0), 0.5f, 1.f) : 1.f;
+				FVector To = C.Seat.Pos + C.Seat.Vel * (Far > 900.0 ? FMath::Min(Far / 180.0, 8.0) : 0.5);
+				for (const FFlyingSeat::FTin& X : C.Seat.Tins) if (FVector::Dist(X.Pos, S.Pos) < 900.0 && FVector::DotProduct(S.Pos - X.Pos, X.Vel) > 0.0) To.Z = S.Pos.Z + (S.Pos.Z < C.Seat.Pos.Z ? 400.0 : -400.0);
 				Go(To, 0.f);
 				if (C.Phase != ECampPhase::Playing) break;
 				// the weapons of the game, with the keys a person would press
@@ -473,6 +473,29 @@ bool FCampSaveTest::RunTest(const FString&)
 	D.LoadText(TEXT("neu:7:1,eis:99999999999999999999:99999999999999999999,finale:1:5"));
 	TestTrue(TEXT("large numbers and unknown missions do no harm"), D.CansAll() <= 4 && D.CansOf(7) == 1);
 	TestTrue(TEXT("ranks"), FString(CampRank(0)) != FString(CampRank(24)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCampDuelTest, "SpeedSeat.Campaign.LastFight", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+bool FCampDuelTest::RunTest(const FString&)
+{
+	// from twenty places: whoever stays behind the seat and dodges wins it, so one lucky fight proves nothing
+	using namespace CampTest;
+	int32 Won = 0, Hits = 0;
+	float Longest = 0.f;
+	for (int32 i = 0; i < 20; ++i)
+	{
+		FPlayer G;
+		G.Begin(7);
+		G.Obey();
+		G.S.Pos += FVector((i * 37) % 300, i * 75 - 700, 0);
+		for (float T = 0.f; T < 400.f && G.C.Phase == ECampPhase::Playing && G.C.StepIndex == 0; T += G.Dt) G.Frame();
+		Won += G.C.StepIndex > 0;
+		Hits += G.C.HitsTaken;
+		Longest = FMath::Max(Longest, G.C.Time);
+	}
+	UE_LOG(LogTemp, Display, TEXT("  %d of 20 won, %.1f hits each, at most %.0f s"), Won, Hits / 20.f, Longest);
+	TestEqual(TEXT("always won"), Won, 20);
 	return true;
 }
 

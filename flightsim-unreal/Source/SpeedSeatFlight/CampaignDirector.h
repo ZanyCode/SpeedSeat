@@ -44,7 +44,8 @@ private:
 	UPROPERTY() TObjectPtr<class UFortSprites> Lights;
 	struct FPast { FVector At; float Time; };
 	TArray<FPast> Trails[FFlyingSeat::Spindles];
-	bool bShone = false;
+	TArray<FVector> Edges, Nozzles, Lamps;      // m in the seat of 9.40 m; Edges: two for each glowing line, Lamps: red and white in turn
+	bool bShone = false, bLeverMoves = false;
 	FVector ButtonAt = FVector::ZeroVector;
 	bool bBuilt = false;
 

@@ -522,10 +522,8 @@ int32 FFlyingSeat::Left() const
 
 FVector FFlyingSeat::SpindlePos(int32 I) const
 {
-	// Pos = middle of its base; the spindles stand 3 m from there, times its size
-	static const FVector Body[Spindles] = { FVector(3, -3, 0), FVector(3, 3, 0), FVector(-3, 0, 0) };
 	const FQuat Q = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(HeadingDeg)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(PitchDeg)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(RollDeg));
-	return Pos + Q.RotateVector(Body[I] * double(Size));
+	return Pos + Q.RotateVector(SpindleBody(I) * double(Size));
 }
 
 int32 FFlyingSeat::Tick(float Dt, const FVector& Player, const FVector& PlayerVel)

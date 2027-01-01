@@ -644,8 +644,23 @@ void ACampaignProps::Build(const FCampMap& Map)
 		Cloth(0.80f, 0.05f, 0.03f), Cream(0.85f, 0.80f, 0.66f), Gold(0.95f, 0.50f, 0.04f);      // light and strong: the sea and the sky behind it are dark
 	Seat = Node(Root);
 	Seat->SetRelativeScale3D(FVector(FFlyingSeat::Size));
-	if (!Model(Seat, TEXT("SM_CampSeat")))
+	if (Model(Seat, TEXT("SM_CampSeat")))
 	{
+		// along the back, the cushion and the frame of Tools/tormenta/props_campaign.py
+		for (const double Y : { -1.0, 1.0 })
+			Edges.Append({ { -2.2, 1.7 * Y, 3.4 }, { -3.15, 2.1 * Y, 6.4 }, { -3.15, 2.1 * Y, 6.4 }, { -3.6, 1.35 * Y, 7.9 }, { -3.6, 1.35 * Y, 7.9 }, { -3.95, 0.85 * Y, 9.4 },
+				{ 1.9, 1.95 * Y, 3.5 }, { -2.3, 2.0 * Y, 3.5 }, { 2.9, 2.45 * Y, 2.54 }, { -4.25, 1.85 * Y, 2.54 }, { 4.85, 1.2 * Y, 2.3 }, { 2.0, 1.2 * Y, 2.3 } });
+		Edges.Append({ { -3.95, -0.85, 9.5 }, { -3.95, 0.85, 9.5 }, { -4.35, -1.8, 2.54 }, { -4.35, 1.8, 2.54 }, { 4.9, -1.2, 2.3 }, { 4.9, 1.2, 2.3 } });
+		Nozzles = { { 3.38, -1.06, 0 }, { 3.38, 1.06, 0 }, { -3.38, -1.66, 0 }, { -3.38, 1.66, 0 } };
+		Lamps = { { -4.0, -0.9, 9.7 }, { -4.0, 0.9, 9.7 }, { 4.95, 1.25, 2.4 }, { 4.95, -1.25, 2.4 }, { -4.4, 1.85, 2.6 }, { -4.4, -1.85, 2.6 } };
+	}
+	else
+	{
+		for (const double Y : { -1.0, 1.0 })
+			Edges.Append({ { -1.8, 2.05 * Y, 3.2 }, { -2.65, 2.05 * Y, 9.3 }, { -2.8, 2.05 * Y, 3.0 }, { -3.25, 2.05 * Y, 9.2 }, { 2.7, 2.35 * Y, 4.9 }, { -1.8, 2.35 * Y, 4.9 }, { 3.35, 3.1 * Y, 2.2 }, { -3.35, 3.1 * Y, 2.2 } });
+		Edges.Append({ { -2.8, -2.0, 9.4 }, { -2.8, 2.0, 9.4 }, { -3.35, -3.1, 2.2 }, { -3.35, 3.1, 2.2 }, { 3.35, -3.1, 2.2 }, { 3.35, 3.1, 2.2 } });
+		Nozzles = { { -2.4, -2.3, 0 }, { 2.4, -2.3, 0 }, { -2.4, 2.3, 0 }, { 2.4, 2.3, 0 } };
+		Lamps = { { -2.85, -2.1, 9.6 }, { -2.85, 2.1, 9.6 }, { 3.4, 3.2, 2.3 }, { 3.4, -3.2, 2.3 }, { -3.4, 3.2, 2.3 }, { -3.4, -3.2, 2.3 } };
 		Shape(Seat, Cube, { 0, 0, 2.2 }, { 6.5, 6.0, 0.5 }, Cream);
 		Shape(Seat, Cube, { 0.4, 0, 3.4 }, { 4.6, 3.6, 1.0 }, Cloth);
 		Shape(Seat, Cube, { 0.4, -2.0, 4.0 }, { 4.4, 0.6, 1.6 }, Gold);
@@ -656,12 +671,13 @@ void ACampaignProps::Build(const FCampMap& Map)
 		Shape(Seat, Cylinder, { 2.5, 0, 6.4 }, { 2.6, 2.6, 0.3 }, Black, FRotator(65.f, 0, 0));
 		for (const double Y : { -2.3, 2.3 }) for (const double X : { -2.4, 2.4 }) Shape(Seat, Cone, { X, Y, 1.0 }, { 1.3, 1.3, 1.9 }, Iron);
 	}
-	for (const double Y : { -2.3, 2.3 }) for (const double X : { -2.4, 2.4 }) Flames.Add(Shape(Seat, Cone, { X, Y, -1.2 }, { 1.0, 1.0, 3.0 }, Hot, FRotator(180.f, 0, 0)));
-	// as FFlyingSeat::SpindlePos: front left, front right, back
-	for (const FVector& At : { FVector(3, -3, 0), FVector(3, 3, 0), FVector(-3, 0, 0) })
+	for (const FVector& N : Nozzles) Flames.Add(Shape(Seat, Cone, N - FVector(0, 0, 1.2), { 1.0, 1.0, 3.0 }, Hot, FRotator(180.f, 0, 0)));
+	for (int32 i = 0; i < FFlyingSeat::Spindles; ++i)
 	{
+		const FVector B = FFlyingSeat::SpindleBody(i), At(B.X, B.Y, -B.Z);
 		USceneComponent* N = Node(Seat);
 		N->SetRelativeLocation(At * 100.0);      // the seat is scaled as a whole
+		N->SetRelativeRotation(FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(At.Y, At.X)), 0));      // the motor points outwards
 		if (!Model(N, TEXT("SM_CampSpindle")))
 		{
 			Shape(N, Cylinder, { 0, 0, 0 }, { 0.8, 0.8, 5.4 }, White);
@@ -703,7 +719,8 @@ void ACampaignProps::Build(const FCampMap& Map)
 	}
 	Lever = Node(Root);
 	Lever->SetWorldLocationAndRotation(ACessnaPawn::NedToUe(Map[ECampPlace::SubLever]), FRotator(0, -90.f, 0));
-	if (!Model(Lever, TEXT("SM_CampLever")))
+	bLeverMoves = !Model(Lever, TEXT("SM_CampLever"));      // the model is one piece with its sign
+	if (bLeverMoves)
 	{
 		Shape(Lever, Cube, { 0, 0, 0.15 }, { 0.6, 0.6, 0.3 }, Yellow);
 		Shape(Lever, Cylinder, { 0, 0, 0.8 }, { 0.09, 0.09, 1.2 }, Red);
@@ -715,7 +732,7 @@ void ACampaignProps::Build(const FCampMap& Map)
 void ACampaignProps::Press(ECampPlace Which)
 {
 	if (Which == ECampPlace::SiloButton && Button) Button->SetWorldLocation(ButtonAt - FVector(0, 12.0, 0));
-	if (Which == ECampPlace::SubLever && Lever) Lever->SetRelativeRotation(FRotator(-50.f, -90.f, 0));
+	if (Which == ECampPlace::SubLever && Lever && bLeverMoves) Lever->SetRelativeRotation(FRotator(-50.f, -90.f, 0));
 }
 
 void ACampaignProps::Show(const FFlyingSeat& S)
@@ -775,31 +792,22 @@ void ACampaignProps::Shine(const FFlyingSeat& S, const FVector& Eye)
 		{
 			// the outline of the armchair
 			const FLinearColor Warm(1.f, 0.66f, 0.26f);
-			for (const double Y : { -1.0, 1.0 })
-			{
-				Line(At(-1.8, 2.05 * Y, 3.2), At(-2.65, 2.05 * Y, 9.3), 0.9f, Warm, 1.5f);
-				Line(At(-2.8, 2.05 * Y, 3.0), At(-3.25, 2.05 * Y, 9.2), 0.9f, Warm, 1.5f);
-				Line(At(2.7, 2.35 * Y, 4.9), At(-1.8, 2.35 * Y, 4.9), 0.9f, Warm, 1.5f);
-				Line(At(3.35, 3.1 * Y, 2.2), At(-3.35, 3.1 * Y, 2.2), 0.9f, Warm, 1.5f);
-			}
-			Line(At(-2.8, -2.0, 9.4), At(-2.8, 2.0, 9.4), 0.9f, Warm, 1.5f);
-			for (const double X : { -3.35, 3.35 }) Line(At(X, -3.1, 2.2), At(X, 3.1, 2.2), 0.9f, Warm, 1.5f);
+			for (int32 I = 0; I + 1 < Edges.Num(); I += 2) Line(Body.TransformPosition(Edges[I] * 100.0), Body.TransformPosition(Edges[I + 1] * 100.0), 0.9f, Warm, 1.5f);
 			// engines
-			int32 I = 0;
-			for (const double Y : { -2.3, 2.3 })
-				for (const double X : { -2.4, 2.4 })
-				{
-					const float Beat = 1.f + 0.13f * FMath::Sin(Now * 31.f + 1.7f * I++);
-					Light(At(X, Y, -0.6), 9.f * Beat, FLinearColor(1.f, 0.42f, 0.10f), 0.8f, Glare);
-					Line(At(X, Y, 0.4), At(X, Y, -4.2 * Beat), 2.2f, FLinearColor(1.f, 0.62f, 0.25f), 2.6f);
-				}
+			for (int32 I = 0; I < Nozzles.Num(); ++I)
+			{
+				const FVector& N = Nozzles[I];
+				const float Beat = 1.f + 0.13f * FMath::Sin(Now * 31.f + 1.7f * I);
+				Light(At(N.X, N.Y, -0.6), 9.f * Beat, FLinearColor(1.f, 0.42f, 0.10f), 0.8f, Glare);
+				Line(At(N.X, N.Y, 0.2), At(N.X, N.Y, -4.4 * Beat), 2.2f, FLinearColor(1.f, 0.62f, 0.25f), 2.6f);
+			}
 			// blinking lamps, red and white in turn
 			const bool bRed = FMath::Fmod(Now, 1.f) < 0.5f;
 			const float Blink = FMath::Square(FMath::Max(FMath::Sin(Now * 2.f * UE_PI * 2.f - UE_HALF_PI) * 0.5f + 0.5f, 0.f));
 			const FLinearColor Lamp = bRed ? FLinearColor(1.f, 0.05f, 0.03f) : FLinearColor(0.9f, 0.95f, 1.f);
-			const FVector Corners[] = { bRed ? At(-2.85, -2.1, 9.6) : At(-2.85, 2.1, 9.6), bRed ? At(3.4, 3.2, 2.3) : At(3.4, -3.2, 2.3), bRed ? At(-3.4, 3.2, 2.3) : At(-3.4, -3.2, 2.3) };
-			for (const FVector& C : Corners)
+			for (int32 I = bRed ? 0 : 1; I < Lamps.Num(); I += 2)
 			{
+				const FVector C = Body.TransformPosition(Lamps[I] * 100.0);
 				const float Far = float(FVector::Dist(C, Eye)) * 0.01f;
 				Light(C, FMath::Max(5.f, Far * 0.012f), Lamp, 1.5f * Blink, Glare);
 				Light(C, FMath::Max(1.f, Far * 0.003f), Lamp, 4.f * Blink, Spot);
@@ -821,7 +829,8 @@ void ACampaignProps::Shine(const FFlyingSeat& S, const FVector& Eye)
 			while (T.Num() && Now - T[0].Time > Lasts) T.RemoveAt(0);
 			const FLinearColor C = FMath::Lerp(FLinearColor(1.f, 0.10f, 0.03f), FLinearColor(0.16f, 0.62f, 1.f), S.Health[I] / FFlyingSeat::SpindleHealth);
 			Light(Here, 5.5f, C, 1.3f, Glare);
-			Line(At(I == 2 ? -3.0 : 3.0, I == 2 ? 0.0 : I == 0 ? -3.0 : 3.0, -3.2), At(I == 2 ? -3.0 : 3.0, I == 2 ? 0.0 : I == 0 ? -3.0 : 3.0, 1.9), 2.2f, C, 2.4f);
+			const FVector B = FFlyingSeat::SpindleBody(I);
+			Line(At(B.X, B.Y, -B.Z - 2.3), At(B.X, B.Y, -B.Z + 1.9), 1.2f, C, 1.5f);
 			// each piece reaches over the next one, so that the soft ends add up to an even line
 			for (int32 K = 0; K < T.Num(); ++K)
 			{
