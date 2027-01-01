@@ -1,0 +1,10 @@
+# the fight on foot without a mission, against real keys and mouse (start with -- -footfight)
+wait 1
+craft zufuss
+wait 14
+every 10
+shot anfang
+fight 400
+wait 6
+shot ende
+quit

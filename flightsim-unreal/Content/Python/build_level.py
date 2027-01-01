@@ -1095,7 +1095,8 @@ return normalize(normalize(r) + v);""", {"P": wp, "C": cam, "W": wav}, x=-600, y
     out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
     wd = expr(m, unreal.MaterialExpressionSceneDepthWithoutWater, -1400, 600)
     # Hoch: hulls and rocks that do not reach far below the surface are found with the distance fields
-    rim = qswitch(m, hlsl(m, "return smoothstep(190.0, 20.0, DF);", {"DF": expr(m, unreal.MaterialExpressionDistanceToNearestSurface, -1600, 700)}, "FLOAT1", x=-1400, y=700), const(m, 0.0, -1400, 760), -1200, 700)
+    # (not the ground: whole patches of mud turned white in one frame when the engine brought the distance fields up to date)
+    rim = qswitch(m, hlsl(m, "return max(smoothstep(190.0, 20.0, DF) - smoothstep(190.0, 20.0, D * 100.0), 0.0);", {"D": depth, "DF": expr(m, unreal.MaterialExpressionDistanceToNearestSurface, -1600, 700)}, "FLOAT1", x=-1400, y=700), const(m, 0.0, -1400, 760), -1200, 700)
     foam_a = hlsl(m, """float3 v = normalize(LWCToFloat(P) - LWCToFloat(C));
 float2 p = LWCToFloat(P).xy * 0.01;
 float near = 1.0 - smoothstep(300.0, 2500.0, Z * 0.01);

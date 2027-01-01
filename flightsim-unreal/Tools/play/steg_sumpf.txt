@@ -1,0 +1,24 @@
+# jump onto the jetty from the sand, then walk in the real swamp
+wait 4
+craft zufuss
+wait 2
+place -2204.2 -1356.8 1.5 292
+wait 1
+shot vor_dem_steg
+hold W
+wait 0.8
+key Space
+wait 1
+key Space
+wait 1
+key Space
+wait 8
+shot auf_dem_steg
+release W
+place -3341 -500 1.5 40
+wait 2
+hold W
+wait 5
+shot im_sumpf
+release W
+quit
