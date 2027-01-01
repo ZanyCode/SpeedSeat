@@ -5,10 +5,10 @@ wait 3
 hold W
 wait 24
 shot vor_dem_steg
-key Space
+key SpaceBar
 wait 3
 shot nach_sprung
-key Space
+key SpaceBar
 wait 20
 shot auf_dem_steg
 release W

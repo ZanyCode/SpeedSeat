@@ -7,11 +7,11 @@ wait 1
 shot vor_dem_steg
 hold W
 wait 0.8
-key Space
+key SpaceBar
 wait 1
-key Space
+key SpaceBar
 wait 1
-key Space
+key SpaceBar
 wait 8
 shot auf_dem_steg
 release W
