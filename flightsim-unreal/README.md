@@ -97,7 +97,8 @@ From then on `git pull` brings assets along and `git push` uploads yours.
 
 - **Without a login** the rest of the repository works as before and Git asks for nothing. The simulator can then only be built after generating
   all assets yourself: set the environment variable `SPEEDSEAT_SKIP_ASSET_CHECK=1` and follow all steps in "Building from source". To play,
-  download `SpeedSeatFlight-win64.zip` from the [releases](https://github.com/ZanyCode/SpeedSeat/releases).
+  download `speedseat.exe` from the [latest release](https://github.com/ZanyCode/SpeedSeat/releases/latest), start it and press
+  **Start Flight Simulator**; it downloads and installs the game, also without a seat.
 - **What is there**: `Content/Flight` and `Content/Maps` (all generated models, textures, materials and the map) and `Content/Data/audio/*.ssad`
   (the recordings). With them only steps 4 and 6 of "Building from source" are needed.
 - GitHub Actions does not get the assets.
@@ -206,6 +207,8 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
    (Shipping for players: a Development package opens Unreal's trace control port TCP 1985 on all adapters, and Windows asks
    for a firewall exception on the first start; the game itself asks once for the home network, see "Playing together")
+7. Publish: `tools/upload-flightsim.ps1 -Game <the Windows folder of step 6> -Version <version>`, then commit `backend/flightsim_package.json`.
+   It splits the game into parts of at most 500 MB and uploads only what is new, so the game may grow beyond GitHub's 2 GB per file.
 
 Playing together: two games of the same version in one home network find each other by themselves (`FlightNet.h`), without a host or a menu.
 Every game broadcasts on UDP 20790 (20791-20793 for more games on one PC) and sends its own state 60 times a second to the others, which show it as a

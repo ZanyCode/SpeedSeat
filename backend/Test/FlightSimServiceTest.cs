@@ -1,6 +1,5 @@
-using System.IO.Compression;
 using System.Net;
-using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
@@ -11,8 +10,15 @@ public class FlightSimServiceTest
     private string root = "";
     private HttpListener server = null!;
     private string url = "";
-    private byte[] zip = Array.Empty<byte>();
-    private readonly List<string?> requestedRanges = new();
+    private string Game => Path.Combine(root, "game");
+    private string Published => Path.Combine(root, "published");
+    private string App => Path.Combine(root, "install", "app");
+    private FlightSimPackage package = null!;
+    private byte[] data = Array.Empty<byte>();
+    private readonly List<string> requests = new();
+    private long sentBytes;
+    // The server sends wrong data or ignores the range header.
+    private bool damaged, ignoreRange;
     // Number of bytes after which the server drops the connection, per request.
     private readonly Queue<int> dropAfter = new();
 
@@ -20,9 +26,11 @@ public class FlightSimServiceTest
     public void Init()
     {
         root = Path.Combine(Path.GetTempPath(), "speedseat-test-" + Guid.NewGuid());
-        zip = MakeZip("version 1");
+        data = new byte[20_000_000];
+        new Random(1).NextBytes(data);
+        package = Publish("version 1", data);
         var port = Random.Shared.Next(20000, 40000);
-        url = $"http://localhost:{port}/sim.zip";
+        url = $"http://localhost:{port}/";
         server = new HttpListener();
         server.Prefixes.Add($"http://localhost:{port}/");
         server.Start();
@@ -40,80 +48,162 @@ public class FlightSimServiceTest
     [TestMethod]
     public async Task InstallsTheSimulator()
     {
-        var sut = Service(Package());
+        var sut = Service(package);
         Assert.IsFalse(sut.GetStatus().Installed);
         Assert.IsTrue(sut.GetStatus().Available);
 
         await sut.EnsureInstalled();
 
         Assert.IsTrue(sut.GetStatus().Installed);
-        Assert.AreEqual("version 1", InstalledContent());
-        Assert.AreEqual(0, Directory.GetFiles(root, "*.part").Length);
+        AssertInstalled("version 1", data);
+        Assert.AreEqual(0, Directory.GetFiles(Path.Combine(root, "install"), "*.part").Length);
+    }
+
+    [TestMethod]
+    public async Task InstallsFromSeveralParts()
+    {
+        package = Publish("version 1", data, partSize: 6_000_000);
+        Assert.IsTrue(package.Parts.Count > 2);
+        await Service(package).EnsureInstalled();
+        AssertInstalled("version 1", data);
     }
 
     [TestMethod]
     public async Task DoesNotDownloadAgainWhenUpToDate()
     {
-        await Service(Package()).EnsureInstalled();
-        await Service(Package()).EnsureInstalled();
-        Assert.AreEqual(1, requestedRanges.Count);
+        await Service(package).EnsureInstalled();
+        var count = requests.Count;
+        await Service(package).EnsureInstalled();
+        Assert.AreEqual(count, requests.Count);
     }
 
     [TestMethod]
     public async Task ResumesAnInterruptedDownload()
     {
-        dropAfter.Enqueue(1000);
-        await Service(Package()).EnsureInstalled();
-        Assert.AreEqual(2, requestedRanges.Count);
-        StringAssert.StartsWith(requestedRanges[1], "bytes=");
-        Assert.AreEqual("version 1", InstalledContent());
+        dropAfter.Enqueue(int.MaxValue); // index
+        dropAfter.Enqueue(10_000_000);
+        await Service(package).EnsureInstalled();
+        Assert.AreEqual(3, requests.Count);
+        Assert.IsTrue(sentBytes < 26_000_000, $"{sentBytes} bytes sent");
+        AssertInstalled("version 1", data);
     }
 
     [TestMethod]
-    public async Task ReplacesAnOlderVersionCompletely()
+    public async Task ContinuesTheDownloadAfterARestart()
     {
-        await Service(Package()).EnsureInstalled();
-        File.WriteAllText(Path.Combine(root, "app", "stale.txt"), "old");
-        zip = MakeZip("version 2");
+        dropAfter.Enqueue(int.MaxValue); // index
+        dropAfter.Enqueue(10_000_000);
+        for (var i = 0; i < 5; i++)
+            dropAfter.Enqueue(0);
+        await Assert.ThrowsExceptionAsync<FlightSimException>(() => Service(package).EnsureInstalled());
+        // The PC was switched off in the middle of writing a piece.
+        await using (var part = File.Open(Directory.GetFiles(Path.Combine(root, "install"), "*.part").Single(), FileMode.Append))
+            part.Write(new byte[5_000_000]);
+        sentBytes = 0;
 
-        await Service(Package()).EnsureInstalled();
+        await Service(package).EnsureInstalled();
 
-        Assert.AreEqual("version 2", InstalledContent());
-        Assert.IsFalse(File.Exists(Path.Combine(root, "app", "stale.txt")));
-        Assert.IsFalse(Directory.Exists(Path.Combine(root, "app.old")));
+        Assert.IsTrue(sentBytes < 16_000_000, $"{sentBytes} bytes sent");
+        AssertInstalled("version 1", data);
+    }
+
+    [TestMethod]
+    public async Task AnUpdateDownloadsOnlyWhatChanged()
+    {
+        await Service(package).EnsureInstalled();
+        File.WriteAllText(Path.Combine(App, "stale.txt"), "old");
+        // Something is inserted near the start, so everything after it moves.
+        var changed = data[..3_000_000].Concat(new byte[12345]).Concat(data[3_000_000..]).ToArray();
+        var first = package;
+        package = Publish("version 2", changed, first);
+        Assert.AreEqual(first.Parts.Single().Sha256, package.Parts[0].Sha256);
+        Assert.IsTrue(package.Parts.Skip(1).Sum(p => p.Size) < 9_000_000);
+        sentBytes = 0;
+
+        await Service(package).EnsureInstalled();
+
+        Assert.IsTrue(sentBytes < 9_000_000, $"{sentBytes} bytes sent");
+        AssertInstalled("version 2", changed);
+        Assert.IsFalse(File.Exists(Path.Combine(App, "stale.txt")));
+        Assert.IsFalse(Directory.Exists(App + ".old"));
+    }
+
+    [TestMethod]
+    public async Task AFirstInstallationOfAnUpdatedVersionSkipsOutdatedPieces()
+    {
+        var changed = (byte[])data.Clone();
+        Array.Clear(changed, 5_000_000, 4_000_000);
+        package = Publish("version 2", changed, package);
+        Assert.AreEqual(2, package.Parts.Count);
+
+        await Service(package).EnsureInstalled();
+
+        AssertInstalled("version 2", changed);
+        Assert.IsTrue(sentBytes < 17_000_000, $"{sentBytes} bytes sent");
+    }
+
+    [TestMethod]
+    public void PartsThatAreMostlyOutdatedAreReplaced()
+    {
+        var changed = (byte[])data.Clone();
+        Array.Clear(changed, 3_000_000, 15_000_000);
+        var second = Publish("version 2", changed, package);
+        Assert.AreNotEqual(package.Parts.Single().File, second.Parts.Single().File);
+    }
+
+    [TestMethod]
+    public async Task UpdatesAVersionThatWasInstalledFromAZip()
+    {
+        await Service(package).EnsureInstalled();
+        File.WriteAllText(Path.Combine(root, "install", "installed.json"), "{\"version\":\"old\",\"sha256\":\"1234\"}");
+        sentBytes = 0;
+
+        await Service(package).EnsureInstalled();
+
+        Assert.AreEqual(package.Index!.Size, sentBytes);
+        AssertInstalled("version 1", data);
+    }
+
+    [TestMethod]
+    public async Task WorksWithAServerThatIgnoresRanges()
+    {
+        ignoreRange = true;
+        package = Publish("version 1", data, partSize: 6_000_000);
+        await Service(package).EnsureInstalled();
+        AssertInstalled("version 1", data);
     }
 
     [TestMethod]
     public async Task KeepsTheInstalledVersionWhenTheUpdateIsDamaged()
     {
-        await Service(Package()).EnsureInstalled();
-        var wrong = Package();
-        wrong.Sha256 = new string('0', 64);
+        await Service(package).EnsureInstalled();
+        package = Publish("version 2", data.Reverse().ToArray());
+        damaged = true;
 
-        await Service(wrong).EnsureInstalled();
+        await Service(package).EnsureInstalled();
 
-        Assert.AreEqual("version 1", InstalledContent());
+        AssertInstalled("version 1", data);
     }
 
     [TestMethod]
     public async Task RejectsADamagedFirstDownload()
     {
-        var wrong = Package();
-        wrong.Sha256 = new string('0', 64);
-        await Assert.ThrowsExceptionAsync<FlightSimException>(() => Service(wrong).EnsureInstalled());
-        Assert.IsFalse(Service(wrong).GetStatus().Installed);
+        damaged = true;
+        await Assert.ThrowsExceptionAsync<FlightSimException>(() => Service(package).EnsureInstalled());
+        Assert.IsFalse(Service(package).GetStatus().Installed);
     }
 
     [TestMethod]
     public async Task RestoresTheOldVersionAfterAnInterruptedSwap()
     {
-        await Service(Package()).EnsureInstalled();
-        Directory.Move(Path.Combine(root, "app"), Path.Combine(root, "app.old"));
+        await Service(package).EnsureInstalled();
+        var count = requests.Count;
+        Directory.Move(App, App + ".old");
 
-        await Service(Package()).EnsureInstalled();
+        await Service(package).EnsureInstalled();
 
-        Assert.AreEqual("version 1", InstalledContent());
-        Assert.AreEqual(1, requestedRanges.Count);
+        AssertInstalled("version 1", data);
+        Assert.AreEqual(count, requests.Count);
     }
 
     [TestMethod]
@@ -148,31 +238,33 @@ public class FlightSimServiceTest
         clients.SetupGet(x => x.All).Returns(new Mock<IClientProxy>().Object);
         var hub = new Mock<IHubContext<InfoHub>>();
         hub.SetupGet(x => x.Clients).Returns(clients.Object);
-        return new FlightSimService(logger.Object, hub.Object, package, root, url);
+        return new FlightSimService(logger.Object, hub.Object, package, Path.Combine(root, "install"), url) { RetryDelay = TimeSpan.FromMilliseconds(10) };
     }
 
-    private FlightSimPackage Package() => new()
+    private void AssertInstalled(string exe, byte[] content)
     {
-        Version = "test",
-        File = "sim.zip",
-        Size = zip.Length,
-        UnpackedSize = 1000,
-        Sha256 = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant()
-    };
+        Assert.AreEqual(exe, File.ReadAllText(FlightSimService.FindGameExe(App)!));
+        Assert.IsTrue(content.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(App, "SpeedSeatFlight", "Content", "game.ucas"))));
+        Assert.AreEqual(0, new FileInfo(Path.Combine(App, "empty.txt")).Length);
+        Assert.IsFalse(File.Exists(Path.Combine(App, "game.pdb")));
+    }
 
-    private string InstalledContent() => File.ReadAllText(FlightSimService.FindGameExe(Path.Combine(root, "app"))!);
-
-    private static byte[] MakeZip(string content)
+    private FlightSimPackage Publish(string exe, byte[] content, FlightSimPackage? previous = null, long partSize = FlightSimPacker.DefaultPartSize)
     {
-        using var stream = new MemoryStream();
-        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
-        {
-            using (var writer = new StreamWriter(archive.CreateEntry("SpeedSeatFlight\\Binaries\\Win64\\SpeedSeatFlight-Win64-Shipping.exe").Open()))
-                writer.Write(content);
-            using var filler = archive.CreateEntry("Engine/data.bin", CompressionLevel.NoCompression).Open();
-            filler.Write(new byte[100_000]);
-        }
-        return stream.ToArray();
+        var bin = Path.Combine(Game, "SpeedSeatFlight", "Binaries", "Win64");
+        Directory.CreateDirectory(bin);
+        Directory.CreateDirectory(Path.Combine(Game, "SpeedSeatFlight", "Content"));
+        File.WriteAllText(Path.Combine(bin, "SpeedSeatFlight-Win64-Shipping.exe"), exe);
+        foreach (var file in new[] { "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll" })
+            File.WriteAllText(Path.Combine(bin, file), file);
+        foreach (var file in new[] { "CREDITS.md", "NOTICES.txt", "game.pdb" })
+            File.WriteAllText(Path.Combine(Game, file), file);
+        File.WriteAllText(Path.Combine(Game, "empty.txt"), "");
+        File.WriteAllBytes(Path.Combine(Game, "SpeedSeatFlight", "Content", "game.ucas"), content);
+
+        var previousIndex = previous == null ? null
+            : JsonSerializer.Deserialize<FlightSimIndex>(File.ReadAllText(Path.Combine(Published, previous.Index!.File)));
+        return FlightSimPacker.Pack(Game, exe, Published, previous, previousIndex, partSize);
     }
 
     private async Task Serve()
@@ -182,26 +274,31 @@ public class FlightSimServiceTest
             try
             {
                 var context = await server.GetContextAsync();
-                var range = context.Request.Headers["Range"];
-                requestedRanges.Add(range);
-                var start = range == null ? 0 : int.Parse(range.Replace("bytes=", "").TrimEnd('-'));
-                var length = zip.Length - start;
+                var content = File.ReadAllBytes(Path.Combine(Published, context.Request.Url!.AbsolutePath.TrimStart('/')));
+                if (damaged && context.Request.Url.AbsolutePath.EndsWith(".bin"))
+                    Array.Clear(content);
+                var range = ignoreRange ? null : context.Request.Headers["Range"];
+                requests.Add(context.Request.Url.AbsolutePath);
+                var limits = range?.Replace("bytes=", "").Split('-').Select(int.Parse).ToArray() ?? new[] { 0, content.Length - 1 };
+                var length = limits[1] + 1 - limits[0];
                 context.Response.StatusCode = range == null ? 200 : 206;
                 context.Response.ContentLength64 = length;
-                if (dropAfter.TryDequeue(out var limit))
+                if (dropAfter.TryDequeue(out var limit) && limit < length)
                 {
-                    await context.Response.OutputStream.WriteAsync(zip.AsMemory(start, limit));
+                    await context.Response.OutputStream.WriteAsync(content.AsMemory(limits[0], limit));
                     await context.Response.OutputStream.FlushAsync();
+                    sentBytes += limit;
                     await Task.Delay(300);
                     context.Response.Abort();
                     continue;
                 }
-                await context.Response.OutputStream.WriteAsync(zip.AsMemory(start, length));
+                sentBytes += length;
+                await context.Response.OutputStream.WriteAsync(content.AsMemory(limits[0], length));
                 context.Response.Close();
             }
             catch (Exception)
             {
-                // listener closed
+                // listener closed, or the client has enough
             }
         }
     }

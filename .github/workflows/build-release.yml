@@ -2,11 +2,11 @@ name: Build & Release
 
 # Every push to main produces a new GitHub release containing the single-file
 # backend exe (with frontend + matching ESP32 firmware embedded) and the
-# firmware.bin as a separate asset for manual USB flashing, plus the flight simulator zip.
+# firmware.bin as a separate asset for manual USB flashing, plus the flight simulator in parts.
 #
 # The simulator is packaged on a PC with Unreal (not possible here) and uploaded with
-# tools/upload-flightsim.ps1. backend/flightsim_package.json says which zip belongs to this
-# commit; it is copied from whichever release already has it (the draft made by the script,
+# tools/upload-flightsim.ps1. backend/flightsim_package.json says which parts belong to this
+# commit; they are copied from whichever release already has them (the draft made by the script,
 # later the previous release).
 #
 # The release becomes visible only when all files are attached; if any step fails, nothing
@@ -36,19 +36,21 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        FILE=$(jq -r .file backend/flightsim_package.json)
-        SHA=$(jq -r .sha256 backend/flightsim_package.json)
-        gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
-          --jq ".[].assets[] | select(.digest == \"sha256:${SHA}\") | .id" > /tmp/asset_ids
-        ID=$(head -n 1 /tmp/asset_ids)
-        if [ -z "$ID" ]; then
-          echo "::error::No release contains the flight simulator package ${SHA}. Upload it with tools/upload-flightsim.ps1."
-          exit 1
-        fi
+        # The index and all parts; each may come from a different release.
         mkdir -p release
-        gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${ID}" > "release/${FILE}"
-        echo "${SHA}  release/${FILE}" | sha256sum -c -
-        test "$(stat -c %s "release/${FILE}")" = "$(jq -r .size backend/flightsim_package.json)"
+        gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+          --jq '.[].assets[] | "\(.digest) \(.id)"' > /tmp/assets
+        jq -r '(.index, .parts[]) | "\(.sha256) \(.size) \(.file)"' backend/flightsim_package.json > /tmp/package
+        while read -r SHA SIZE FILE; do
+          ID=$(awk -v digest="sha256:${SHA}" '$1 == digest { print $2; exit }' /tmp/assets)
+          if [ -z "$ID" ]; then
+            echo "::error::No release contains ${FILE} of the flight simulator. Upload it with tools/upload-flightsim.ps1."
+            exit 1
+          fi
+          gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${ID}" < /dev/null > "release/${FILE}"
+          echo "${SHA}  release/${FILE}" | sha256sum -c -
+          test "$(stat -c %s "release/${FILE}")" = "${SIZE}"
+        done < /tmp/package
 
     - name: Use Node.js
       uses: actions/setup-node@v4
@@ -102,4 +104,4 @@ jobs:
         OPTIONS=""
         if [ "${GITHUB_REF}" != "refs/heads/main" ]; then OPTIONS="--draft --target ${GITHUB_SHA}"; fi
         gh release create "${VERSION}" --title "Release ${VERSION}" --generate-notes ${OPTIONS} \
-          backend/publish/speedseat.exe backend/firmware.bin release/*.zip
+          backend/publish/speedseat.exe backend/firmware.bin release/*

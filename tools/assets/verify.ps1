@@ -51,6 +51,6 @@ Write-Output ''
 Write-Output 'Run this once in the folder of the repository, it repairs all of it:'
 Write-Output '    powershell -ExecutionPolicy Bypass -File tools\assets\setup.ps1'
 Write-Output ''
-Write-Output 'It needs a login for the asset server, from Tobi (ZanyCode on GitHub). To only play, no login is needed: download'
-Write-Output 'SpeedSeatFlight-win64.zip from https://github.com/ZanyCode/SpeedSeat/releases. More: flightsim-unreal\README.md, "Assets".'
+Write-Output 'It needs a login for the asset server, from Tobi (ZanyCode on GitHub). To only play, no login is needed: start'
+Write-Output 'speedseat.exe from https://github.com/ZanyCode/SpeedSeat/releases and press Start Flight Simulator. More: flightsim-unreal\README.md, "Assets".'
 exit 1

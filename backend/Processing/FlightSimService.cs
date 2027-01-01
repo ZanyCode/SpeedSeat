@@ -1,24 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.SignalR;
-
-// Describes the flight simulator zip that belongs to this backend version (flightsim_package.json,
-// embedded at build time). The release workflow attaches exactly this file to every release.
-public class FlightSimPackage
-{
-    [JsonPropertyName("version")] public string Version { get; set; } = "";
-    [JsonPropertyName("file")] public string File { get; set; } = "";
-    [JsonPropertyName("size")] public long Size { get; set; }
-    [JsonPropertyName("unpackedSize")] public long UnpackedSize { get; set; }
-    [JsonPropertyName("sha256")] public string Sha256 { get; set; } = "";
-}
 
 public class FlightSimStatus
 {
@@ -34,16 +20,21 @@ public class FlightSimStatus
 
 // "Start Flight Simulator": starts SpeedSeat Flight and installs it first if necessary.
 //
-// The simulator is a ready-to-run zip attached to the same GitHub release as this exe. It is
-// installed per user (no admin rights) into %LOCALAPPDATA%\Programs\SpeedSeatFlight. The
-// player's settings live elsewhere (%LOCALAPPDATA%\SpeedSeatFlight\Saved) and are never touched.
-// An interrupted download is resumed; a new version is unpacked completely before it replaces
+// The simulator is attached to the same GitHub release as this exe, in several parts that consist
+// of small pieces (FlightSimParts.cs). Only pieces that the installed version does not contain are
+// downloaded. It is installed per user (no admin rights) into
+// %LOCALAPPDATA%\Programs\SpeedSeatFlight. The player's settings live elsewhere
+// (%LOCALAPPDATA%\SpeedSeatFlight\Saved) and are never touched.
+// An interrupted download is resumed; a new version is put together completely before it replaces
 // the old one, so there is always either the old or the new version, never half of one.
 public class FlightSimService
 {
     private const string ReleaseBaseUrl = "https://github.com/ZanyCode/SpeedSeat/releases";
     private const string GameExe = "SpeedSeatFlight-Win64-Shipping.exe";
     private const int MaxDownloadAttemptsWithoutProgress = 5;
+    // Unneeded data between two needed pieces is downloaded along if it is smaller than this:
+    // faster than a request of its own.
+    private const long MaxGap = 2_000_000;
     // Exits with an error this soon after the start are taken as "DirectX 12 does not work here".
     private static readonly TimeSpan StartupCrashWindow = TimeSpan.FromSeconds(60);
 
@@ -51,7 +42,7 @@ public class FlightSimService
     private readonly IHubContext<InfoHub> hub;
     private readonly FlightSimPackage? package;
     private readonly string root;
-    private readonly string packageUrl;
+    private readonly string baseUrl;
     private readonly SemaphoreSlim busy = new(1, 1);
     private readonly object statusLock = new();
 
@@ -65,23 +56,25 @@ public class FlightSimService
     }
 
     // For tests: own package description, install folder and download address.
-    internal FlightSimService(IFrontendLogger logger, IHubContext<InfoHub> hub, FlightSimPackage? package, string root, string? packageUrl)
+    internal FlightSimService(IFrontendLogger logger, IHubContext<InfoHub> hub, FlightSimPackage? package, string root, string? baseUrl)
     {
         this.logger = logger;
         this.hub = hub;
         this.package = package;
         this.root = root;
-        this.packageUrl = packageUrl
+        this.baseUrl = (baseUrl
             ?? Environment.GetEnvironmentVariable("SPEEDSEAT_FLIGHTSIM_URL")
-            ?? DefaultPackageUrl(package);
+            ?? DefaultBaseUrl()).TrimEnd('/');
     }
+
+    internal TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
 
     private string AppDir => Path.Combine(root, "app");
     private string OldDir => Path.Combine(root, "app.old");
     private string NewDir => Path.Combine(root, "app.new");
     private string MarkerFile => Path.Combine(root, "installed.json");
     private string DirectX11Marker => Path.Combine(root, "use-dx11");
-    private string PartFile => Path.Combine(root, $"{package!.Sha256}.part");
+    private string PartFile => Path.Combine(root, $"{package!.Index!.Sha256}.part");
 
     public FlightSimStatus GetStatus()
     {
@@ -145,15 +138,28 @@ public class FlightSimService
             throw new FlightSimException("This build of SpeedSeat does not include a flight simulator. Install the latest release.");
         }
 
-        if (installed && InstalledSha256() == package.Sha256)
+        if (installed && InstalledSha256() == package.Index!.Sha256)
             return;
 
         try
         {
             Directory.CreateDirectory(root);
-            CheckFreeSpace();
-            await Download();
-            await Install();
+            // Leftovers of other versions are of no use any more.
+            foreach (var file in Directory.GetFiles(root, "*.part").Where(f => f != PartFile))
+                File.Delete(file);
+
+            await PushState("downloading", "Downloading the flight simulator...", 0);
+            using var http = new HttpClient();
+            http.Timeout = TimeSpan.FromSeconds(60); // until the headers arrive; the body has its own timeout
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("SpeedSeat-FlightSim");
+
+            var index = await DownloadIndex(http);
+            var installedPieces = await FindInstalledPieces(index);
+            // In this order they lie in the part file.
+            var missing = index.Pieces.Where(p => !installedPieces.ContainsKey(p.Sha256)).OrderBy(p => p.Part).ThenBy(p => p.Offset).ToList();
+            CheckFreeSpace(missing);
+            await Download(http, index, missing);
+            await Install(index, installedPieces, missing);
         }
         catch (Exception e) when (installed && FindGameExe(AppDir) != null)
         {
@@ -162,128 +168,253 @@ public class FlightSimService
         }
     }
 
-    private void CheckFreeSpace()
+    private void CheckFreeSpace(List<FlightSimPiece> missing)
     {
         var alreadyDownloaded = File.Exists(PartFile) ? new FileInfo(PartFile).Length : 0;
-        var needed = package!.Size - alreadyDownloaded + package.UnpackedSize + 200_000_000;
+        var needed = Math.Max(0, missing.Sum(p => (long)p.Stored) - alreadyDownloaded) + package!.UnpackedSize + 200_000_000;
         var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root))!).AvailableFreeSpace;
         if (free < needed)
             throw new FlightSimException($"Not enough disk space for the flight simulator: {Gigabytes(needed)} GB needed, {Gigabytes(free)} GB free.");
     }
 
-    private async Task Download()
+    private async Task<FlightSimIndex> DownloadIndex(HttpClient http)
     {
-        // Leftovers of other versions are of no use any more.
-        foreach (var file in Directory.GetFiles(root, "*.part").Where(f => f != PartFile))
-            File.Delete(file);
+        byte[]? json = null;
+        await Retry(async () =>
+        {
+            var data = await http.GetByteArrayAsync($"{baseUrl}/{package!.Index!.File}");
+            if (FlightSimPieces.Hash(data) != package.Index.Sha256)
+                throw new IOException("The list of files is damaged.");
+            json = data;
+        }, () => 0);
+        return JsonSerializer.Deserialize<FlightSimIndex>(json!)!;
+    }
 
-        await PushState("downloading", "Downloading the flight simulator...", 0);
+    // Cuts the installed version into pieces again and returns where those lie that the new version
+    // needs. This works with every installed version and never trusts a file that was changed.
+    private async Task<Dictionary<string, (string File, long Offset)>> FindInstalledPieces(FlightSimIndex index)
+    {
+        var found = new Dictionary<string, (string, long)>();
+        if (!Directory.Exists(AppDir))
+            return found;
 
-        using var http = new HttpClient();
-        http.Timeout = TimeSpan.FromSeconds(60); // until the headers arrive; the body has its own timeout below
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SpeedSeat-FlightSim");
+        var needed = index.Pieces.Select(p => p.Sha256).ToHashSet();
+        var files = new DirectoryInfo(AppDir).GetFiles("*", SearchOption.AllDirectories);
+        var total = files.Sum(f => f.Length);
+        long done = 0;
+        foreach (var file in files)
+        {
+            try
+            {
+                using var stream = file.OpenRead();
+                foreach (var (offset, data) in FlightSimPieces.Split(stream))
+                {
+                    var hash = FlightSimPieces.Hash(data.Span);
+                    if (needed.Contains(hash))
+                        found.TryAdd(hash, (file.FullName, offset));
+                    done += data.Length;
+                    await PushProgress("downloading", "Checking what is new in the flight simulator...", done, total);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                logger.Log($"Flight simulator: {file.Name} can't be read and is downloaded again: {e.Message}");
+            }
+        }
+        return found;
+    }
 
+    private async Task Download(HttpClient http, FlightSimIndex index, List<FlightSimPiece> missing)
+    {
+        var total = missing.Sum(p => (long)p.Stored);
+        await using var file = new FileStream(PartFile, FileMode.OpenOrCreate, FileAccess.ReadWrite);
+        var remaining = new Queue<FlightSimPiece>(missing);
+        await SkipDownloaded(file, remaining);
+        logger.Log($"Flight simulator: {total / 1_000_000} MB are new, {file.Length / 1_000_000} MB of them already downloaded.");
+
+        await Retry(async () =>
+        {
+            while (remaining.Count > 0)
+                await DownloadRun(http, index, remaining, file, total);
+        }, () => file.Length);
+    }
+
+    // Continues an interrupted download: removes the pieces from the queue that are already in the
+    // file, and everything from the file after the last complete one.
+    private static async Task SkipDownloaded(FileStream file, Queue<FlightSimPiece> remaining)
+    {
+        long good = 0;
+        while (remaining.TryPeek(out var piece) && good + piece.Stored <= file.Length)
+        {
+            if (piece.Unpack(await ReadPiece(file, good, piece.Stored)) == null)
+                break;
+            good += piece.Stored;
+            remaining.Dequeue();
+        }
+        file.SetLength(good);
+        file.Position = good;
+    }
+
+    // Downloads the next pieces that lie close together in one part, with a single request.
+    private async Task DownloadRun(HttpClient http, FlightSimIndex index, Queue<FlightSimPiece> remaining, FileStream file, long total)
+    {
+        var first = remaining.Peek();
+        var count = 0;
+        var end = first.Offset;
+        foreach (var piece in remaining.TakeWhile(p => p.Part == first.Part && p.Offset - end <= MaxGap))
+        {
+            end = piece.Offset + piece.Stored;
+            count++;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/{index.Parts[first.Part]}");
+        request.Headers.Range = new RangeHeaderValue(first.Offset, end - 1);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        await using var body = await response.Content.ReadAsStreamAsync();
+        // A server that ignores the range sends the whole part.
+        var position = response.StatusCode == HttpStatusCode.PartialContent ? first.Offset : 0;
+
+        for (; count > 0; count--)
+        {
+            var piece = remaining.Peek();
+            while (position < piece.Offset)
+            {
+                var gap = new byte[Math.Min(piece.Offset - position, 1 << 20)];
+                await ReadFully(body, gap);
+                position += gap.Length;
+            }
+
+            var stored = new byte[piece.Stored];
+            await ReadFully(body, stored);
+            position += stored.Length;
+            if (piece.Unpack(stored) == null)
+                throw new IOException("A piece arrived damaged.");
+            var before = file.Length;
+            try
+            {
+                await file.WriteAsync(stored);
+                await file.FlushAsync();
+            }
+            catch
+            {
+                // Only complete pieces may stay, the next attempt appends.
+                file.SetLength(before);
+                file.Position = before;
+                throw;
+            }
+            remaining.Dequeue();
+            await PushProgress("downloading", $"Downloading the flight simulator ({file.Length / 1_000_000} of {total / 1_000_000} MB)", file.Length, total);
+        }
+    }
+
+    private static async Task ReadFully(Stream stream, byte[] buffer)
+    {
+        var done = 0;
+        while (done < buffer.Length)
+        {
+            using var stalled = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var read = await stream.ReadAsync(buffer.AsMemory(done), stalled.Token);
+            if (read == 0)
+                throw new IOException("The connection was closed early.");
+            done += read;
+        }
+    }
+
+    private static async Task<byte[]> ReadPiece(FileStream file, long offset, int size)
+    {
+        var data = new byte[size];
+        file.Position = offset;
+        await ReadFully(file, data);
+        return data;
+    }
+
+    // Repeats a download until it succeeds or several attempts in a row got nothing further.
+    private async Task Retry(Func<Task> download, Func<long> progress)
+    {
         var failures = 0;
         while (true)
         {
-            var before = File.Exists(PartFile) ? new FileInfo(PartFile).Length : 0;
-            if (before == package!.Size)
-                break;
-            if (before > package.Size)
-            {
-                File.Delete(PartFile);
-                before = 0;
-            }
-
+            var before = progress();
             try
             {
-                await DownloadRest(http, before);
-                failures = 0;
+                await download();
+                return;
             }
             catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
             {
                 if (IsDiskFull(e))
                     throw new FlightSimException("The disk is full. Free some space and press the button again, the download continues where it stopped.");
 
-                var after = File.Exists(PartFile) ? new FileInfo(PartFile).Length : 0;
-                failures = after > before ? 0 : failures + 1;
-                logger.Log($"Flight simulator: download interrupted at {after / 1_000_000} MB: {e.Message}");
+                failures = progress() > before ? 0 : failures + 1;
+                logger.Log($"Flight simulator: download interrupted at {progress() / 1_000_000} MB: {e.Message}");
                 if (e is HttpRequestException { StatusCode: HttpStatusCode.NotFound } || failures >= MaxDownloadAttemptsWithoutProgress)
                     throw new FlightSimException("Downloading the flight simulator failed. Check the internet connection and press the button again, the download continues where it stopped.");
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(RetryDelay);
             }
         }
-
-        await PushState("installing", "Checking the download...");
-        string hash;
-        await using (var file = File.OpenRead(PartFile))
-        using (var sha = SHA256.Create())
-            hash = Convert.ToHexString(await sha.ComputeHashAsync(file)).ToLowerInvariant();
-
-        if (hash != package.Sha256.ToLowerInvariant())
-        {
-            File.Delete(PartFile);
-            throw new FlightSimException("The downloaded flight simulator is damaged. Please press the button again.");
-        }
     }
 
-    private async Task DownloadRest(HttpClient http, long offset)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, packageUrl);
-        if (offset > 0)
-            request.Headers.Range = new RangeHeaderValue(offset, null);
-
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
-        // A server that ignores the range sends the whole file again.
-        var append = offset > 0 && response.StatusCode == HttpStatusCode.PartialContent;
-        var done = append ? offset : 0;
-
-        await using var src = await response.Content.ReadAsStreamAsync();
-        await using var dst = new FileStream(PartFile, append ? FileMode.Append : FileMode.Create, FileAccess.Write);
-        var buffer = new byte[1 << 20];
-        while (true)
-        {
-            using var stalled = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var read = await src.ReadAsync(buffer, stalled.Token);
-            if (read == 0)
-                break;
-            await dst.WriteAsync(buffer.AsMemory(0, read));
-            done += read;
-            await PushProgress("downloading", $"Downloading the flight simulator ({done / 1_000_000} of {package!.Size / 1_000_000} MB)", done, package.Size);
-        }
-
-        if (done < package!.Size)
-            throw new IOException("The connection was closed early.");
-    }
-
-    private async Task Install()
+    private async Task Install(FlightSimIndex index, Dictionary<string, (string File, long Offset)> installed, List<FlightSimPiece> missing)
     {
         await PushState("installing", "Installing the flight simulator...", 0);
         DeleteDirectory(NewDir);
         Directory.CreateDirectory(NewDir);
 
-        var target = Path.GetFullPath(NewDir) + Path.DirectorySeparatorChar;
-        using (var zip = ZipFile.OpenRead(PartFile))
+        var downloaded = new Dictionary<string, long>();
+        long position = 0;
+        foreach (var piece in missing)
         {
-            var total = zip.Entries.Sum(e => e.Length);
-            long done = 0;
-            foreach (var entry in zip.Entries)
+            downloaded[piece.Sha256] = position;
+            position += piece.Stored;
+        }
+
+        var target = Path.GetFullPath(NewDir) + Path.DirectorySeparatorChar;
+        long done = 0;
+        await using (var part = File.OpenRead(PartFile))
+        {
+            foreach (var file in index.Files)
             {
-                // Some Windows tools write backslashes into zips.
-                var name = entry.FullName.Replace('\\', '/');
-                var path = Path.GetFullPath(Path.Combine(target, name));
+                var path = Path.GetFullPath(Path.Combine(target, file.Path));
                 if (!path.StartsWith(target, StringComparison.OrdinalIgnoreCase))
                     throw new FlightSimException("The flight simulator package contains an invalid path.");
-                if (name.EndsWith('/'))
-                {
-                    Directory.CreateDirectory(path);
-                    continue;
-                }
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                entry.ExtractToFile(path, overwrite: true);
-                done += entry.Length;
-                await PushProgress("installing", "Installing the flight simulator...", done, total);
+
+                await using var output = File.Create(path);
+                FileStream? source = null;
+                try
+                {
+                    foreach (var piece in file.Pieces.Select(i => index.Pieces[i]))
+                    {
+                        byte[]? data;
+                        if (downloaded.TryGetValue(piece.Sha256, out var offset))
+                        {
+                            data = piece.Unpack(await ReadPiece(part, offset, piece.Stored));
+                        }
+                        else
+                        {
+                            var (sourceFile, sourceOffset) = installed[piece.Sha256];
+                            if (source?.Name != sourceFile)
+                            {
+                                source?.Dispose();
+                                source = File.OpenRead(sourceFile);
+                            }
+                            data = await ReadPiece(source, sourceOffset, piece.Size);
+                            if (FlightSimPieces.Hash(data) != piece.Sha256)
+                                data = null;
+                        }
+
+                        if (data == null)
+                            throw new FlightSimException("A file of the flight simulator changed during the installation. Please press the button again.");
+                        await output.WriteAsync(data);
+                        done += data.Length;
+                        await PushProgress("installing", "Installing the flight simulator...", done, package!.UnpackedSize);
+                    }
+                }
+                finally
+                {
+                    source?.Dispose();
+                }
             }
         }
 
@@ -412,7 +543,7 @@ public class FlightSimService
     {
         try
         {
-            return JsonSerializer.Deserialize<FlightSimPackage>(File.ReadAllText(MarkerFile))?.Sha256;
+            return JsonSerializer.Deserialize<FlightSimPackage>(File.ReadAllText(MarkerFile))?.Index?.Sha256;
         }
         catch
         {
@@ -447,13 +578,12 @@ public class FlightSimService
 
     // Releases download from their own release, so exe and simulator always match. Development
     // builds have no release and take the latest one.
-    private static string DefaultPackageUrl(FlightSimPackage? package)
+    private static string DefaultBaseUrl()
     {
         var version = Assembly.GetExecutingAssembly().GetName().Version;
-        var file = package?.File ?? "";
         return version == null || version <= new Version(0, 0, 0, 1)
-            ? $"{ReleaseBaseUrl}/latest/download/{file}"
-            : $"{ReleaseBaseUrl}/download/{version}/{file}";
+            ? $"{ReleaseBaseUrl}/latest/download"
+            : $"{ReleaseBaseUrl}/download/{version}";
     }
 
     private static FlightSimPackage? LoadEmbeddedPackage()
