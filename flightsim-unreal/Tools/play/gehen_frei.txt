@@ -1,0 +1,8 @@
+# walk through the village without a mission, for the frame times
+wait 4
+craft zufuss
+wait 3
+goto -2330 -1060 5 4 120
+goto -2230 -1290 5 4 120
+goto -2390 -960 5 4 120
+quit

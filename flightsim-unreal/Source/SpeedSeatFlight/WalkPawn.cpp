@@ -189,6 +189,7 @@ void ACessnaPawn::DriveWalk(float Dt)
 		float Sum = 0.f;
 		for (int32 m = 0; m < 2; ++m) for (int32 c = 0; c < 4; ++c) Sum += Zone[m][c] = Sc->SampleZone(m, c, U);
 		if (Sum > 7.9f) FMemory::Memzero(Zone);      // zone maps not loaded
+		if (Sc->InKeepOut(U)) Zone[1][0] = 0.f;      // the beach of the harbour lies in the zone of the mangroves, but is kept clear of them: sand, no swamp
 	}
 	const FGroundSample G = QueryWalkGround(Feet - FVector(0, 0, FWalkModel::StepUp));
 	const float Up = -float(Feet.Z);

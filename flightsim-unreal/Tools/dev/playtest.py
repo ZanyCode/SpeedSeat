@@ -26,6 +26,7 @@ def main():
     p.add_argument("--gfx", default="0")
     p.add_argument("--dx11", action="store_true")
     p.add_argument("--pkg")
+    p.add_argument("--alone", action="store_true", help="nothing else runs meanwhile: frame times that count")
     p.add_argument("--out", required=True)
     p.add_argument("--limit", default="1500")
     a = p.parse_args(argv)
@@ -33,9 +34,12 @@ def main():
         script = os.path.abspath(os.path.join(PLAY, name + ".txt"))
         out = os.path.abspath(os.path.join(a.out, name))
         os.makedirs(out, exist_ok=True)
-        cmd = [os.environ.get("SSF_PYTHON", "python"), os.path.join(HERE, "ssf.py"), "run", "--gfx", a.gfx, "--limit", a.limit] + (["--dx11"] if a.dx11 else []) + (["--pkg", a.pkg] if a.pkg else [])
+        cmd = [os.environ.get("SSF_PYTHON", "python"), os.path.join(HERE, "ssf.py"), "run", "--gfx", a.gfx, "--limit", a.limit] + (["--dx11"] if a.dx11 else []) + (["--pkg", a.pkg] if a.pkg else []) + (["--alone"] if a.alone else [])
         rc = subprocess.run(cmd + ["--", f"-playbot={script}", f"-playbotout={out}", "-nomenu", f"-hitchlog={os.path.join(out, 'hitches.txt')}"] + game).returncode
         log = os.path.join(HERE, "..", "..", "Saved", "Overhaul", f"run_{os.environ.get('SSF_AGENT', 'lead')}.log")
+        if a.pkg:      # the shipped game writes no log
+            print(f"==== {name}: exit {rc}", flush=True)
+            continue
         shutil.copy2(log, os.path.join(out, "game.log"))
         report(name, out, rc)
 

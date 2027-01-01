@@ -1,0 +1,36 @@
+# on foot over the beach of the harbour: onto the jetty with a jump, then into the sea beside it, swim out and back
+wait 4
+craft zufuss
+wait 3
+hold W
+wait 24
+shot vor_dem_steg
+key Space
+wait 3
+shot nach_sprung
+key Space
+wait 20
+shot auf_dem_steg
+release W
+place -2240 -1348 1.5 292
+wait 1
+shot strand
+hold W
+hold LeftShift
+wait 40
+shot draussen
+release W
+wait 4
+shot treibt
+release LeftShift
+hold S
+wait 45
+release S
+shot zurueck
+place -1200 -2600 1.5 40
+wait 3
+hold W
+wait 4
+shot im_sumpf
+release W
+quit

@@ -85,6 +85,7 @@ public:
 	static bool bLastBaked;
 	/** Zone weight 0..1 at a world position (cm). */
 	float SampleZone(int32 Map, int32 Channel, const FVector& PosUe) const;
+	bool InKeepOut(const FVector& PosUe) const;
 
 private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Components;
@@ -101,6 +102,5 @@ private:
 	void SaveBaked();
 	bool LoadBaked();
 	bool LoadZones();
-	bool InKeepOut(const FVector& PosUe) const;
 	static int32 FoliageQuality();
 };

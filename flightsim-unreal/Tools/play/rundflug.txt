@@ -1,0 +1,9 @@
+# along the coast and over the village to Isla Tormenta, for the frame times
+wait 6
+place -2600 -3600 200 30 air
+goto -2300 -1100 150 250 90
+goto -1200 300 250 300 90
+goto 1100 300 300 300 90
+goto 1500 6000 300 400 200
+goto 1100 11200 250 400 200
+quit
