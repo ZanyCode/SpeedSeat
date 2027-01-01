@@ -76,7 +76,7 @@ def make(name, fn, size, lod):
     fn(t)
     ob = t.mesh()
     FULL[name] = kit.triangles(ob) if lod == 0 else FULL.get(name) or _full(name, fn, size)
-    return t, kit.thin(ob, int(max((0, 500, 160)[lod], FULL[name] * (1, .25, .055)[lod]))) if lod else ob
+    return t, kit.thin(ob, int(max((0, 500, 320)[lod], FULL[name] * (1, .25, .055)[lod]))) if lod else ob
 
 
 def export(ob, path, hulls=()):

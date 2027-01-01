@@ -221,7 +221,10 @@ def decals():
     a = np.asarray(im, np.float32).copy()
     wide = lambda c, seed: np.tile(noise(c, seed, DH), (1, DW // DH))      # noqa: E731
     n1, n2 = wide(9, 91), wide(170, 92) * .6 + wide(420, 95) * .4
-    wear = np.clip((n1 * .42 + n2 * .75 - .80) / .07, 0, 1)                            # chipped and rubbed off
+    less = np.full((DH, DW), .845, np.float32)          # small writing is chipped less, it has to stay readable
+    for x, y, w, h in DECALS.values():
+        less[y:y + h, x:x + w] = .90 if h <= 80 else .87 if h <= 140 else .845
+    wear = np.clip((n1 * .42 + n2 * .75 - less) / .07, 0, 1)                            # chipped and rubbed off
     for q in ("dial", "gauges", "screen_radar", "panel", "map"):
         x, y, w, h = DECALS[q]
         wear[y:y + h, x:x + w] = 0

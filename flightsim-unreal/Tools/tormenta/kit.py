@@ -151,6 +151,7 @@ class T:
         self.prim, self.depth = 0, 0
         self.keep = False                        # True: parts are not dropped for being small
         self.decals = []
+        self.fix = True                          # parts built inside out are turned, open sheets get a back side (_outside)
         self.floor = True                        # the ground shades the model from below
 
     # ------------------------------------------------------------ frame: with t.at(x, y, z, yaw=...):
@@ -641,6 +642,7 @@ class T:
     def mesh(self, shade=True):
         """the finished Blender object"""
         F = self.F
+        twin = self._outside() if F and self.fix else len(F)
         bvh = BVHTree.FromPolygons([p for f in F for p in f[0]], _runs([len(f[0]) for f in F])) if F else None
         for o, X, Y, N, w, h, (u0, v0, u1, v1), bend, lift in self.decals:
             nx, ny = ((10, 6) if self.lod == 0 else (4, 2)) if bend else (1, 1)
@@ -687,19 +689,24 @@ class T:
         for i in good:
             q = []
             for p in F[i][0]:
-                k = (round(p.x * 5000), round(p.y * 5000), round(p.z * 5000))
+                k = (round(p.x * 5000), round(p.y * 5000), round(p.z * 5000), i >= twin)      # a back side is reduced by itself
                 if k not in index:
                     index[k] = len(verts)
                     verts.append(p)
                 q.append(index[k])
             faces.append(q)
-        ok = [len(set(q)) == len(q) for q in faces]
-        if not all(ok):
-            n, keep = 0, []
-            for q, g in zip(faces, ok):
-                keep += LN[n:n + len(q)] if g else []
+        if any(len(set(q)) != len(q) for q in faces):        # corners that fall together: the rest of the face stays
+            n, ln, gd, fc = 0, [], [], []
+            for i, q in zip(good, faces):
+                k = [c for c in range(len(q)) if q[c] not in q[:c]]
+                if len(k) > 2:
+                    f = F[i]
+                    F[i] = ([f[0][c] for c in k], [f[1][c] for c in k], *f[2:])
+                    ln += [LN[n + c] for c in k]
+                    gd.append(i)
+                    fc.append([q[c] for c in k])
                 n += len(q)
-            LN, good, faces = keep, [i for i, g in zip(good, ok) if g], [q for q, g in zip(faces, ok) if g]
+            LN, good, faces = ln, gd, fc
         me.from_pydata(verts, [], faces)
         UV = [me.uv_layers.new(name=n) for n in ("UVMap", "UVSlice", "UVCamo", "UVWear")]
         col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
@@ -733,6 +740,54 @@ class T:
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.collection.objects.link(ob)
         return ob
+
+    def _outside(self):
+        """Unreal draws only the front of a face. Looks at the model from many sides: parts of which only backs are seen are turned,
+        sheets seen from both sides get a second skin. Returns the number of faces before these"""
+        F = self.F
+        P = [p for f in F for p in f[0]]
+        bvh = BVHTree.FromPolygons(P, _runs([len(f[0]) for f in F]))
+        lo, hi = V([min(p[i] for p in P) for i in range(3)]), V([max(p[i] for p in P) for i in range(3)])
+        c, R = (lo + hi) / 2, (hi - lo).length / 2
+        nor = [_normal(f[0]) for f in F]
+        m, n = (26, 80) if self.lod else (38, 90)
+        st, seen = R / m, {}
+        for k in range(n):
+            z = (.0 if self.floor else -.9) + (.97 if self.floor else 1.87) * (k + .5) / n      # things on the ground are not seen from below
+            r = math.sqrt(max(0, 1 - z * z))
+            d = V((r * math.cos(k * 2.399963), r * math.sin(k * 2.399963), z))
+            u = d.orthogonal().normalized()
+            w = d.cross(u)
+            o = c + d * (R * 1.5)
+            for i in range(-m, m + 1):
+                for j in range(-m, m + 1):
+                    h = bvh.ray_cast(o + u * (i * st) + w * (j * st), -d)
+                    if h[0] is not None:
+                        q = seen.setdefault(h[2], [0, 0])
+                        a = nor[h[2]].dot(d)
+                        q[a < 0] += abs(a) > .02
+        spot = lambda f: tuple(sorted((round(p.x * 1000), round(p.y * 1000), round(p.z * 1000)) for p in f[0]))      # noqa: E731
+        at, part = {}, {}
+        for i, f in enumerate(F):
+            at[spot(f)] = at.get(spot(f), 0) + 1
+            part.setdefault(f[5], []).append(i)
+        N = len(F)
+        for idx in part.values():
+            idx = [i for i in idx if F[i][6] == 0]
+            s = [i for i in idx if i in seen and at[spot(F[i])] == 1]
+            front, back = sum(seen[i][0] for i in s), sum(seen[i][1] for i in s)
+            if back < 3:
+                continue
+            rev = lambda f: (f[0][::-1], f[1][::-1], *f[2:])      # noqa: E731
+            back_ = lambda f, n: ([p - n * .002 for p in f[0]][::-1], f[1][::-1], *f[2:])      # noqa: E731
+            if front < back * .04:
+                for i in idx:
+                    F[i] = rev(F[i])
+            else:                                 # the faces seen from behind and what touches them
+                hit = {i for i in s if seen[i][1]}
+                near = {(round(p.x * 500), round(p.y * 500), round(p.z * 500)) for i in hit for p in F[i][0]}
+                F += [back_(F[i], nor[i]) for i in idx if at[spot(F[i])] == 1 and (i in hit or any((round(p.x * 500), round(p.y * 500), round(p.z * 500)) in near for p in F[i][0]))]
+        return N
 
     def _shade(self, bvh, F, LN):
         """share of the sky each corner sees, by rays up to a quarter of the model's size"""
