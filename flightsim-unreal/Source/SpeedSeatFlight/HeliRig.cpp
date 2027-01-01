@@ -228,10 +228,12 @@ void UHeliRig::Animate(float Dt, const FHeliModel& M, const FHeliAim& Aim, bool 
 	for (int32 i = 0; i < 4; ++i)
 	{
 		UStaticMeshComponent* B = Parts[HBlade0 + i];
-		// not SetVisibility(false): their shadow goes on turning under the disc
+		// not SetVisibility(false): their shadow goes on turning under the disc, with its slow shimmer. At the real speed a blade throws it on the
+		// fuselage for one picture in three, and the instrument panel flashed to half its brightness; inside the cockpit there is none
+		B->SetCastShadow(!(bBlur && bCockpitView));
 		B->SetRenderInMainPass(!bBlur);
 		B->SetRenderInDepthPass(!bBlur);
-		B->SetRelativeRotation(FRotator(0.f, 90.f * i, 0.f).Quaternion() * FRotator(Flap, 0.f, 0.f).Quaternion());
+		B->SetRelativeRotation(FRotator(0.f, 90.f * i + (bBlur ? FMath::RadiansToDegrees(Spin - BlurSpin) : 0.f), 0.f).Quaternion() * FRotator(Flap, 0.f, 0.f).Quaternion());
 	}
 	Parts[HBlur]->SetVisibility(bBlur);
 	Parts[HBlur]->SetRelativeRotation(FRotator(0.f, -FMath::RadiansToDegrees(BlurSpin), 0.f));
