@@ -17,7 +17,7 @@ namespace CampHud
 	// the panel of the menu, as in FlightMenu.cpp
 	constexpr float CampX = 88.f, CampW = 636.f, CampTop = 262.f;
 
-	/** Everybody has a colour and a letter. */
+	/** Everybody has a colour. */
 	FLinearColor CampColor(ECampWho W)
 	{
 		switch (W)
@@ -30,10 +30,60 @@ namespace CampHud
 		default: return FLinearColor(0.60f, 0.62f, 0.66f);
 		}
 	}
-	const TCHAR* CampLetter(ECampWho W)
+	/** A face in a circle of 33 at O, drawn from plain shapes; Mouth 0..1 open. */
+	void CampFace(FCanvasPen& Pen, ECampWho Who, const FVector2D& O, float Mouth, float S)
 	{
-		static const TCHAR* const L[] = { TEXT("O"), TEXT("G"), TEXT("B"), TEXT("Ö"), TEXT("P"), TEXT("K") };
-		return W == ECampWho::Ole ? TEXT("Ole") : W == ECampWho::Gerda ? TEXT("Kjau") : L[int32(W)];
+		const FLinearColor Skin(0.78f, 0.42f, 0.24f), Ink2(0.015f, 0.012f, 0.012f), Grey(0.62f, 0.63f, 0.68f), Snow(0.92f, 0.92f, 0.90f), Gold(0.90f, 0.50f, 0.04f);
+		auto Dot = [&](float X, float Y, float R, const FLinearColor& C) { Pen.Disk((O + FVector2D(X, Y)) * S, R * S, C); };
+		auto Bar = [&](float X, float Y, float W, float H, float R, const FLinearColor& C) { Pen.RoundBox((O.X + X) * S, (O.Y + Y) * S, W * S, H * S, R * S, C); };
+		if (Who == ECampWho::Gerda)
+		{
+			// a gull, and not amused
+			Dot(0, 3, 21, Snow);
+			for (const float X : { -8.f, 8.f }) { Dot(X, -3, 4.5f, Ink2); Bar(X - 7, -12, 14, 5, 1, Grey); }
+			const float Open = 5.f * Mouth;
+			Pen.Tri((O + FVector2D(-9, 6)) * S, (O + FVector2D(9, 6)) * S, (O + FVector2D(0, 17)) * S, Gold);
+			if (Open > 0.5f) Pen.Tri((O + FVector2D(-6, 9 + Open)) * S, (O + FVector2D(6, 9 + Open)) * S, (O + FVector2D(0, 18 + Open)) * S, Gold * 0.6f);
+			return;
+		}
+		if (Who == ECampWho::Oma) { Dot(0, -21, 10, Grey); Dot(0, -3, 22, Grey); }          // bun and hair
+		if (Who == ECampWho::Pauli) Dot(0, -2, 20, FLinearColor(0.35f, 0.10f, 0.02f));
+		Dot(0, 3, 19, Skin);
+		for (const float X : { -7.f, 7.f }) Dot(X, 0, 2.8f, Ink2);
+		if (Who != ECampWho::General) Bar(-5, 11 - Mouth * 1.5f, 10, 2.5f + Mouth * 6.f, 1.2f, FLinearColor(0.25f, 0.02f, 0.02f));
+		switch (Who)
+		{
+		case ECampWho::Oma:
+			Bar(-14, -14, 28, 6, 3, Grey);
+			for (const float X : { -7.f, 7.f }) Pen.Arc((O + FVector2D(X, 0)) * S, 6.5f * S, 2.f * S, 0.f, 360.f, Ink2, Ink2);
+			break;
+		case ECampWho::General:
+			Bar(-6, 13, 12, 2.f + Mouth * 5.f, 1, FLinearColor(0.25f, 0.02f, 0.02f));
+			Bar(-15, 6, 15, 7, 3, Snow);                                                     // the moustache
+			Bar(0, 6, 15, 7, 3, Snow);
+			Bar(-22, -26, 44, 14, 6, FLinearColor(0.10f, 0.14f, 0.05f));
+			Bar(-18, -14, 36, 5, 2, Ink2);
+			Dot(0, -19, 4, Gold);
+			Pen.Line((O + FVector2D(-12, -7)) * S, (O + FVector2D(-3, -4)) * S, Snow, 3.f * S);
+			Pen.Line((O + FVector2D(12, -7)) * S, (O + FVector2D(3, -4)) * S, Snow, 3.f * S);
+			break;
+		case ECampWho::Blitz:
+			Bar(-20, -20, 40, 15, 8, Snow);                                                  // helmet and sun glasses
+			Pen.Tri((O + FVector2D(3, -20)) * S, (O + FVector2D(-5, -12)) * S, (O + FVector2D(1, -12)) * S, Gold);
+			Pen.Tri((O + FVector2D(-3, -5)) * S, (O + FVector2D(5, -13)) * S, (O + FVector2D(-1, -13)) * S, Gold);
+			Bar(-15, -5, 30, 9, 4, Ink2);
+			break;
+		case ECampWho::Ole:
+			for (const float X : { -11.f, 0.f, 11.f }) Dot(X, -21, 8.5f, Snow);
+			Bar(-14, -20, 28, 10, 1, Snow);
+			break;
+		case ECampWho::Pauli:
+			Pen.Arc(O * S, 21.f * S, 4.f * S, -90.f, 90.f, Ink2, Ink2);                      // ear phones
+			Bar(-25, -5, 8, 14, 3, Ink2);
+			Bar(17, -5, 8, 14, 3, Ink2);
+			break;
+		default: break;
+		}
 	}
 	FString CampFar(double M) { return M < 950.0 ? FString::Printf(TEXT("%.0f m"), M) : FString::Printf(TEXT("%.1f km"), M * 0.001).Replace(TEXT("."), TEXT(",")); }
 	FString CampClock(float S) { const int32 N = FMath::Max(FMath::CeilToInt32(S), 0); return FString::Printf(TEXT("%d:%02d"), N / 60, N % 60); }
@@ -169,16 +219,15 @@ void AFlightHUD::DrawCampaign(ACessnaPawn* P)
 	// ---- what is said
 	if (G.bLine && D->IsOn())
 	{
-		const float W = 860.f, H = 104.f, X = Cx - W * 0.5f, Y = FullH - 246.f, In = FMath::Min(G.LineAge * 6.f, 1.f);
+		const float W = 860.f, H = 104.f, X = Cx - W * 0.5f, Y = FullH - 262.f, In = FMath::Min(G.LineAge * 6.f, 1.f);
 		const FLinearColor C = CampColor(G.Line.Who);
 		Panel(X, Y + (1.f - In) * 14.f, W, H, 0.86f * In);
 		Take(X, Y, W, H);
 		const float Speak = G.LineAge < 1.4f ? 2.5f * FMath::Abs(FMath::Sin(Now * 16.f)) : 0.f;      // the face moves while the voice is heard
 		Pen.Disk(FVector2D(X + 54.f, Y + H * 0.5f) * Scale, (36.f + Speak) * Scale, White);
-		Pen.Disk(FVector2D(X + 54.f, Y + H * 0.5f) * Scale, (33.f + Speak) * Scale, C);
+		Pen.Disk(FVector2D(X + 54.f, Y + H * 0.5f) * Scale, 33.f * Scale, C);
+		CampFace(Pen, G.Line.Who, FVector2D(X + 54.f, Y + H * 0.5f), Speak / 2.5f, Scale);
 		Pen.Flush(Canvas);
-		const FString Letter = CampLetter(G.Line.Who);
-		Label(Letter, X + 54.f, Y + H * 0.5f, Letter.Len() > 3 ? 20.f : Letter.Len() > 1 ? 24.f : 36.f, White, true, 0.5f);
 		Label(CampWhoName(G.Line.Who), X + 108.f, Y + 24.f, 19.f, FMath::Lerp(C, White, 0.55f), true);
 		Wrap(G.Line.Text, X + 108.f, Y + 51.f, W - 134.f, 22.f, White, 29.f);
 	}

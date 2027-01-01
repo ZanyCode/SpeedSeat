@@ -250,6 +250,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |
 | `Source/SpeedSeatFlight/JetModel.*`, `JetSeatCues.h`, `JetSound.*`, `EurofighterRig.*`, `PlayerModel.h` | Eurofighter: fly-by-wire flight model, seat limits, sound, 3D model and cockpit displays; `PlayerModel` switches between the aircraft (desk tests: `Tools/jet_desk`) |
 | `Source/SpeedSeatFlight/JeepModel.*`, `JeepRig.*`, `JeepSound.*` | jeep: driving model on four sprung wheels, 3D model, sound (desk tests: `Tools/jeep_desk`) |
+| `Source/SpeedSeatFlight/Campaign*` | the campaign "Omas Stuhl", eight missions: story, rules, displays (`Tools/dev/CAMPAIGN.md`; tests without Unreal: `Tools/headless/run_campaign_tests.sh`) |
 | `Source/SpeedSeatFlight/WalkModel.*`, `WalkPawn.cpp`, `WalkSound.*` | the person on foot: movement, ground, start, getting out and in, footsteps (desk tests: `Tools/walk_desk`, checks in `WalkScenarios.h`) |
 | `Source/SpeedSeatFlight/JeepCourseShape.h`, `JeepCourse.*`, `JeepCourseBake.h` | shape of the course, the actor that lays it over the landscape, and its finished meshes as files |
 | `Source/SpeedSeatFlight/JeepCourseLook.h` | what is only seen of the course, never felt: small relief, apron, grass (also used by `Tools/make_course_textures.py`) |

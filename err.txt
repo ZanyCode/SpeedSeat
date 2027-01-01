@@ -1,0 +1,157 @@
+In file included from inc/mock.h:1,
+                 from <command-line>:
+/tmp/mock/mock.h:21: warning: "UE_SMALL_NUMBER" redefined
+   21 | #define UE_SMALL_NUMBER 1e-8f
+      | 
+In file included from /tmp/mock/mock.h:2:
+/tmp/mock/Core.h:28: note: this is the location of the previous definition
+   28 | #define UE_SMALL_NUMBER SMALL_NUMBER
+      | 
+In file included from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h:6,
+                 from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CampaignPawn.cpp:2:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightObstacles.h:42:16: error: 'FCollisionObjectQueryParams' does not name a type; did you mean 'FCollisionQueryParams'?
+   42 |         static FCollisionObjectQueryParams Solid();
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                FCollisionQueryParams
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightObstacles.h:56:24: error: 'FVector3f' does not name a type; did you mean 'FVector4f'?
+   56 |         struct FTree { FVector3f Loc; FQuat4f Rot; float Scale; int32 Shape; int32 Limbs; };   // UE axes, cm
+      |                        ^~~~~~~~~
+      |                        FVector4f
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightObstacles.h:56:39: error: 'FQuat4f' does not name a type; did you mean 'FQuat'?
+   56 |         struct FTree { FVector3f Loc; FQuat4f Rot; float Scale; int32 Shape; int32 Limbs; };   // UE axes, cm
+      |                                       ^~~~~~~
+      |                                       FQuat
+In file included from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h:7:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:52:61: error: 'FKey' does not name a type
+   52 |         void Update(float Dt, const TFunctionRef<bool(const FKey&)>& IsKeyDown);
+      |                                                             ^~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:62:22: error: 'FKey' was not declared in this scope
+   62 |         const TArray<FKey> KeysOf(FName Action) const;
+      |                      ^~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:62:26: error: template argument 1 is invalid
+   62 |         const TArray<FKey> KeysOf(FName Action) const;
+      |                          ^
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:89:44: error: 'FKey' does not name a type
+   89 |         void AssignKey(FName Action, const FKey& Key);
+      |                                            ^~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:138:17: error: 'FKey' does not name a type
+  138 |                 FKey Key;
+      |                 ^~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:170:68: error: 'FKey' does not name a type
+  170 |         void UpdateCapture(float Dt, const TFunctionRef<bool(const FKey&)>& IsKeyDown);
+      |                                                                    ^~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:177:49: error: 'FKey' was not declared in this scope
+  177 |         void WriteKeys(const TMap<FName, TArray<FKey>>& Changes);
+      |                                                 ^~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:177:49: error: template argument 1 is invalid
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:177:53: error: template argument 2 is invalid
+  177 |         void WriteKeys(const TMap<FName, TArray<FKey>>& Changes);
+      |                                                     ^~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:125:35: error: 'TNumericLimits' was not declared in this scope
+  125 |                 float LastValue = TNumericLimits<float>::Max();
+      |                                   ^~~~~~~~~~~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightControls.h:125:50: error: expected primary-expression before 'float'
+  125 |                 float LastValue = TNumericLimits<float>::Max();
+      |                                                  ^~~~~
+In file included from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h:8:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/SpeedSeatTelemetry.h:55:9: error: 'FRunnableThread' does not name a type
+   55 |         FRunnableThread* SenderThread = nullptr;
+      |         ^~~~~~~~~~~~~~~
+In file included from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNet.h:3,
+                 from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h:9:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In member function 'FQuat FNetState::Attitude() const':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:45:79: error: 'struct FQuat' has no member named 'GetNormalized'; did you mean 'Normalize'?
+   45 |         FQuat Attitude() const { return FQuat(Att[0], Att[1], Att[2], Att[3]).GetNormalized(); }
+      |                                                                               ^~~~~~~~~~~~~
+      |                                                                               Normalize
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In member function 'bool FNetState::IsSane() const':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:54:17: error: 'FMemory' has not been declared
+   54 |                 FMemory::Memcpy(&S, this, sizeof(S));
+      |                 ^~~~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In lambda function:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:55:88: error: 'FMemory' has not been declared
+   55 |                 auto Copy = [&Ok](const void* From, int32 N, float Max) { float F[24]; FMemory::Memcpy(F, From, N * sizeof(float)); return Ok(F, N, Max); };
+      |                                                                                        ^~~~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: At global scope:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:62:38: error: expected primary-expression before ',' token
+   62 | static_assert(STRUCT_OFFSET(FNetState, Seq) == FNetState::HeadSize, "the head must stay the same in every version");
+      |                                      ^
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:62:40: error: 'Seq' was not declared in this scope
+   62 | static_assert(STRUCT_OFFSET(FNetState, Seq) == FNetState::HeadSize, "the head must stay the same in every version");
+      |                                        ^~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:62:15: error: 'STRUCT_OFFSET' was not declared in this scope
+   62 | static_assert(STRUCT_OFFSET(FNetState, Seq) == FNetState::HeadSize, "the head must stay the same in every version");
+      |               ^~~~~~~~~~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In member function 'bool FNetMotion::Push(const FNetState&, double)':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:92:46: error: 'struct FQuat' has no member named 'GetNormalized'; did you mean 'Normalize'?
+   92 |                 AttErr = (Q0 * Q1.Inverse()).GetNormalized();
+      |                                              ^~~~~~~~~~~~~
+      |                                              Normalize
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In member function 'void FNetMotion::Sample(double, float, FVector&, FQuat&, bool&)':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:107:33: error: 'Slerp' is not a member of 'FQuat'
+  107 |                 AttErr = FQuat::Slerp(FQuat::Identity, AttErr, K);
+      |                                 ^~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In member function 'void FNetMotion::Predict(double, FVector&, FQuat&) const':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:126:94: error: 'struct FQuat' has no member named 'GetNormalized'; did you mean 'Normalize'?
+  126 |                 if (Rate > 1e-4) Att = (Att * FQuat(W / Rate, Rate * FMath::Min(Age, 0.15))).GetNormalized();
+      |                                                                                              ^~~~~~~~~~~~~
+      |                                                                                              Normalize
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h: In member function 'void FNetMotion::Shown(double, FVector&, FQuat&) const':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/FlightNetState.h:132:38: error: 'struct FQuat' has no member named 'GetNormalized'; did you mean 'Normalize'?
+  132 |                 Att = (AttErr * Att).GetNormalized();
+      |                                      ^~~~~~~~~~~~~
+      |                                      Normalize
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h: At global scope:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h:381:39: error: no matching function for call to 'FVector::FVector(double)'
+  381 |         FVector ToyStood = FVector(1e9);                        // cm: where the model plane last stood still, the grass is cut there
+      |                                       ^
+/tmp/mock/Core.h:123:9: note: candidate: 'FVector::FVector(double, double, double)'
+  123 |         FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {}
+      |         ^~~~~~~
+/tmp/mock/Core.h:123:9: note:   candidate expects 3 arguments, 1 provided
+/tmp/mock/Core.h:122:9: note: candidate: 'constexpr FVector::FVector()'
+  122 |         FVector() = default;
+      |         ^~~~~~~
+/tmp/mock/Core.h:122:9: note:   candidate expects 0 arguments, 1 provided
+/tmp/mock/Core.h:119:8: note: candidate: 'constexpr FVector::FVector(const FVector&)'
+  119 | struct FVector
+      |        ^~~~~~~
+/tmp/mock/Core.h:119:8: note:   no known conversion for argument 1 from 'double' to 'const FVector&'
+/tmp/mock/Core.h:119:8: note: candidate: 'constexpr FVector::FVector(FVector&&)'
+/tmp/mock/Core.h:119:8: note:   no known conversion for argument 1 from 'double' to 'FVector&&'
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h: In member function 'const FPlayerModel* ACessnaPawn::ParkedVehicle() const':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaPawn.h:386:67: error: 'TUniquePtr<FPlayerModel>' {aka 'const class std::unique_ptr<FPlayerModel, std::default_delete<FPlayerModel> >'} has no member named 'Get'; did you mean 'get'?
+  386 |         const FPlayerModel* ParkedVehicle() const { return Parked.Get(); }
+      |                                                                   ^~~
+      |                                                                   get
+In file included from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CampaignPawn.cpp:3:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaDamage.h: In member function 'UStaticMeshComponent* UCessnaDamageRig::PropellerNow() const':
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CessnaDamage.h:31:99: error: 'class UStaticMeshComponent' has no member named 'GetStaticMesh'; did you mean 'SetStaticMesh'?
+   31 |         UStaticMeshComponent* PropellerNow() const { return bShown && bPropBent && PropellerBent->GetStaticMesh() ? PropellerBent : Propeller; }
+      |                                                                                                   ^~~~~~~~~~~~~
+      |                                                                                                   SetStaticMesh
+In file included from /home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/CampaignPawn.cpp:4:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/ToyRig.h: At global scope:
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/ToyRig.h:57:38: error: 'MAX_int32' was not declared in this scope
+   57 |         FIntPoint CardAt = FIntPoint(MAX_int32, MAX_int32);
+      |                                      ^~~~~~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/ToyRig.h:57:49: error: 'MAX_int32' was not declared in this scope
+   57 |         FIntPoint CardAt = FIntPoint(MAX_int32, MAX_int32);
+      |                                                 ^~~~~~~~~
+/home/user/speedseat/flightsim-unreal/Source/SpeedSeatFlight/ToyRig.h:64:38: error: no matching function for call to 'FVector::FVector(double)'
+   64 |         FVector EarthAt = FVector(1e9);
+      |                                      ^
+/tmp/mock/Core.h:123:9: note: candidate: 'FVector::FVector(double, double, double)'
+  123 |         FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {}
+      |         ^~~~~~~
+/tmp/mock/Core.h:123:9: note:   candidate expects 3 arguments, 1 provided
+/tmp/mock/Core.h:122:9: note: candidate: 'constexpr FVector::FVector()'
+  122 |         FVector() = default;
+      |         ^~~~~~~
+/tmp/mock/Core.h:122:9: note:   candidate expects 0 arguments, 1 provided
+/tmp/mock/Core.h:119:8: note: candidate: 'constexpr FVector::FVector(const FVector&)'
+  119 | struct FVector
+      |        ^~~~~~~
+/tmp/mock/Core.h:119:8: note:   no known conversion for argument 1 from 'double' to 'const FVector&'
+/tmp/mock/Core.h:119:8: note: candidate: 'constexpr FVector::FVector(FVector&&)'
+/tmp/mock/Core.h:119:8: note:   no known conversion for argument 1 from 'double' to 'FVector&&'

@@ -1,4 +1,5 @@
 #include "FlightHUD.h"
+#include "CampaignDirector.h"
 #include "CanvasPen.h"
 #include "CessnaPawn.h"
 #include "ControlRows.h"
@@ -577,7 +578,8 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		Pen.Flush(Canvas);
 		Label(S, FullW * 0.5f, Y, 30, White, true, 0.5f, 0.f, 2.f);
 	}
-	if (M.bCrashed)
+	const UCampaignDirector* Camp = UCampaignDirector::Get(this);
+	if (M.bCrashed && !(Camp && Camp->IsOn()))      // a mission says it itself
 	{
 		Panel(FullW * 0.5f - 260, FullH * 0.42f, 520, 112, 0.88f);
 		Fit(M.CrashReason, FullW * 0.5f, FullH * 0.42f + 38, 480, 32, Warn, true, 0.5f);

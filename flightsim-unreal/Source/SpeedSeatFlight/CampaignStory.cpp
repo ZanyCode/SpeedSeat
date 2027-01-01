@@ -44,13 +44,13 @@ namespace CampStory      // named: Unreal compiles several files as one
 			.Each(Oma, TEXT("Immer weiter nach Osten. Da ist doch nur noch Wasser … und Isla Tormenta."))
 			.Each(Oma, TEXT("Isla Tormenta! General Gewitter! Der hat schon im Kindergarten fremde Sachen genommen."))
 			.Hint(Oma, TEXT("Die Ringe zeigen dir, wo die nächsten Bohnen liegen."));
-		M.Step(TEXT("bunker"), TEXT("Fotografiere den U-Boot-Bunker: Nase darauf richten")).To(G::Photo, P::SubPen, 2600.f, 1.5f)
+		M.Step(TEXT("bunker"), TEXT("Fotografiere den U-Boot-Bunker")).To(G::Photo, P::SubPen, 2600.f, 1.5f)
 			.Begin(ECraft::Cessna, P::Harbour, 90.f, 260.f, 3200.f)
 			.Says(Oma, TEXT("Da liegt sie. Keine Angst, es ist zwölf Uhr. Mittags schießt dort niemand, das ist die Hausordnung."))
 			.Says(Oma, TEXT("Halte die Nase auf den U-Boot-Bunker, am Nordufer der Lagune. Ich habe eine Kamera ins Flugzeug geklebt."))
 			.Ends(Oma, TEXT("Hab ich. Ein U-Boot mit Sonnenschirm. Nun gut."))
 			.Hint(Oma, TEXT("Näher heran und dann geradeaus darauf zu. Die Kamera klebt am Motor, sie sieht nur nach vorn."));
-		M.Step(TEXT("radar"), TEXT("Fotografiere die Radarkuppel auf dem Berg")).To(G::Photo, P::Radar, 2200.f, 1.5f)
+		M.Step(TEXT("radar"), TEXT("Fotografiere die Radarkuppel")).To(G::Photo, P::Radar, 2200.f, 1.5f)
 			.Says(Oma, TEXT("Jetzt die Kuppel auf dem Berg. Damit sehen sie jeden, der höher fliegt als eine Möwe."))
 			.Ends(Pauli, TEXT("Hier Gefreiter Pauli, Radar. Unbekanntes Flugzeug, bitte … ach nein, das ist wieder eine Möwe. Mahlzeit."))
 			.Ends(Oma, TEXT("Eine Möwe! Merk dir das, das können wir noch brauchen."));
@@ -73,7 +73,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Brief = TEXT("Jeden Morgen landet auf Isla Tormenta das Bohnenflugzeug. Heute sitzt jemand anderes darin. Liefere die Bohnen ab, finde heraus, was mit Omas Stuhl geschieht, und sei weg, bevor es jemand merkt.");
 		M.Craft = ECraft::Cessna;
 		M.Hour = 8.5f;
-		M.ParTime = 660.f;
+		M.ParTime = 840.f;
 		M.Bonus = ECampBonus::Visit;
 		M.BonusText = TEXT("Schau beim Fußball zu");
 		M.BonusPlace = P::Pitch;
@@ -101,7 +101,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 			.Ends(Oma, TEXT("Der Mann hat das Komma übersehen. Kind, der baut einen Stuhl so hoch wie ein Haus!"))
 			.Ends(General, TEXT("ACHTUNG, ACHTUNG! Hier spricht General Gewitter! Wer hat meinen Kaffee umgestellt?"))
 			.Hint(Oma, TEXT("Das Stabsgebäude steht im Lager. An der Tür steht: Kommandant, bitte klopfen. Klopf nicht."));
-		M.Step(TEXT("zurueck"), TEXT("Zurück zum Flugzeug, bevor er fertig gezählt hat")).To(G::GetIn).Again(ECraft::Walker, P::Office, 90.f).Plane(P::Runway).Within(240.f, TEXT("Der General hat bis hundert gezählt. Mit Wiederholungen, aber er hat es geschafft."))
+		M.Step(TEXT("zurueck"), TEXT("Schnell zurück zum Flugzeug!")).To(G::GetIn).Again(ECraft::Walker, P::Office, 90.f).Plane(P::Runway).Within(240.f, TEXT("Der General hat bis hundert gezählt. Mit Wiederholungen, aber er hat es geschafft."))
 			.Says(General, TEXT("Ich zähle jetzt bis hundert, und dann ist Alarm! Eins. Zwei. Drei. Fünf. Blitz, was kommt nach fünf?"))
 			.Says(Blitz, TEXT("Sechs, Herr General. Und davor die Vier."))
 			.Says(General, TEXT("Dann fange ich noch einmal von vorn an!"))
@@ -237,7 +237,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Bonus = ECampBonus::FirstTry;
 		M.BonusText = TEXT("Beim ersten Versuch");
 
-		M.Step(TEXT("fahrt"), TEXT("Fahr zum U-Boot-Bunker, bevor es ausläuft")).To(G::Route).Begin(ECraft::Jeep, P::MotorPool, 270.f)
+		M.Step(TEXT("fahrt"), TEXT("Fahr zum U-Boot-Bunker")).To(G::Route).Begin(ECraft::Jeep, P::MotorPool, 270.f)
 			// along the road to the bunker, then across country over the hill to the cliff above the submarine
 			.Via(P::Island, -338, 418, 22, 45).Via(P::Island, -190, 470, 19, 45).Via(P::Island, -70, 521, 30, 45).Via(P::Island, 50, 520, 41, 45)
 			.Via(P::Island, 170, 486, 54, 45).Via(P::Island, 300, 395, 59, 45).Via(P::Island, 400, 300, 60, 45).Via(P::Island, 500, 180, 46, 45)
@@ -279,7 +279,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Bonus = ECampBonus::FirstTry;
 		M.BonusText = TEXT("Beim ersten Countdown");
 
-		M.Step(TEXT("schacht"), TEXT("Flieg in den Schacht und triff den roten Knopf")).To(G::Touch, P::SiloButton, 4.5f).Begin(ECraft::Toy, P::SiloRim)
+		M.Step(TEXT("schacht"), TEXT("Flieg im Schacht auf den Knopf")).To(G::Touch, P::SiloButton, 4.5f).Begin(ECraft::Toy, P::SiloRim)
 			.Within(240.f, TEXT("Die Rakete ist weg. Gerda hat vorher noch ihr Nest eingepackt und ist sehr verärgert."))
 			.Says(General, TEXT("Zweihundertvierzig … zweihundertneununddreißig … diesmal habe ich geübt, Blitz!"))
 			.Says(Gerda, TEXT("Kjau! Kjau kjau!"))

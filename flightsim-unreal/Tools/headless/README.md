@@ -18,6 +18,10 @@ Rules that keep this working:
 - If the flight model needs another engine helper, add it to `ue_shim/CoreMinimal.h` with UE semantics.
 - The Unreal run stays the reference before a release; the headless run is for fast iteration and CI.
 
+## Campaign
+`./run_campaign_tests.sh [prefix]` lets a computer player win all eight missions of "Omas Stuhl" at the real places and lose every step once
+(`CampaignTests.cpp`, `../dev/CAMPAIGN.md`). GitHub runs it on every push that touches `Campaign*`.
+
 ## All vehicles on Windows
 `python Tools/physics_desk/run.py` builds and runs every check that needs no engine with Visual Studio's compiler (about 30 s): Cessna, Eurofighter,
 model plane, jeep, person, the flight and damage tests above, and `PhysicsScenarios.h`: published numbers, equal behaviour at 30, 40, 60 and 144 fps,
