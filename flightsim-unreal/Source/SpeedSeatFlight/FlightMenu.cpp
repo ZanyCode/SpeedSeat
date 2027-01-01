@@ -3,6 +3,7 @@
 // Only the page with all keys (F1) takes the whole width.
 
 #include "FlightHUD.h"
+#include "Containers/Ticker.h"
 #include "CanvasPen.h"
 #include "CessnaPawn.h"
 #include "ControlRows.h"
@@ -1017,7 +1018,9 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 		Pen.RoundFrame((I->Pos.X - 4) * Scale, (I->Pos.Y - 4) * Scale, (I->Size.X + 8) * Scale, (I->Size.Y + 8) * Scale, 11.f * Scale, 2.5f * Scale, Fade(White, Pulse), Fade(White, Pulse));
 		Pen.Flush(Canvas);
 	}
-	if (!Go.IsNone()) NotifyHitBoxClick(Go);
+	// Not here: this runs while the picture is drawn, and another graphics preset throws the canvas away that Unreal goes on to draw on (crash).
+	// The core ticker runs after the frame, also while the game is paused.
+	if (!Go.IsNone()) FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this, Go](float) { NotifyHitBoxClick(Go); return false; }));
 }
 
 bool AFlightHUD::MenuBack()
