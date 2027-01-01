@@ -168,6 +168,7 @@ def scene(res=(960, 540), samples=16, sun=(44, 72)):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device, sc.cycles.samples, sc.cycles.use_denoising = "CPU", samples, True
+    sc.render.threads_mode, sc.render.threads = "FIXED", max(2, (os.cpu_count() or 4) // 2)
     sc.cycles.max_bounces, sc.cycles.transparent_max_bounces = 5, 12
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.image_settings.file_format = "JPEG"

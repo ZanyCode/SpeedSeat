@@ -20,7 +20,8 @@ SLICES = [("paint", 1.6), ("steel", 1.2), ("rust", 1.5), ("rubber", 0.6), ("canv
 INDEX = {s[0]: i for i, s in enumerate(SLICES)}
 TILE = {s[0]: s[1] for s in SLICES}
 CAMO_M = 9.0                                           # metres of one tile of the camouflage
-DW, DH = 2048, 2048
+DW, DH = 4096, 2048                                    # left half: _TEXT; right half: a strip of 2048 x 256 for each area in AREAS
+AREAS = ("wheeled", "tracked", "lorry", "camp", "yard", "field", "odds", "campaign")
 
 # ------------------------------------------------------------------ markings: name -> (x, y, w, h) in pixels of T_Decals
 DECALS = {}
@@ -50,9 +51,41 @@ for _h, _row in _TEXT:
     for _e in _row:
         DECALS[_e[0]] = (_x, _y, _e[1], _h)
         _x += _e[1]
-    assert _x <= DW, (_row[0][0], _x)
+    assert _x <= 2048, (_row[0][0], _x)
     _y += _h
 assert _y <= DH, _y
+
+
+def _own():
+    """markings of the areas: markings_<area>.py with ROWS like _TEXT (at most 256 px high in all, 2048 wide) and, if it wants to draw pictures,
+    draw(d, name, x, y, w, h, font) for texts that begin with @"""
+    import importlib
+    out = []
+    for i, a in enumerate(AREAS):
+        if not os.path.exists(os.path.join(HERE, f"markings_{a}.py")):
+            continue
+        try:
+            m = importlib.import_module(f"markings_{a}")
+            y, add = i * 256, {}
+            for h, row in m.ROWS:
+                x = 2048
+                for e in row:
+                    add[e[0]] = (x, y, e[1], h)
+                    x += e[1]
+                assert x <= DW, f"row {row[0][0]} is wider than 2048"
+                y += h
+            assert y <= (i + 1) * 256, "higher than 256"
+            assert not set(add) & set(DECALS), f"name taken: {set(add) & set(DECALS)}"
+        except Exception as e:  # noqa: BLE001
+            print("!! markings of", a, "left out:", repr(e), flush=True)
+            continue
+        DECALS.update(add)
+        out += [(h, row, getattr(m, "draw", None)) for h, row in m.ROWS]
+    return out
+
+
+sys.path.insert(0, HERE)
+_OWN = _own()
 
 
 def decal_uv(name):
@@ -92,7 +125,7 @@ def decals():
     im = Image.new("RGBA", (DW * K, DH * K), (128, 126, 110, 0))
     d = ImageDraw.Draw(im)
     rnd = random.Random(4)
-    for h, row in _TEXT:
+    for h, row, draw in [(h, row, None) for h, row in _TEXT] + _OWN:
         for name, w, text, ink, board in row:
             x, y, _, _ = DECALS[name]
             X, Y, W, H = x * K, y * K, w * K, h * K
@@ -111,6 +144,9 @@ def decals():
                 d.text((X + (W - b[2] - b[0]) / 2, Y + (H - b[3] - b[1]) / 2), text, font=f, fill=(*INK[ink], 255))
                 continue
             t = text[1:]
+            if draw:
+                draw(d, t, X, Y, W, H, _font)
+                continue
             cx, cy = X + W / 2, Y + H / 2
             if t.startswith("emblem"):
                 emblem(d, X, Y, W, (206, 138, 30, 255) if t == "emblem" else (120, 118, 82, 255), (28, 26, 22, 255))
@@ -183,19 +219,22 @@ def decals():
                 d.ellipse((cx - 20, cy - H * .1 - 20, cx + 20, cy - H * .1 + 20), outline=(170, 40, 30, 255), width=8)
     im = im.resize((DW, DH), Image.LANCZOS)
     a = np.asarray(im, np.float32).copy()
-    n1, n2 = noise(9, 91, DW), noise(170, 92, DW) * .6 + noise(420, 95, DW) * .4
+    wide = lambda c, seed: np.tile(noise(c, seed, DH), (1, DW // DH))      # noqa: E731
+    n1, n2 = wide(9, 91), wide(170, 92) * .6 + wide(420, 95) * .4
     wear = np.clip((n1 * .42 + n2 * .75 - .80) / .07, 0, 1)                            # chipped and rubbed off
     for q in ("dial", "gauges", "screen_radar", "panel", "map"):
         x, y, w, h = DECALS[q]
         wear[y:y + h, x:x + w] = 0
     a[..., 3] *= 1 - wear * .9
-    a[..., :3] *= (.80 + .28 * noise(16, 93, DW))[..., None]
+    a[..., :3] *= (.80 + .28 * wide(16, 93))[..., None]
     x, y, w, h = DECALS["grime"]                       # oil and soot, soft edge
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     r = np.hypot((xx / w - .5) * 2, (yy / h - .5) * 2)
-    g = np.clip((1 - r + (noise(9, 94, DW)[y:y + h, x:x + w] - .5) * 1.1) / .75, 0, 1)
+    g = np.clip((1 - r + (wide(9, 94)[y:y + h, x:x + w] - .5) * 1.1) / .75, 0, 1)
     a[y:y + h, x:x + w, :3], a[y:y + h, x:x + w, 3] = (30, 25, 20), g ** 1.4 * 215
-    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(OUT, "T_Decals.png"))
+    tmp = os.path.join(OUT, f"decals_{os.getpid()}.png")
+    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA").save(tmp)
+    os.replace(tmp, os.path.join(OUT, "T_Decals.png"))
 
 
 # ------------------------------------------------------------------ noise
