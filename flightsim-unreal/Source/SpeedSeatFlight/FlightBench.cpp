@@ -133,6 +133,7 @@ FFlightBench::FFlightBench()
 		View(TEXT("Neu Landzunge"), TEXT("landzunge, -4300, -900, 300, 40, -20, 70"));
 		View(TEXT("Neu Waldflug"), TEXT("waldflug, -681, -125, 520, 38.7, -10, 60"));
 		View(TEXT("Neu Wolken"), TEXT("wolken, -2600, -3900, 600, 60, 8, 70"));
+		View(TEXT("Neu Wolken nah"), TEXT("wolkennah@17.6, -2600, -3900, 1500, 240, 0, 75"));      // flies past their edges: the finest steps through the clouds
 		View(TEXT("Neu Abend"), TEXT("abendrot@18.45, -2140, -1510, 45, 112, -8, 70"));
 		View(TEXT("Meer offen"), TEXT("offen, -4400, -4300, 12, 225, -4, 70"));
 		View(TEXT("Meer Riff"), TEXT("riff, -3600, -2500, 350, 60, -25, 70"));

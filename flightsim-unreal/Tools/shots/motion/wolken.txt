@@ -1,0 +1,6 @@
+# past and over the edges of near clouds, by day and with a low sun, and from the cockpit: grain shows here first
+w_abend@17.6, -2600, -3900, 1500, 240, 0, 75 ; move=-60,-104,0
+w_unter@17.6, -2600, -3900, 1100, 240, 5, 75 ; move=-45,-78,0
+w_tag@11, -2600, -3900, 1500, 60, 0, 75 ; move=60,104,0
+w_heck@17.6, -2593.0, -3887.9, 1503.5, 240, 2, 70, -2600, -3900, 1500, 240, 0 ; fly=50 ; move=-25,-43.3,0
+cockpit_w@17.6, 0, 0, 0, 0, 4, 80, -2600, -3900, 1500, 240, 0 ; fly=50
