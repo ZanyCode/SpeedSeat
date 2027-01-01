@@ -348,6 +348,26 @@ bool FFightRulesTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightHeliPilotTest, "SpeedSeat.Fort.Fight.ApachePilot", FightFlags)
+bool FFightHeliPilotTest::RunTest(const FString&)
+{
+	for (int32 B = 0; B < 360; B += 120)
+	{
+		FBout R(ECraft::Heli, FFortPilot::EHow::Attack, float(B), 150.f);
+		R.F.Arms.Fit(true);
+		float Far = 0.f;
+		for (int32 i = 0; i < 60 * 600 && !R.M.bCrashed && R.DoneAt < 0.f; ++i)
+		{
+			R.Step(1.f / 60.f);
+			Far = FMath::Max(Far, float((FFortPilot::Pos(R.M) - UFortState::Centre * 0.01).Size2D()));
+		}
+		AddInfo(FString::Printf(TEXT("%3d: all out after %.0f s, %d missiles, %d rockets, %d hits, never more than %.0f m away"), B, R.DoneAt, R.Missiles, R.Launched, R.HitCount, Far));
+		TestTrue(FString::Printf(TEXT("%d: does not fly away"), B), Far < 6600.f);
+		TestTrue(FString::Printf(TEXT("%d: it puts out launchers"), B), R.Destroyed >= 3);
+	}
+	return true;
+}
+
 // ------------------------------------------------------------------- the Apache: rockets without a target, guided ones with one, free fire
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightHeliTest, "SpeedSeat.Fort.Fight.Apache", FightFlags)

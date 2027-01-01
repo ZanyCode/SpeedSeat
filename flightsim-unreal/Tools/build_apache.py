@@ -4,7 +4,7 @@ Run:  blender -b -P Tools/build_apache.py -- [out_dir] [--preview] [--notex]    
 
 Units: metres. Axes: +X forward, +Y left, +Z up (Unreal flips Y on import). Origin = centre of gravity, 1.95 m above the ground
 (FHeliModel::HeliStand). Everything outside shares one atlas (T_Apache_D/_N/_ORM, apache_textures.py paints it); cockpit and crew
-are coloured by vertex like the model plane (M_MpParts). apache_parts.json tells the game where each part belongs (HeliRig.cpp).
+(apache_cockpit.py) have another one (T_ApachePit_*, apache_pit.py). apache_parts.json tells the game where each part belongs (HeliRig.cpp).
 """
 import json
 import math
@@ -18,7 +18,12 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [] if bpy.app.binary_path else sys.argv[1:]
+try:
+    import PIL      # noqa: F401, for the letters and the PNG files
+except ImportError:
+    sys.exit("Blender's Python has no Pillow: python -m pip install --target <folder> --python-version %d.%d --only-binary=:all: pillow, then PYTHONPATH=<folder> and blender --python-use-system-env -b -P ..." % sys.version_info[:2])
+import apache_cockpit as PIT
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [] if bpy.app.binary_path else sys.argv[1:]      # inside Blender only what follows --
 dirs = [a for a in argv if not a.startswith("--")]
 OUT = dirs[0] if dirs else os.path.join(HERE, "out", "apache")
 os.makedirs(OUT, exist_ok=True)
@@ -27,13 +32,7 @@ for o in list(bpy.data.objects):
 
 # what a face is made of: apache_textures.py paints by this number
 KINDS = ["Paint", "Walk", "Metal", "Rubber", "Black", "Missile", "Lens", "Hot", "Red", "Green", "White", "Blade", "Hole", "Pod", "Seeker"]
-# cockpit and crew: colour (linear), roughness, metal
-LOOKS = {
-    "Tub": ((0.060, 0.066, 0.068), 0.75, 0), "Dash": ((0.020, 0.020, 0.021), 0.80, 0), "Edge": ((0.085, 0.090, 0.092), 0.55, 0), "Knob": ((0.16, 0.16, 0.15), 0.45, 0),
-    "Cloth": ((0.055, 0.062, 0.040), 0.95, 0), "Seat": ((0.030, 0.034, 0.026), 0.92, 0), "Belt": ((0.10, 0.10, 0.075), 0.85, 0), "Vest": ((0.075, 0.078, 0.050), 0.95, 0),
-    "Helmet": ((0.11, 0.12, 0.085), 0.50, 0), "Visor": ((0.010, 0.012, 0.016), 0.10, 0), "Skin": ((0.42, 0.24, 0.16), 0.60, 0), "Glove": ((0.045, 0.050, 0.034), 0.90, 0),
-    "Steel": ((0.30, 0.30, 0.30), 0.35, 1), "Amber": ((0.85, 0.35, 0.03), 0.4, 0), "RedK": ((0.45, 0.02, 0.012), 0.5, 0), "Cyan": ((0.05, 0.35, 0.25), 0.4, 0),
-}
+PIT_KINDS = PIT.KINDS      # the same for cockpit and crew
 
 # ------------------------------------------------------------------ places (FHeliModel, metres; y is left here)
 HUB = (0.0, 0.0, 2.05)
@@ -70,16 +69,11 @@ def obj(bm, look, sharp=36, recalc=True):
     me.set_sharp_from_angle(angle=math.radians(sharp))
     col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     me.uv_layers.new(name="UVMap")
-    sf = me.uv_layers.new(name="Surface")
     for p in me.polygons:
         k = look(p.center, p.normal) if callable(look) else look
-        if k in LOOKS:
-            c, r, m = LOOKS[k]
-        else:
-            c, r, m = ((KINDS.index(k) + 0.5) / 32, 0, 0), 0.5, 0
+        c = (((PIT_KINDS if k in PIT_KINDS else KINDS).index(k) + 0.5) / 32, p.material_index, 0)      # kind, 1 = worn edge
         for li in p.loop_indices:
             col.data[li].color = (*c, 1)
-            sf.data[li].uv = (r, m)
     current.append(o)
     return o
 
@@ -166,8 +160,12 @@ def tube(pts, r, look, n=10, cap=True):
 def box(c, size, look, bevel=0.15, turn=None, seg=1):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
+    inv = turn.transposed() if turn else Matrix.Identity(3)
     bm.transform(Matrix.Translation(c) @ (turn.to_4x4() if turn else Matrix()) @ Matrix.Diagonal((*size, 1)))
     bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(size) * bevel, segments=seg, affect="EDGES", profile=0.6)
+    bm.normal_update()
+    for f in bm.faces:
+        f.material_index = int(max(map(abs, (inv @ f.normal))) < 0.995)
     return obj(bm, look)
 
 
@@ -291,7 +289,9 @@ def bar(a, b, r=0.026):
     a, b = Vector(a), Vector(b)
     d = (b - a).normalized()
     q = Matrix((d, d.cross(Vector((0, 0, 1))).normalized(), d.cross(d.cross(Vector((0, 0, 1)))).normalized())).transposed()
-    box((a + b) / 2, ((b - a).length + r, r * 2.1, r * 1.5), "Paint", 0.25, q)
+    m = (a + b) / 2
+    inside = Vector((m.x, 0, 0.45 if m.x > 2.7 else 0.75))      # frames are black where the crew sees them
+    box(m, ((b - a).length + r, r * 2.1, r * 1.5), lambda c, n: "Black" if n.dot(inside - c) > 0.02 else "Paint", 0.25, q)
 for s in (1, -1):
     f = (lambda p: p) if s == 1 else mir
     for a, b in ((SILL_F, G_TOP), (G_TOP, G_END), (SILL_F, SILL_M), (SILL_M, SILL_R), (SILL_M, G_END), (G_END, P_TOP), (P_TOP, P_END), (P_END, SILL_R)):
@@ -539,162 +539,17 @@ for k in range(4):
     a = rot("X", 90 * k)
     plate([(-0.48, 0.03), (-0.64, 0.03), (-0.68, 0.10), (-0.60, 0.10)], 0.006, "Metal", lambda u, v, w: a @ Vector((u, w, v)))
 
-# ================================================================== cockpit and crew (coloured by vertex)
-part("Cockpit")
-def room(x0, x1, floor, hw0, hw1, sill0, sill1):
-    """tub of one seat: floor, walls up to the sill, bulkheads; seen from inside"""
-    bm = bmesh.new()
-    P = lambda x, y, z: bm.verts.new((x, y, z))
-    lo = [P(x0, hw0 - 0.10, floor), P(x1, hw1 - 0.10, floor), P(x1, -hw1 + 0.10, floor), P(x0, -hw0 + 0.10, floor)]
-    mi = [P(x0, hw0, floor + 0.45), P(x1, hw1, floor + 0.45), P(x1, -hw1, floor + 0.45), P(x0, -hw0, floor + 0.45)]
-    hi = [P(x0, hw0 - 0.04, sill0), P(x1, hw1 - 0.04, sill1), P(x1, -hw1 + 0.04, sill1), P(x0, -hw0 + 0.04, sill0)]
-    bm.faces.new(lo)
-    for a, b in ((lo, mi), (mi, hi)):
-        for i in range(4):
-            bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
-    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=3, use_grid_fill=True)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bmesh.ops.reverse_faces(bm, faces=bm.faces)
-    obj(bm, "Tub", 20, recalc=False)
-room(2.66, 4.03, -0.52, 0.475, 0.425, 0.345, 0.24)
-room(1.24, 2.60, -0.20, 0.52, 0.50, 0.53, 0.36)
-box((2.63, 0, 0.18), (0.05, 0.98, 0.52), "Tub", 0.2)
-box((1.27, 0, 0.72), (0.05, 0.86, 0.96), "Tub", 0.2)
-
-
-def seat(x, floor):
-    box((x - 0.02, 0, floor + 0.27), (0.48, 0.46, 0.12), "Seat", 0.3, seg=2)
-    box((x - 0.30, 0, floor + 0.62), (0.13, 0.48, 0.74), "Seat", 0.3, rot("Y", -8), seg=2)
-    box((x - 0.38, 0, floor + 1.02), (0.10, 0.30, 0.18), "Seat", 0.3, rot("Y", -8), seg=2)
-    for s in (1, -1):
-        box((x - 0.24, 0.25 * s, floor + 0.55), (0.34, 0.035, 0.50), "Edge", 0.3, rot("Y", -8))      # armour at the sides
-    box((x - 0.05, 0, floor + 0.11), (0.36, 0.30, 0.22), "Dash", 0.1)
-
-
-def dash(x, z, hw, top):
-    """panel with a coaming; two displays left and right, x = its front side"""
-    box((x + 0.05, 0, z), (0.10, hw * 2, 0.34), "Dash", 0.08, rot("Y", -12))
-    bm = loft([[Vector((x + dx, y * hw, top + dz - 0.06 * abs(y) ** 3)) for y in np.linspace(-1, 1, 13)] for dx, dz in ((-0.09, -0.03), (-0.085, 0.0), (0.05, 0.02), (0.22, -0.02), (0.30, -0.10))], cap=False, close=False)
-    obj(bm, "Dash", 60)
-    for s in (1, -1):
-        for k in range(6):      # keys around the displays
-            for dz in (0.112, -0.112):
-                box(Vector((x - 0.004, s * 0.165 - 0.075 + 0.03 * k, z + dz)) + Vector((dz * -0.2, 0, 0)), (0.012, 0.017, 0.012), "Knob", 0.2)
-        for k in range(5):
-            box((x - 0.004 - 0.2 * (0.06 - 0.03 * k), s * (0.165 + 0.112), z + 0.06 - 0.03 * k), (0.012, 0.012, 0.017), "Knob", 0.2)
-    for k in range(4):
-        lathe([(0, 0.014), (-0.02, 0.013), (-0.022, 0.0)], "Knob", (x + 0.0, -0.045 + 0.03 * k, z - 0.13), "X", 10)
-    for k in range(3):
-        box((x - 0.006, 0, z + 0.07 - 0.05 * k), (0.012, 0.034, 0.022), ("Amber", "RedK", "Cyan")[k], 0.2)
-
-
-def consoles(x0, x1, z, hw, n):
-    for s in (1, -1):
-        box(((x0 + x1) / 2, s * (hw - 0.07), z - 0.10), (x1 - x0, 0.16, 0.24), "Edge", 0.1)
-        for k in range(n):
-            x = x0 + 0.10 + (x1 - x0 - 0.16) * k / (n - 1)
-            box((x, s * (hw - 0.07), z + 0.024), ((x1 - x0) / n * 0.86, 0.135, 0.012), "Dash", 0.1)
-            for a in range(3):
-                if (k + a) % 3 == 0:
-                    lathe([(0, 0.013), (0.022, 0.011), (0.023, 0.0)], "Knob", (x, s * (hw - 0.11 + 0.04 * a), z + 0.03), "Z", 8)
-                else:
-                    box((x, s * (hw - 0.11 + 0.04 * a), z + 0.036), (0.022, 0.014, 0.012), ("Knob", "Amber", "Cyan", "Knob", "Knob")[(k * 2 + a) % 5], 0.2)
-
-
-SCREENS = []
-seat(2.98, -0.52)
-dash(3.50, 0.13, 0.40, 0.335)
-consoles(2.72, 3.46, -0.02, 0.49, 6)
-box((3.47, 0, -0.16), (0.10, 0.16, 0.34), "Dash", 0.15)
-seat(1.66, -0.20)
-dash(2.24, 0.46, 0.40, 0.67)
-consoles(1.34, 2.20, 0.28, 0.52, 6)
-for s in (1, -1):      # pedals
-    for x, z in ((3.72, -0.40), (2.42, -0.08)):
-        box((x, 0.12 * s, z), (0.04, 0.10, 0.16), "Steel", 0.2, rot("Y", -25))
-for p in ([(3.42, 0.34, 0.37), (3.30, 0.36, 0.41)], [(3.42, -0.34, 0.37), (3.30, -0.36, 0.41)]):
-    tube(p, 0.010, "Edge", 6)
-# handle bars of the front seat, left and right of the dash
-part("Screens")      # both displays of the front seat side by side: UV u 0..0.5 left one, 0.5..1 right one
-bm = bmesh.new()
-uv = bm.loops.layers.uv.new("UVMap")
-for dx, dz in ((3.50, 0.13), (2.24, 0.46)):
-    T = Matrix.Translation((dx - 0.004, 0, dz)) @ rot("Y", -12).to_4x4()
-    for i, y in enumerate((0.165, -0.165)):
-        vs = [bm.verts.new(T @ Vector((0, y + a * 0.088, b * 0.088))) for a, b in ((1, -1), (-1, -1), (-1, 1), (1, 1))]
-        f = bm.faces.new(vs)
-        for l, t in zip(f.loops, ((0, 1), (0.5, 1), (0.5, 0), (0, 0))):
-            l[uv].uv = (t[0] + 0.5 * i, 1 - t[1])
-me = bpy.data.meshes.new("screens")
-bm.to_mesh(me)
-bm.free()
-o = bpy.data.objects.new("screens", me)
-bpy.context.collection.objects.link(o)
-if me.polygons[0].normal.x > 0:
-    me.flip_normals()
-current.append(o)
-part("Stick")      # origin = its lower end, front seat
-tube([(0, 0, 0), (0.0, 0, 0.16), (-0.03, 0, 0.26)], 0.013, "Steel", 8)
-tube([(-0.03, 0, 0.25), (-0.035, 0, 0.30), (-0.028, 0, 0.36)], [0.018, 0.024, 0.026], "Dash", 10)
-box((-0.010, 0, 0.365), (0.05, 0.05, 0.035), "Dash", 0.3)
-box((-0.028, 0.012, 0.388), (0.014, 0.014, 0.012), "RedK", 0.2)
-part("Collective")      # origin = its hinge, points forward and up; lifts around Y
-tube([(0, 0, 0), (0.30, 0, 0.05)], 0.014, "Steel", 8)
-tube([(0.28, 0, 0.046), (0.42, 0, 0.072)], [0.021, 0.023], "Dash", 10)
-box((0.44, 0, 0.085), (0.06, 0.055, 0.05), "Dash", 0.25)
+# ================================================================== cockpit and crew
 STICK, COLLECTIVE = (3.20, 0.0, -0.42), (2.78, 0.31, -0.28)
-
-
-def figure(x, floor, sx, arms=True):
-    """a friendly person with a helmet, belted in"""
-    zs = floor + 0.33
-    body([(x - 0.24, (0.10, zs + 0.02), (0.15, zs + 0.08), (0.17, zs + 0.40), (0.10, zs + 0.54)), (x - 0.10, (0.15, zs), (0.19, zs + 0.08), (0.21, zs + 0.42), (0.09, zs + 0.56)), (x + 0.04, (0.11, zs + 0.03), (0.15, zs + 0.10), (0.15, zs + 0.40), (0.07, zs + 0.50))], 6, "Vest", 0.08, seg=2)
-    for s in (1, -1):
-        tube([(x - 0.03, 0.045 * s, zs + 0.52), (x + 0.055, 0.075 * s, zs + 0.40), (x + 0.052, 0.09 * s, zs + 0.06)], 0.016, "Belt", 6)
-        tube([(x - 0.08, 0.10 * s, zs + 0.05), (x + 0.30, 0.13 * s, zs + 0.12), (x + 0.42, 0.13 * s, zs + 0.05), (x + 0.58, 0.12 * s, zs - 0.20)], [0.085, 0.075, 0.070, 0.055], "Cloth", 10)
-        tube([(x + 0.56, 0.12 * s, zs - 0.21), (x + 0.68, 0.12 * s, zs - 0.24)], [0.05, 0.035], "Dash", 8)
-        if arms:
-            hand = (x + 0.20, 0.02, zs + 0.10) if s < 0 else (x + 0.22, 0.29, zs - 0.02)
-            tube([(x - 0.08, 0.20 * s, zs + 0.43), (x - 0.03, 0.27 * s, zs + 0.20), (x + 0.02, 0.27 * s, zs + 0.15), hand], [0.058, 0.050, 0.047, 0.036], "Cloth", 8)
-            ball(hand, 0.042, "Glove", 2)
-    tube([(x - 0.08, 0, zs + 0.50), (x - 0.05, 0, zs + 0.62)], 0.055, "Skin", 10)
-    c = Vector((x - 0.03, 0, zs + 0.70))
-    ball(c + Vector((0.02, 0, -0.02)), 0.095, "Skin", 2, (1, 0.85, 1.15))
-    current[-1].data.transform(Matrix.Identity(4))
-    helmet = ball(c * 1.0, 0.0001, "Helmet", 1)
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.135)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.075 or (v.co.x > 0.055 and v.co.z < -0.015)], context="VERTS")
-    bm.transform(Matrix.Translation(c + Vector((0, 0, 0.02))) @ Matrix.Diagonal((1.04, 0.96, 0.98, 1)))
-    obj(bm, "Helmet", 60, recalc=False)
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.139)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.x < 0.035 or v.co.z > 0.052 or v.co.z < -0.040], context="VERTS")
-    bm.transform(Matrix.Translation(c + Vector((0, 0, 0.02))) @ Matrix.Diagonal((1.04, 0.96, 0.98, 1)))
-    obj(bm, "Visor", 60, recalc=False)
-    for s in (1, -1):
-        ball(c + Vector((-0.01, 0.125 * s, -0.03)), 0.045, "Dash", 2, (1, 0.5, 1.15))
-    tube([c + Vector((0.02, 0.125, -0.05)), c + Vector((0.10, 0.07, -0.09)), c + Vector((0.115, 0.02, -0.085))], 0.006, "Dash", 5)
-    box(c + Vector((0.13, -0.045, 0.01)), (0.03, 0.035, 0.045), "Dash", 0.2)      # the little display before one eye
-    bpy.data.objects.remove(helmet, do_unlink=True)
-    current.remove(helmet)
-
-
-part("PilotRear")
-figure(1.66, -0.20, 1)
-part("PilotFront")
-figure(2.98, -0.52, 1)
-
-
-def scaled_balls():
-    pass
-
+PIT.build(globals())
 
 # ================================================================== join, pivots, unwrap
 PLACE = {"GunTurret": GUN, "GunBarrel": tuple(a + b for a, b in zip(GUN, GUN_PIVOT)), "Sight": SIGHT, "Stabilator": STAB, "TailRotor": TAIL_HUB, "TailBlur": TAIL_HUB,
          "RotorBlur": HUB, "Blade": HUB, "MainWheel": MAIN_WHEEL, "TailWheel": TAIL_WHEEL, "Stick": STICK, "Collective": COLLECTIVE}
 MISSILES = [(RAIL[0], s * (RAIL[1] + dy * 0.19), RAIL[2] + dz - 0.035) for s in (1, -1) for dz in (0.14, -0.20) for dy in (1, -1)]
 LOCAL = {"Hub": HUB, "Radome": HUB}      # built where they belong, exported around their own middle
+PIT_ATLAS = ["Cockpit", "Stick", "Collective", "PilotRear"]
+SEATS = ((1.66, 0, -0.20), (2.98, 0, -0.52))
 ATLAS = ["Airframe", "Hub", "Radome", "Blade", "TailRotor", "Stabilator", "GunTurret", "GunBarrel", "Sight", "MainWheel", "TailWheel", "Missile", "Rocket"]
 MESH = {}
 

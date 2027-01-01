@@ -1750,7 +1750,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 			break;
 		}
 		Out.Location = T.TransformPosition(PilotEye());
-		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 7.f : Model.IsRcCar() ? 3.f : Model.bJet ? 9.f : Model.IsHeli() ? 6.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
+		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 7.f : Model.IsRcCar() ? 3.f : Model.bJet ? 9.f : Model.IsHeli() ? 11.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
 		Out.Rotation = (T.GetRotation() * Look).Rotator();
 		Out.FOV = CockpitFov;
 		if (Model.IsModel()) { Out.FOV = 90.f; Out.PerspectiveNearClipPlane = 1.f; }
