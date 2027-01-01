@@ -43,7 +43,7 @@ private:
 	TArray<FString> Arg;
 	float For = 0.f, Every = 0.f, ShotIn = 0.f, Clock = 0.f, LogIn = 0.f;
 	int32 Pics = 0, Dumps = 0, NoWay = 0;
-	float PicAt = -9.f;
+	float PicAt = -9.f, DroveAt = -9.f;
 	bool bDone = true;
 
 	ACessnaPawn* Me = nullptr;
@@ -107,6 +107,7 @@ private:
 	float StepTime = 0.f;
 	int32 LastHits = 0, LastCrash = 0;
 	FVector PrevPos = FVector::ZeroVector;
+	float PrevDt = 0.f;
 	FRotator PrevView = FRotator::ZeroRotator, PrevTurn = FRotator::ZeroRotator;
 	bool bPrev = false;
 	ECraft PrevCraft = ECraft::Cessna;
@@ -118,5 +119,5 @@ private:
 	FDelegateHandle FootEvents;
 	TWeakObjectPtr<class UFootState> Foot;
 	void OnFoot(const FFootEvent& E);
-	int32 Shots = 0, HitsDone = 0, HurtCount = 0, HurtHidden = 0;
+	int32 Shots = 0, HitsDone = 0, HurtCount = 0, EnemyShots = 0, HurtHidden = 0;
 };

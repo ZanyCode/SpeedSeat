@@ -1,0 +1,24 @@
+# an odd player: gets out of the jeep in mission 6 and walks, comes back, drives into the sea
+mission uboot
+wait 12
+key G
+wait 3
+shot ausgestiegen
+hold W
+wait 8
+release W
+shot gelaufen
+wait 20
+shot wartet
+key G
+wait 3
+shot wieder
+hold W
+wait 40
+release W
+shot geradeaus
+wait 5
+key R
+wait 6
+shot reset
+quit

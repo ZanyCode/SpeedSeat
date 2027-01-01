@@ -260,6 +260,7 @@ void FPlayBot::OnFoot(const FFootEvent& E)
 	if (!Me) return;
 	const UFootFight* F = UFootFight::Get(Me);
 	if (E.Kind == FFootEvent::Fire) ++Shots;
+	else if (E.Kind == FFootEvent::EnemyFire) ++EnemyShots;
 	else if (E.Kind == FFootEvent::Hit)
 	{
 		++HitsDone;
@@ -276,7 +277,7 @@ void FPlayBot::OnFoot(const FFootEvent& E)
 		Say(FString::Printf(TEXT("foot: hurt %.2f from %.0f m, %s, health %.2f"), E.Amount, FVector::Dist(E.At, Eye) * 0.01, bFree ? TEXT("free view") : TEXT("SOMETHING IN BETWEEN"), F ? F->Game().Player.Health : 0.f));
 	}
 	else if (E.Kind == FFootEvent::Phase) Say(FString::Printf(TEXT("foot: phase %d -> %d"), int32(E.Old), int32(E.New)));
-	else if (E.Kind == FFootEvent::Wave) Say(FString::Printf(TEXT("foot: wave %d"), E.Number));
+	else if (E.Kind == FFootEvent::Wave) Say(FString::Printf(TEXT("foot: wave %d; enemies shot %d times so far and hit %d times"), E.Number, EnemyShots, HurtCount));
 }
 
 void FPlayBot::Watch()
@@ -306,7 +307,7 @@ void FPlayBot::Watch()
 	if (bPrev && !bDark && PrevCraft == Me->Craft() && Dt > 0.001f && !Me->IsMenuOpen())
 	{
 		const double Step = (M.PosNed - PrevPos).Size();
-		if (Step > M.VelWorld().Size() * Dt * 1.6 + 1.5 && Clock - PicAt > 0.5f) Say(FString::Printf(TEXT("ODD jump of %.1f m in %.0f ms; %s"), Step, Dt * 1000.f, *Where()));
+		if (Step > M.VelWorld().Size() * FMath::Max(Dt, PrevDt) * 1.6 + 1.5 && Clock - PicAt > 0.5f) Say(FString::Printf(TEXT("ODD jump of %.1f m in %.0f ms; %s"), Step, Dt * 1000.f, *Where()));
 		const float Jerk = FMath::Max3(FMath::Abs(Wrap(Turned.Yaw - PrevTurn.Yaw)) * FMath::Cos(FMath::DegreesToRadians(float(View.Pitch))), FMath::Abs(Wrap(Turned.Pitch - PrevTurn.Pitch)), FMath::Abs(Wrap(Turned.Roll - PrevTurn.Roll)));
 		if (Jerk > 4.f && !Me->IsWalker() && !M.bCrashed) Say(FString::Printf(TEXT("ODD view jerks by %.1f degrees in %.0f ms; %s"), Jerk, Dt * 1000.f, *Where()));
 	}
@@ -314,6 +315,7 @@ void FPlayBot::Watch()
 	PrevTurn = Turned;
 	PrevView = View;
 	PrevPos = M.PosNed;
+	PrevDt = Dt;
 	PrevCraft = Me->Craft();
 	bPrev = true;
 
@@ -558,6 +560,9 @@ void FPlayBot::Drive(const FWant& W)
 	if (FMath::Abs(R) > 80.f && M.VelBody.Size() < 2.0) { AllUp(); Say(TEXT("jeep lies on its side")); Tap(EKeys::V); return; }
 	const FVector To = W.To - M.PosNed;
 	const float Err = Wrap(Course(To) - H), Speed = float(M.VelBody.X);
+	Hold(EKeys::B, false);
+	if (Reverse > 0.f || Clock - DroveAt > 0.5f) { StuckFor = 0.f; StuckPos = M.PosNed; }
+	DroveAt = Clock;
 	StuckFor += Dt;
 	if (StuckFor > 2.5f)
 	{
@@ -593,6 +598,9 @@ void FPlayBot::DriveCar(const FWant& W)
 	const float Err = Wrap(Course(Next - Feet) - H), Speed = float(M.VelBody.X);
 	float Bend = 0.f;
 	if (WayAt + 8 < Way.Num()) Bend = FMath::Abs(Wrap(Course(Way[WayAt + 8] - Way[WayAt + 4]) - Course(Next - Feet)));
+	Hold(EKeys::B, false);
+	if (Reverse > 0.f || Clock - DroveAt > 0.5f) { StuckFor = 0.f; StuckPos = M.PosNed; }
+	DroveAt = Clock;
 	StuckFor += Dt;
 	if (StuckFor > 1.8f)
 	{
@@ -749,11 +757,12 @@ void FPlayBot::Land(const FWant& W)
 	if (M.bJet)
 	{
 		if (!M.bGearDown && Before < 6000.f && M.IasMs < 130.f) Tap(EKeys::F);
+		Hold(EKeys::B, M.IasMs > (bRound ? 200.f : 88.f));           // the air brake
 		const FVector V = M.VelWorld();
 		const float Gamma = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(float(-V.Z / FMath::Max(V.Size(), 1.0)), -1.f, 1.f)));
 		const float Path = float(-W.To.Z) + FMath::Max(Before, 0.f) * 0.055f;
-		const float Want = Agl < 9.f ? -0.5f : FMath::Clamp(-3.1f + (Path - Alt) * 0.08f, -9.f, 6.f);
-		JetKeys(Agl < 9.f ? 0.f : FMath::Clamp(Err * 3.f, -35.f, 35.f), (Want - Gamma) * 0.07f + 0.05f, Agl < 5.f ? 0.f : FMath::Clamp(0.3f + (78.f - M.IasMs) * 0.03f, 0.f, 0.79f), R);
+		const float Want = Agl < 9.f ? -1.3f : FMath::Clamp(-3.1f + (Path - Alt) * 0.08f, -9.f, 6.f);
+		JetKeys(Agl < 9.f ? 0.f : FMath::Clamp(Err * 3.f, -35.f, 35.f), (Want - Gamma) * 0.07f + 0.05f, Agl < 9.f ? 0.f : FMath::Clamp(0.3f + (78.f - M.IasMs) * 0.03f, 0.f, 0.79f), R);
 		return;
 	}
 	if (M.IasMs < 44.f && Before < 3500.f && Me->FlapNotch < 2) Tap(EKeys::F);

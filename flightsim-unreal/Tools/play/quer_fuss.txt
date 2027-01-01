@@ -1,0 +1,19 @@
+# an odd player: walks away from the guards of mission 5, into the sea, resets, jumps against walls
+every 15
+mission kokos
+until wache1 120
+mouse 180 0 1
+hold W
+wait 60
+release W
+shot weg
+key R
+wait 6
+shot reset
+hold W
+hold SpaceBar
+wait 20
+release SpaceBar
+release W
+shot huepfen
+quit

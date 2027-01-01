@@ -1,0 +1,21 @@
+# an odd player: turns his back on mission 4 and flies away, then crashes into the sea; then the same in mission 1
+every 20
+mission werfer
+wait 8
+goto 1500 -12000 1200 800 90
+shot weit_weg
+hold W
+wait 14
+release W
+wait 3
+shot im_meer
+wait 8
+shot danach
+mission eis
+wait 8
+hold W
+wait 25
+release W
+wait 8
+shot eis_meer
+quit

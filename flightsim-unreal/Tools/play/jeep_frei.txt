@@ -1,0 +1,15 @@
+# free driving without a mission for the frame times
+craft jeep
+wait 6
+hold W
+wait 12
+hold A
+wait 2
+release A
+wait 15
+hold D
+wait 2
+release D
+wait 15
+release W
+quit

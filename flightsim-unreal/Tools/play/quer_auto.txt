@@ -1,0 +1,23 @@
+# an odd player: gets out of the radio-controlled car in the middle of mission 3, walks off, tries T and G, leaves through the menu
+mission keller
+until keller 120
+wait 3
+key G
+wait 3
+shot ausgestiegen
+hold W
+wait 4
+release W
+shot gelaufen
+key G
+wait 3
+shot g_nochmal
+key T
+wait 3
+shot t_auto
+play 200
+shot ende
+key R
+wait 6
+shot reset
+quit
