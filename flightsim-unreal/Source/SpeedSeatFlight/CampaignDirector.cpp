@@ -668,12 +668,13 @@ void ACampaignProps::Build(const FCampMap& Map)
 		Cloth(0.80f, 0.05f, 0.03f), Cream(0.85f, 0.80f, 0.66f), Gold(0.95f, 0.50f, 0.04f);      // light and strong: the sea and the sky behind it are dark
 	Seat = Node(Root);
 	Seat->SetRelativeScale3D(FVector(FFlyingSeat::Size));
-	if (Model(Seat, TEXT("SM_CampSeat")))
+	const bool bModel = Model(Seat, TEXT("SM_CampSeat"));
+	if (bModel)
 	{
-		// along the back, the cushion and the frame of Tools/tormenta/props_campaign.py
+		// along the back and the frame of Tools/tormenta/props_campaign.py
 		for (const double Y : { -1.0, 1.0 })
 			Edges.Append({ { -2.2, 1.7 * Y, 3.4 }, { -3.15, 2.1 * Y, 6.4 }, { -3.15, 2.1 * Y, 6.4 }, { -3.6, 1.35 * Y, 7.9 }, { -3.6, 1.35 * Y, 7.9 }, { -3.95, 0.85 * Y, 9.4 },
-				{ 1.9, 1.95 * Y, 3.5 }, { -2.3, 2.0 * Y, 3.5 }, { 2.9, 2.45 * Y, 2.54 }, { -4.25, 1.85 * Y, 2.54 }, { 4.85, 1.2 * Y, 2.3 }, { 2.0, 1.2 * Y, 2.3 } });
+				{ 2.9, 2.45 * Y, 2.54 }, { -4.25, 1.85 * Y, 2.54 }, { 4.85, 1.2 * Y, 2.3 }, { 2.0, 1.2 * Y, 2.3 } });
 		Edges.Append({ { -3.95, -0.85, 9.5 }, { -3.95, 0.85, 9.5 }, { -4.35, -1.8, 2.54 }, { -4.35, 1.8, 2.54 }, { 4.9, -1.2, 2.3 }, { 4.9, 1.2, 2.3 } });
 		Nozzles = { { 3.38, -1.06, 0 }, { 3.38, 1.06, 0 }, { -3.38, -1.66, 0 }, { -3.38, 1.66, 0 } };
 		Lamps = { { -4.0, -0.9, 9.7 }, { -4.0, 0.9, 9.7 }, { 4.95, 1.25, 2.4 }, { 4.95, -1.25, 2.4 }, { -4.4, 1.85, 2.6 }, { -4.4, -1.85, 2.6 } };
@@ -695,7 +696,8 @@ void ACampaignProps::Build(const FCampMap& Map)
 		Shape(Seat, Cylinder, { 2.5, 0, 6.4 }, { 2.6, 2.6, 0.3 }, Black, FRotator(65.f, 0, 0));
 		for (const double Y : { -2.3, 2.3 }) for (const double X : { -2.4, 2.4 }) Shape(Seat, Cone, { X, Y, 1.0 }, { 1.3, 1.3, 1.9 }, Iron);
 	}
-	for (const FVector& N : Nozzles) Flames.Add(Shape(Seat, Cone, N - FVector(0, 0, 1.2), { 1.0, 1.0, 3.0 }, Hot, FRotator(180.f, 0, 0)));
+	// next to the real nozzles lit cones look like plastic: there the flames are only light (Shine)
+	if (!bModel) for (const FVector& N : Nozzles) Flames.Add(Shape(Seat, Cone, N - FVector(0, 0, 1.2), { 1.0, 1.0, 3.0 }, Hot, FRotator(180.f, 0, 0)));
 	for (int32 i = 0; i < FFlyingSeat::Spindles; ++i)
 	{
 		const FVector B = FFlyingSeat::SpindleBody(i), At(B.X, B.Y, -B.Z);
@@ -839,7 +841,8 @@ void ACampaignProps::Shine(const FFlyingSeat& S, const FVector& Eye)
 				const FVector& N = Nozzles[I];
 				const float Beat = 1.f + 0.13f * FMath::Sin(Now * 31.f + 1.7f * I);
 				Light(At(N.X, N.Y, -0.6), 9.f * Beat, FLinearColor(1.f, 0.42f, 0.10f), 0.8f, Glare);
-				Line(At(N.X, N.Y, 0.2), At(N.X, N.Y, -4.4 * Beat), 2.2f, FLinearColor(1.f, 0.62f, 0.25f), 2.6f);
+				Light(At(N.X, N.Y, -0.15), 3.4f * Beat, FLinearColor(1.f, 0.80f, 0.45f), 3.f, Spot);      // fills the mouth of the nozzle, where the flame is thin
+				Line(At(N.X, N.Y, 0.4), At(N.X, N.Y, -4.4 * Beat), 2.2f, FLinearColor(1.f, 0.62f, 0.25f), 2.6f);
 			}
 			// blinking lamps, red and white in turn
 			const bool bRed = FMath::Fmod(Now, 1.f) < 0.5f;
