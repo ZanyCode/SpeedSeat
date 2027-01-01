@@ -180,6 +180,8 @@ def main():
         print("MODEL", n, tris, "size", [round(b - a, 2) for a, b in zip(lo, hi)], "hulls", len(H), "!! " + ", ".join(bad) if bad else "", flush=True)
     if "--check" not in opt:
         os.makedirs(OUT, exist_ok=True)
+        if want and os.path.exists(path):          # several runs for parts of the list may work at the same time
+            info = {**json.load(open(path)), **{n: info[n] for n in names}}
         json.dump(info, open(path, "w"), indent=1)
 
 

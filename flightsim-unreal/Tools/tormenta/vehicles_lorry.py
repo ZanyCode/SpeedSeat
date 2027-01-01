@@ -591,7 +591,7 @@ def sidewall(t, r, ri, d, h, wall, rim):
                     w = q0 + (q1 - q0) * e
                     a, rr = math.radians(a0) - sg * math.radians(half) * (2 * k / K - 1), ri + d * w
                     q.append(((rr * math.sin(a), side * ((on or h * bulge(w)) + lift), rr * math.cos(a)), (u0 + (u1 - u0) * k / K, v0 + (v1 - v0) * e)))
-                q = q[::sg]
+                q = q[::sg * side]
                 t.poly([c[0] for c in q], DECAL, uv=[c[1] for c in q], smooth=60)
                 t.F[-1] = (*t.F[-1][:6], 2)
     for side in (1, -1):
