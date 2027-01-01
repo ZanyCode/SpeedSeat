@@ -21,7 +21,8 @@ import bpy  # noqa: E402
 
 import kit  # noqa: E402
 
-ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+# Blender hands over its own options as well: without "--" none of them is meant for this script
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:] if sys.argv[0].endswith(".py") else []
 OUT = os.path.join(kit.ROOT, "mesh")
 
 

@@ -2465,7 +2465,7 @@ def ambulance(t):
         t.rod((0, 0, -.45), (0, 0, 0), .02, DARK, 7)
     with t.on((.066, 0, 1.70), (0, 1, 0), UP):                             # first aid box on the wall between the seats
         t.box(-.13, .13, -.13, .13, 0, .09, WHITE, e=.012)
-        t.decal("redcross", (0, 0, .09), (1, 0, 0), (0, 1, 0), .20)
+        t.decal("aidcross", (0, 0, .09), (1, 0, 0), (0, 1, 0), .20)
     # box: rounded tunnel, its nose over the cab
     Z0, Z1, B = 1.0, 2.78, 1.08
 
@@ -2533,7 +2533,7 @@ def ambulance(t):
         with t.on((-.18, B, .76), (-1, 0, 0), UP):                         # locker under the floor
             t.plate(rect(0, .46, 0, .22, .03), .012, CAB, e=.006)
             t.box(.20, .26, .15, .19, .012, .026, STEEL, e=.004)
-        t.decal("redcross", (-1.45, B, 2.02), (-1, 0, 0), UP, .92, lift=.006)
+        t.decal("aidcross", (-1.45, B, 2.02), (-1, 0, 0), UP, .92, lift=.006)
         for x in (-.42, -2.28):                                            # frosted windows with a sliding half
             with t.on((x, B, 2.10), (-1, 0, 0), UP):
                 t.plate(rect(-.22, .22, -.19, .19, .07), .022, RUBBERB, e=.007, holes=[rect(-.185, .185, -.155, .155, .05)])
@@ -2604,7 +2604,7 @@ def ambulance(t):
     for x in (-2.1, -.55):
         with t.at(x, -.52, Z1 - .01):
             t.turn([(.07, 0), (.07, .08), (.13, .085), (.12, .13), (.05, .17), (0, .175)], BOX, 16, caps=False)
-    t.decal("redcross", (-1.415, .25, Z1), (0, -1, 0), (1, 0, 0), 1.0, lift=.006)
+    t.decal("aidcross", (-1.415, .25, Z1), (0, -1, 0), (1, 0, 0), 1.0, lift=.006)
     with t.at(.62, 0, Z1 - .012):
         blue_lamp(t)
     with t.at(.60, .50, Z1 + .09):

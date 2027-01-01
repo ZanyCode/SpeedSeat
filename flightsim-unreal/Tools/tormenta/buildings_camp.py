@@ -1638,7 +1638,7 @@ def ward(t, x0, x1, w, z, n):
                 mug(t, x + .6, s * (w - .5), z + .5)
     with t.at(x0 - .25, .5, z):
         t.box(-.22, .22, -.55, .55, .0, 1.75, WHITE, e=.015)
-        t.decal("redcross", (.222, 0, 1.30), (0, 1, 0), (0, 0, 1), .42)
+        t.decal("aidcross", (.222, 0, 1.30), (0, 1, 0), (0, 0, 1), .42)
         for s in (-1, 1):
             t.box(.22, .235, s * .27 - .255, s * .27 + .255, .08, .98, WHITE, e=.006), t.box(.235, .255, s * .05 - .01, s * .05 + .01, .5, .6, STEEL, e=.003)
 
@@ -1766,7 +1766,7 @@ def hospital_tent(t):
                 y_ = V(Y_).normalized() * math.cos(turn) - V(X_) * math.sin(turn)
                 stamp(t, roofF, (x, s * y, 2.9), x_, y_, w + .06, h + .06, st=TENT.but(col=(.10, .105, .055)), deep=2, lift=.0022)
                 stamp(t, roofF, (x, s * y, 2.9), x_, y_, w, h, st=TENT.but(col=(.23, .17, .10) if x < 0 else (.16, .20, .12)), deep=2, lift=.0034)
-            stamp(t, roofF, (0, s * (W + .30) * .565, 3.0), X_, (0, -s * .62, .78), 2.6, 2.5, "redcross", deep=2.5, lift=.0036)      # painted on, runs over every seam
+            stamp(t, roofF, (0, s * (W + .30) * .565, 3.0), X_, (0, -s * .62, .78), 2.6, 2.5, "aidcross", deep=2.5, lift=.0036)      # painted on, runs over every seam
     if t.lod < 2:
         t.grid(lambda u, v: roof(1 - u, v, (-.20, -.28)[t.lod], 0), 30, 4 + 5 * t.lod, LINING, smooth=75)
     def sewn(x, y, lift, side):
@@ -1778,7 +1778,7 @@ def hospital_tent(t):
         q = [V(roof(m / NP / 8, n / 12)) for m, n in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
         p = (q[0] * (1 - a) + q[1] * a) * (1 - b) + (q[3] * (1 - a) + q[2] * a) * b
         return p + V((0, side * .5, .85)) * lift
-    for side in (-1, 1) if t.lod else ():                           # from afar: round of white cloth with a red cross
+    for side in (-1, 1) if t.lod else ():                           # from afar: round of white cloth with a green cross
         at = lambda x, y, lift, side=side: sewn(-side * x, (W + .30) * .565 - y * .80, lift, side)      # noqa: E731
         m, rings = ((16, (0, .7, 1.3)), (8, (0, 1.3)))[t.lod - 1]
         ring = [[at(r * math.cos(2 * math.pi * i / m), r * math.sin(2 * math.pi * i / m), .010 if r == 1.30 else .030) for i in range(m)] for r in rings]
@@ -1797,11 +1797,11 @@ def hospital_tent(t):
                 p, q = abs(i + .5) * c * .8, abs(j + .5) * c * .8
                 if min(p, q) < .2 and max(p, q) < 1.0:
                     k = c * .8
-                    t.poly([at(x * k, y * k, .048 + far) for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))], S("canvas", (.46, .055, .04), wear=0), smooth=75, seed=side)
+                    t.poly([at(x * k, y * k, .048 + far) for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))], S("canvas", (.03, .20, .085), wear=0), smooth=75, seed=side)
         t.end()
         if t.lod == 2:
             for h, w in ((1.0, .2), (.2, 1.0)):
-                t.poly([at(x, y, .22) for x, y in ((-h, -w), (h, -w), (h, w), (-h, w))], S("canvas", (.46, .055, .04), wear=0))
+                t.poly([at(x, y, .22) for x, y in ((-h, -w), (h, -w), (h, w), (-h, w))], S("canvas", (.03, .20, .085), wear=0))
     tube(t, [(x, 0, ridge(x) + .012) for x in [PX * (i / 8 - 1) for i in range(17)]], .020, SKIRT, 5)
     n0, NS = len(t.F), 54                                           # scalloped valance: thin cloth with a dark hem that swings a little between the seams
     t.grid(lambda u, v: (*(edge(u, .31 + (1 - v) * (.022 * math.sin(2 * math.pi * u * NS) + .030 * wave(u * 37, 5)))).to_2d(), roof(u, 0)[2] + .005 - (.17 + .10 * abs(math.sin(math.pi * u * NS)) ** .55) * (1 - v) ** (1 if v > .5 or t.lod else .30)), 216, 2, LINEN.but(col=(.50, .46, .36)), smooth=75)
@@ -1868,7 +1868,7 @@ def hospital_tent(t):
     fl = lambda u, v: (PX - .03 - 1.15 * u, .07 * math.sin(u * 7) * u ** .5, H + .0 + .74 * v - .10 * u * u)      # noqa: E731
     t.grid(fl, 8, 3, S("canvas", (.70, .68, .62), wear=0), thick=.008, smooth=75)
     for s in (-1, 1):
-        t.decal("redcross", (PX - .6, s * .03, H + .345), (-s, 0, 0), (0, 0, 1), .60, bend=True, lift=.006)
+        t.decal("aidcross", (PX - .6, s * .03, H + .345), (-s, 0, 0), (0, 0, 1), .60, bend=True, lift=.006)
     t.grid(lambda u, v: (-PX - .03 - .9 * u, .06 * math.sin(u * 8) * u ** .5, H + .30 + .40 * (v - .5) * (1 - .85 * u) + .05), 8, 2, RED.but(sl="canvas"), thick=.008, smooth=75)
     def flap(u, v):
         """mud flap: cloth that lies on the sand round the tent"""
@@ -1919,7 +1919,7 @@ def hospital_tent(t):
     P = [H0[0].lerp(H0[3], i / n) + V((0, 0, .04 * math.sin(math.pi * i / n))) for i in range(n + 1)]
     tube(t, P, [.20 if i % 2 else .175 for i in range(n + 1)], CANVAS, 12)
     crate(t, .9, -W - .75, 0, .8, .5, .45, 4, st=CREAM)
-    t.decal("redcross", (.93, -W - 1.01, .23), (1, .07, 0), (0, 0, 1), .30, lift=.025)
+    t.decal("aidcross", (.93, -W - 1.01, .23), (1, .07, 0), (0, 0, 1), .30, lift=.025)
     A, B = V((-5.2, W + .18, 1.80)), V((-6.3, W + 2.3, 1.85))       # washed bandages
     rod(t, (B.x, B.y, -.1), (B.x, B.y, 1.95), .03, WOOD, 7), rope(t, A, B, .08)
     for i in range(4):

@@ -27,7 +27,7 @@ AREAS = ("wheeled", "tracked", "lorry", "camp", "yard", "field", "odds", "campai
 # ------------------------------------------------------------------ markings: name -> (x, y, w, h) in pixels of T_Decals
 DECALS = {}
 _TEXT = [  # height, [(name, width, text, colour, board colour or None, kind)]; kind: stencil = interrupted letters
-    (256, [("emblem", 256, "@emblem", None, None), ("emblem_dark", 256, "@emblem_dark", None, None), ("redcross", 256, "@redcross", None, None), ("radiation_banana", 256, "@banana", None, None),
+    (256, [("emblem", 256, "@emblem", None, None), ("emblem_dark", 256, "@emblem_dark", None, None), ("aidcross", 256, "@aidcross", None, None), ("radiation_banana", 256, "@banana", None, None),
            ("warn_tri", 256, "@warn", None, None), ("dial", 256, "@dial", None, None), ("gauges", 512, "@gauges", None, None)]),
     (160, [("t101", 320, "T-101", "w", None), ("t214", 320, "T-214", "w", None), ("t377", 320, "T-377", "w", None), ("t042", 320, "T-042", "w", None), ("t588", 320, "T-588", "w", None), ("t613", 320, "T-613", "w", None)]),
     (160, [("t729", 320, "T-729", "w", None), ("t850", 320, "T-850", "w", None), ("n1", 128, "1", "w", None), ("n2", 128, "2", "w", None), ("n3", 128, "3", "w", None), ("n4", 128, "4", "w", None), ("n5", 128, "5", "w", None),
@@ -151,11 +151,11 @@ def decals():
             cx, cy = X + W / 2, Y + H / 2
             if t.startswith("emblem"):
                 emblem(d, X, Y, W, (206, 138, 30, 255) if t == "emblem" else (120, 118, 82, 255), (28, 26, 22, 255))
-            elif t == "redcross":
+            elif t == "aidcross":                      # green: a red cross on white is a protected emblem, also in games
                 r = W * .47
                 d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(228, 226, 216, 255))
                 for a, b in ((.11, .33), (.33, .11)):
-                    d.rectangle((cx - W * a, cy - W * b, cx + W * a, cy + W * b), fill=(176, 28, 24, 255))
+                    d.rectangle((cx - W * a, cy - W * b, cx + W * a, cy + W * b), fill=(22, 112, 62, 255))
             elif t == "banana":                        # banana in the warning triangle of the fruit store
                 d.polygon([(cx, Y + H * .05), (X + W * .97, Y + H * .92), (X + W * .03, Y + H * .92)], fill=(26, 25, 22, 255))
                 d.polygon([(cx, Y + H * .14), (X + W * .89, Y + H * .87), (X + W * .11, Y + H * .87)], fill=(236, 184, 40, 255))
