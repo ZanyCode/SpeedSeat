@@ -237,7 +237,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Bonus = ECampBonus::FirstTry;
 		M.BonusText = TEXT("Beim ersten Versuch");
 
-		M.Step(TEXT("fahrt"), TEXT("Fahr zum U-Boot-Bunker")).To(G::Route).Begin(ECraft::Jeep, P::MotorPool, 270.f)
+		M.Step(TEXT("fahrt"), TEXT("Fahr zum U-Boot-Bunker")).To(G::Route).Begin(ECraft::Jeep, P::CampRoad, 285.f)
 			// along the road to the bunker, then across country over the hill to the cliff above the submarine
 			.Via(P::Island, -338, 418, 22, 45).Via(P::Island, -190, 470, 19, 45).Via(P::Island, -70, 521, 30, 45).Via(P::Island, 50, 520, 41, 45)
 			.Via(P::Island, 170, 486, 54, 45).Via(P::Island, 300, 395, 59, 45).Via(P::Island, 400, 300, 60, 45).Via(P::Island, 500, 180, 46, 45)
@@ -275,11 +275,11 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Brief = TEXT("Der Countdown läuft, und auf der Raketenspitze brütet Gerda, eine Möwe mit Prinzipien. Der rote Knopf, der alles anhält, liegt unten im Schacht. Kein Mensch passt hinein. Ein Modellflugzeug schon.");
 		M.Craft = ECraft::Toy;
 		M.Hour = 17.5f;
-		M.ParTime = 80.f;
+		M.ParTime = 100.f;
 		M.Bonus = ECampBonus::FirstTry;
 		M.BonusText = TEXT("Beim ersten Countdown");
 
-		M.Step(TEXT("schacht"), TEXT("Flieg im Schacht auf den Knopf")).To(G::Touch, P::SiloButton, 4.5f).Begin(ECraft::Toy, P::SiloRim)
+		M.Step(TEXT("schacht"), TEXT("Flieg im Schacht auf den Knopf")).To(G::Touch, P::SiloButton, 4.5f).Begin(ECraft::Toy, P::SiloRoad, 180.f)
 			.Within(240.f, TEXT("Die Rakete ist weg. Gerda hat vorher noch ihr Nest eingepackt und ist sehr verärgert."))
 			.Says(General, TEXT("Zweihundertvierzig … zweihundertneununddreißig … diesmal habe ich geübt, Blitz!"))
 			.Says(Gerda, TEXT("Kjau! Kjau kjau!"))

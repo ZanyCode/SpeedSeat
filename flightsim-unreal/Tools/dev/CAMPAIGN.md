@@ -16,6 +16,8 @@ too large. Menu page **Kampagne**; each mission gives up to three bean tins (fin
 - Tests without Unreal, a few seconds: `Tools/headless/run_campaign_tests.sh` (also on GitHub).
 - In the game: `-campaign=<1..8 or key>` starts a mission at once (keys: `eis bohnen keller werfer kokos uboot silo finale`), console
   `campaign.skip` reaches the goal of the moment, `campaign.open` unlocks all missions. Every step and line is in the log (`Campaign: ...`).
+- `-campaigntour[=<seconds>]` shows every step of a mission (`-campaign=`, otherwise all) for 6 s, puts the player at the place of the step, writes
+  one line `Campaign tour: ...` for each into the log and ends the game. Together with `-fightpics=<folder>` there are pictures of all of it.
 - During a mission the reset key goes back to the last checkpoint. Any normal start or change of vehicle in the menu leaves the campaign.
 - Progress: `settings.ini`, `[campaign] done`.
 
@@ -24,12 +26,12 @@ too large. Menu page **Kampagne**; each mission gives up to three bean tins (fin
 Everything that is not in the tests was written without compiling it. In this order:
 
 1. Compile. The files were only read by a plain compiler with a stand-in for the engine.
-2. Fly through all eight missions once with `campaign.skip`: does every start stand on the ground, free of houses, and look the right way?
+2. Go through all eight missions once with `-campaigntour`: does every start stand on the ground, free of houses, and look the right way?
 3. Places that were taken from `fort_layout.json` and the heights of `make_fort.py`, not seen:
    - mission 1: the rings over the main island (height above the hills);
    - mission 3: the radio-controlled car on the secret stairs (34°) and at the blast door;
    - mission 6: the barrier on the jeep's way, and trees on the part across country to the submarine pen;
-   - mission 7: the silo is open at the top, and the model plane thrown from its rim reaches the button.
+   - mission 7: the silo is open at the top, and the model plane thrown on the road north of it reaches the button.
 4. Button (silo wall) and lever (submarine quay): do they stand at the wall and the quay, turned the right way?
 5. The flying seat: does it lean into its curves and not out of them? Are the tins visible early enough to get out of their way? Too hard or too easy:
    `SpindleHealth`, `TinSpeed`, `BeansPerTin` in `Campaign.h`, then the tests again.

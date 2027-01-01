@@ -53,6 +53,8 @@ private:
  * Connects the campaign (Campaign.h) with the game: tells it what the player does, puts him where a mission starts, sets the mood of the
  * garrison, runs the last fight and keeps the progress (settings.ini [campaign]). Displays and menu page: CampaignHud.cpp.
  *
+ *   -campaigntour[=<s>]       shows every step for 6 s and goes on by itself: the mission of -campaign=, or all of them; then the game ends.
+ *                             One line in the log for each step: where the player stands and in what
  *   -campaign=<key or 1..8>   starts a mission at once; console: campaign.skip reaches the goal of the moment, campaign.open unlocks all
  */
 UCLASS()
@@ -102,6 +104,8 @@ private:
 	ECampPhase LastPhase = ECampPhase::Off;
 	int32 LastStep = -1;
 	FString StartWith;
+	float Tour = 0.f;                        // s for each step, 0 = no tour
+	bool bTourAll = false;
 	UPROPERTY() TObjectPtr<ACampaignProps> Props;
 
 	ACessnaPawn* Pawn() const;
@@ -111,6 +115,10 @@ private:
 	void SetMood(ECampMood M);
 	void RunHunt(float Dt, ACessnaPawn& P);
 	void EndHunt();
+	/** -campaigntour: to the place of the new step, and on to the next one. True = over, the director does nothing more in this frame. */
+	void TourPlace(const ACessnaPawn& P);
+	void TourSense(FCampSense& S) const;
+	bool TourOn(float Dt, ACessnaPawn& P);
 	void Load();
 	void Save() const;
 	void Talk();
