@@ -1,9 +1,9 @@
 """Own markings of the tracked vehicles (textures.py puts them into T_Decals)."""
 ROWS = [
-    (128, [("grin", 512, "@grin", None, None), ("plaque", 512, "@plaque", None, None), ("erna", 256, "ERNA", "w", None), ("t_platt", 256, "@platt", None, None), ("sunflower", 128, "@flower", None, None),
+    (128, [("grin", 512, "@grin", None, None), ("plaque", 256, "@plaque", None, None), ("splat2", 128, "@splat2", None, None), ("splat3", 128, "@splat3", None, None), ("erna", 256, "ERNA", "w", None), ("t_platt", 256, "@platt", None, None), ("sunflower", 128, "@flower", None, None),
            ("splat", 128, "@splat", None, None), ("run_rust", 128, "@run_rust", None, None), ("run_oil", 128, "@run_oil", None, None)]),
-    (64, [("t_schatz", 512, "KEINE SCHATZSUCHE", "k", None), ("t_loch", 512, "GRABE, WO DU STEHST", "y", None), ("t_banane", 512, "BANANEN: EILIG!", "k", None), ("t_vorfahrt", 512, "VORFAHRT? ICH!", "k", None)]),
-    (64, [("t_wende", 512, "WENDET, WENN ER WILL", "y", "k"), ("t_abstand", 512, "ABSTAND HALTEN · BREIT", "w", "r"), ("t_rasen", 512, "RASEN NICHT ÜBERROLLEN", "k", "y"), ("t_leer", 512, "LEER (GLAUBEN WIR)", "k", None)]),
+    (64, [("t_loch", 512, "WO DU STEHST", "y", None), ("t_grabe", 256, "GRABE,", "y", None), ("t_banane", 512, "BANANEN: EILIG!", "k", None), ("t_vorfahrt", 512, "VORFAHRT? ICH!", "k", None)]),
+    (64, [("t_wende", 512, "WENDET, WENN ER WILL", "y", "k"), ("t_rasen", 512, "RASEN NICHT ÜBERROLLEN", "k", "y"), ("t_leer", 512, "LEER (GLAUBEN WIR)", "k", None)]),
 ]
 
 
@@ -43,16 +43,22 @@ def draw(d, name, x, y, w, h, font):
             f = font(int(h * .52))
             b = d.textbbox((0, 0), t, font=f)
             d.text((x + (w - b[2] - b[0]) / 2, y + h * cy - (b[3] + b[1]) / 2), t, font=f, fill=white)
-    elif name == "splat":                                  # what gulls leave behind: a blot, drops, two runs downwards
-        rnd, lime = random.Random(7), (232, 230, 218, 255)
-        for i in range(44):
-            a, q = rnd.uniform(0, 6.28), w * .34 * rnd.random() ** .8
-            r = w * (.085 if q < w * .15 else .035) * rnd.uniform(.4, 1)
-            px, py = x + w * .5 + q * math.cos(a), y + h * .36 + q * math.sin(a) * .85
-            d.ellipse((px - r * 1.2, py - r, px + r * 1.2, py + r), fill=lime)
-        for px, a, b, r in ((.47, .36, .80, .022), (.47, .76, .84, .030), (.58, .40, .62, .016), (.30, .48, .60, .012)):
-            d.rounded_rectangle((x + w * (px - r), y + h * a, x + w * (px + r), y + h * b), w * r, fill=lime)
-        d.ellipse((x + w * .46, y + h * .30, x + w * .55, y + h * .37), fill=(104, 100, 78, 255))
+    elif name.startswith("splat"):                         # what gulls leave behind: a blot, drops, runs downwards; three shapes
+        rnd, lime = random.Random(name), (232, 230, 218, 255)
+        wide, high, drops, runs = {"splat": (.20, .16, 30, ((.47, .36, .80, .022), (.58, .40, .62, .016))), "splat2": (.11, .10, 12, ((.46, .22, .95, .030), (.56, .25, .74, .018), (.37, .24, .56, .012))),
+                                   "splat3": (.33, .13, 54, ((.34, .40, .66, .016), (.66, .36, .58, .020)))}[name]
+        cy = .26 if name == "splat2" else .36
+        q = [(wide * (1 + .30 * math.sin(3 * a + len(name)) + .22 * math.sin(7 * a)), a) for a in [i * .157 for i in range(40)]]
+        d.polygon([(x + w * (.5 + k * math.cos(a)), y + h * (cy + k * high / wide * math.sin(a))) for k, a in q], fill=lime)
+        for i in range(drops):
+            a, k = rnd.uniform(0, 6.28), rnd.uniform(.8, 2.1)
+            px, py, r = .5 + wide * k * math.cos(a), cy + high * k * 1.2 * math.sin(a), rnd.uniform(.006, .022) / k ** .5
+            if .04 < px < .96 and .04 < py < .96:
+                d.ellipse((x + w * (px - r), y + h * (py - r), x + w * (px + r), y + h * (py + r)), fill=lime)
+        for px, a, b, r in runs:
+            d.polygon([(x + w * (px - r), y + h * a), (x + w * (px + r), y + h * a), (x + w * (px + r * .6), y + h * b), (x + w * (px - r * .6), y + h * b)], fill=lime)
+            d.ellipse((x + w * (px - r), y + h * (b - r), x + w * (px + r), y + h * (b + r * 1.3)), fill=lime)
+        d.ellipse((x + w * .45, y + h * (cy - .05), x + w * .54, y + h * (cy + .02)), fill=(104, 100, 78, 255))
     elif name in ("run_rust", "run_oil"):                  # streaks that fade downwards
         rnd, col = random.Random(name), (112, 54, 22) if name == "run_rust" else (20, 17, 13)
         for i in range(34):
@@ -65,7 +71,7 @@ def draw(d, name, x, y, w, h, font):
         d.rectangle((x, y, x + w - 1, y + h - 1), fill=(44, 32, 20, 255))
         d.rectangle((x + w * .012, y + h * .05, x + w * .988, y + h * .95), outline=(226, 178, 84, 255), width=max(2, int(h * .03)))
         for t, cy, size in (("PANZER »ERNA«", .20, .30), ("UNBESIEGT, WEIL", .50, .33), ("NIE BENUTZT", .80, .33)):
-            f = font(int(h * size))
+            f = font(int(h * size * .62))
             b = d.textbbox((0, 0), t, font=f)
             d.text((x + (w - b[2] - b[0]) / 2, y + h * cy - (b[3] + b[1]) / 2), t, font=f, fill=(250, 222, 150, 255))
         for cx in (.035, .965):

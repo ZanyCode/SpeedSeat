@@ -5,7 +5,7 @@ ROWS = [
     (128, [("c_post", 512, "FELDPOSTAMT", "k", "y"), ("c_bar", 512, "ZUR LETZTEN KOKOSNUSS", "y", "o"), ("c_menu", 256, "@menu", None, None), ("c_horn", 256, "@horn", None, None),
            ("c_stamp", 128, "@stamp", None, None), ("c_eyes", 128, "@eyes", None, None), ("c_poster", 128, "@poster", None, None), ("c_sked", 128, "@sked", None, None)]),
     (64, [("c_taube", 512, "LUFTPOST · NICHT FÜTTERN", "k", "y"), ("c_seife", 512, "SEIFE IST AUS", "b", "w"), ("c_kopf", 512, "KOPF EINZIEHEN", "k", "y"), ("c_einwurf", 256, "EINWURF", "k", None), ("c_kalt", 128, "KALT", "b", "w"), ("c_kaelter", 128, "KÄLTER", "b", "w")]),
-    (64, [("c_stube", 256, "STUBE 4", "w", "o"), ("c_schlaf", 512, "MITTAGSRUHE BIS 17 UHR", "k", "y"), ("c_welle", 512, "RADIO TORMENTA · WELLE 3", "w", "o"), ("c_trink", 512, "TRINKWASSER", "w", "b"), ("c_pegel", 256, "FAST VOLL", "w", None)]),
+    (64, [("c_stube", 256, "STUBE 4", "w", "o"), ("c_schlaf", 512, "MITTAGSRUHE BIS 17 UHR", "k", "y"), ("c_welle", 512, "RADIO TORMENTA · WELLE 3", "w", "o"), ("c_trink", 512, "TRINKWASSER", "w", "b")]),
 ]
 INK, PAPER, CHALK = (30, 28, 24, 255), (222, 214, 188, 255), (222, 222, 210, 255)
 

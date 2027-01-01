@@ -154,12 +154,17 @@ def materials(ob):
                 m = bpy.data.materials.new("PV_" + k)
                 m.use_nodes = True
                 nt = m.node_tree
-                a, b, x, f = nt.nodes.new("ShaderNodeBsdfTransparent"), nt.nodes.new("ShaderNodeBsdfGlossy"), nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeFresnel")
-                a.inputs[0].default_value = (.62, .70, .68, 1)
-                b.inputs["Roughness"].default_value = .03
-                f.inputs[0].default_value = 1.6
+                # like the unlit pane in Unreal (GLASS in import_tormenta.py): haze and sky by the angle, no mirror, so no noise either
+                N = lambda t, **k: [n := nt.nodes.new("ShaderNode" + t), [setattr(n, q, v) for q, v in k.items()]][0]      # noqa: E731
+                a, b, x, w = N("BsdfTransparent"), N("Emission"), N("MixShader"), N("LayerWeight")
+                f, o, e = N("Math", operation="POWER"), N("Math", operation="MULTIPLY_ADD"), N("Math", operation="MULTIPLY_ADD")
+                f.inputs[1].default_value = 4
+                o.inputs[1].default_value, o.inputs[2].default_value = .70, .10
+                e.inputs[1].default_value, e.inputs[2].default_value = 1.2, .35
+                b.inputs["Color"].default_value = (.27, .33, .40, 1)
                 out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
-                for p, q in ((f.outputs[0], x.inputs[0]), (a.outputs[0], x.inputs[1]), (b.outputs[0], x.inputs[2]), (x.outputs[0], out.inputs[0])):
+                for p, q in ((w.outputs["Facing"], f.inputs[0]), (f.outputs[0], o.inputs[0]), (f.outputs[0], e.inputs[0]), (e.outputs[0], b.inputs["Strength"]), (o.outputs[0], x.inputs[0]),
+                             (a.outputs[0], x.inputs[1]), (b.outputs[0], x.inputs[2]), (x.outputs[0], out.inputs[0])):
                     nt.links.new(p, q)
             elif k == "M_TormDecal":
                 m = bpy.data.materials.new("PV_" + k)

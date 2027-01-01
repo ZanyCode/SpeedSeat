@@ -3,8 +3,8 @@ import math
 import random
 
 ROWS = [
-    (80, [("m_linie", 512, "8  KANTINE - STRAND", "y", "k"), ("m_fahrschule", 384, "FAHRSCHULE", "r", "w"), ("m_ente", 384, "ENTE AN BORD", "k", "y"), ("m_sanka", 512, "PFLASTER & TEE", "r", "w"), ("m_gepaeck", 256, "GEPÄCK", "k", "y")]),
-    (112, [("m_rest", 1024, "@rest", None, None), ("m_brush", 512, "@brush", None, None), ("m_brush2", 512, "@brush2", None, None)]),
+    (80, [("m_linie", 512, "8  KANTINE - STRAND", "y", "k"), ("m_fahrschule", 384, "FAHRSCHULE", "r", "w"), ("m_scuff", 384, "@scuff", None, None), ("m_sanka", 512, "PFLASTER & TEE", "r", "w"), ("m_gepaeck", 256, "GEPÄCK", "k", "y")]),
+    (112, [("m_rest", 1024, "@rest", None, None), ("m_brush", 512, "@brush", None, None), ("m_brush2", 288, "@brush2", None, None), ("m_ente", 224, "@ente", None, None)]),
     (64, [("m_kz1", 256, "IT - 8 08", "k", "w"), ("m_kz2", 256, "IT - 47 11", "k", "w"), ("m_kz3", 256, "IT - 0 81", "k", "w"), ("m_wer", 512, "BITTE NICHT SCHIEBEN", "w", None), ("m_dreck", 512, "@dreck", None, None), ("m_nass", 256, "@streaks", None, None)]),
 ]
 
@@ -31,6 +31,21 @@ def draw(d, name, x, y, w, h, font):
             a = x + w * (.5 - .46 * m * (.55 + .45 * r.random()))
             b = x + w * (.5 + .46 * m * (.55 + .45 * r.random()))
             d.rectangle((a, yy, b, yy + h * (.018 + .018 * r.random())), fill=sea if name == "brush" else cream if i % 7 else red)
+    elif name == "ente":                                # warning on the back of the troop carrier
+        d.rectangle((x, y, x + w - 1, y + h - 1), fill=(222, 166, 40, 255))
+        d.rounded_rectangle((x + w * .03, y + h * .06, x + w * .97, y + h * .94), h * .08, outline=(24, 23, 20, 255), width=int(h * .045))
+        for text, cy, size in (("ENTE", .31, .46), ("AN BORD", .70, .34)):
+            f = font(int(h * size))
+            b = d.textbbox((0, 0), text, font=f)
+            d.text((x + (w - b[2] - b[0]) / 2, y + h * cy - (b[3] + b[1]) / 2), text, font=f, fill=(24, 23, 20, 255))
+    elif name == "scuff":                               # rubbed dark places: many fine strokes in one direction, denser in the middle
+        for i in range(900):
+            a, b = r.gauss(.5, .16), r.gauss(.5, .16)
+            n, q = w * r.uniform(.01, .07), h * r.uniform(.002, .006)
+            xx, yy = x + w * a, y + h * b
+            if .09 < a < .91 and .06 < b < .94:
+                g = n * r.uniform(-.25, .05)
+                d.line((xx - n / 2, yy + g, xx + n / 2, yy - g), fill=(64, 56, 44, r.randint(20, 90)), width=max(1, int(q * 2)))
     elif name == "dreck":                               # road dust thrown up along the sill: dense below, single splashes above
         for k in range(int(h * .45)):
             d.rectangle((x, y + h - 1 - k, x + w - 1, y + h - k), fill=(148, 124, 90, int(255 * (1 - k / (h * .45)) ** .8)))

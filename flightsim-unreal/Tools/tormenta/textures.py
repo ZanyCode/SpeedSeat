@@ -20,7 +20,7 @@ SLICES = [("paint", 1.6), ("steel", 1.2), ("rust", 1.5), ("rubber", 0.6), ("canv
           ("cast", 1.5), ("log", 0.8), ("endgrain", 1.0)]
 INDEX = {s[0]: i for i, s in enumerate(SLICES)}
 TILE = {s[0]: s[1] for s in SLICES}
-CAMO_M = 9.0                                           # metres of one tile of the camouflage
+CAMO_M = 6.5                                           # metres of one tile of the camouflage
 DW, DH = 4096, 2048                                    # left half: _TEXT; right half: a strip of 2048 x 256 for each area in AREAS
 AREAS = ("wheeled", "tracked", "lorry", "camp", "yard", "field", "odds", "campaign")
 

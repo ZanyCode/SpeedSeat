@@ -756,7 +756,7 @@ class T:
                 uv[0, n] = q
                 uv[1, n] = (sl, st.look)
                 uv[2, n] = (p.x + .6 * p.y, p.z + .5 * p.y)
-                uv[3, n] = (p.z, worn)
+                uv[3, n] = (p.z + (0 if self.floor else 1.5), worn)          # no dust from the ground on parts that hang or stand elsewhere
                 cc[n] = (*rgb, ao[n] * st.shade)
                 n += 1
         for k in range(4):

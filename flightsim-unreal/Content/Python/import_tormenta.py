@@ -56,8 +56,8 @@ return c;
 GLASS = """
 float f = pow(1.0 - saturate(abs(dot(normalize(N), V))), 4.0);
 float3 r = reflect(-V, normalize(N)); float up = saturate(r.z);
-O = saturate(0.16 + 0.70 * f);
-return lerp(lerp(float3(0.20, 0.17, 0.12), float3(0.42, 0.47, 0.52), smoothstep(-0.03, 0.03, r.z)), float3(0.13, 0.23, 0.38), up) * (0.10 + 1.2 * f) * (1.0 - 0.97 * saturate(Night));
+O = saturate(0.10 + 0.70 * f);
+return lerp(lerp(float3(0.20, 0.17, 0.12), float3(0.42, 0.47, 0.52), smoothstep(-0.03, 0.03, r.z)), float3(0.13, 0.23, 0.38), up) * (0.35 + 1.2 * f) * (1.0 - 0.97 * saturate(Night));
 """
 
 
@@ -77,7 +77,7 @@ def surface(T):
     def make(m):
         u0, u1, u2, u3 = (kit._uv(m, i, 100 * i) for i in range(4))
         uvs = B.hlsl(m, "return float3(U0, round(U1.x));", {"U0": u0, "U1": u1}, x=-1100)
-        big = B.hlsl(m, "return U2 / 9.0;", {"U2": u2}, "FLOAT2", -1100, 200)                # CAMO_M of textures.py
+        big = B.hlsl(m, "return U2 / 6.5;", {"U2": u2}, "FLOAT2", -1100, 200)                # CAMO_M of textures.py
         fine = B.hlsl(m, "return U2 / 0.7;", {"U2": u2}, "FLOAT2", -1100, 300)
         vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
