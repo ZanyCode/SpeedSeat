@@ -358,6 +358,7 @@ void ACessnaPawn::BeginPlay()
 	}
 	if (Bench) Bench->Started = FFlightBench::ProcessAge();
 	Motion = FMotionRecorder::Create();
+	Bot = FPlayBot::Create();
 	if (Motion && Motion->Pictures() && !Motion->ShowHud()) bHudVisible = false;
 }
 
@@ -1097,6 +1098,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 
 	APlayerController* Pc = Cast<APlayerController>(GetController());
 	auto IsKeyDown = [Pc](const FKey& K) { return Pc && Pc->IsInputKeyDown(K); };
+	if (Bot) Bot->Tick(*this, Dt);
 	if (!Bench)
 	{
 		Input.Update(Dt, IsKeyDown);

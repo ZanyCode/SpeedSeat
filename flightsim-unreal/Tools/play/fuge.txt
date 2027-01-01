@@ -1,0 +1,24 @@
+# the joint between corridor and silo tunnel of the bunker, and the other end of the tunnel, seen on foot
+craft zufuss
+place 2053 11329.5 60.2 340
+wait 8
+place 2055.5 11329 60.2 320
+wait 1
+shot fuge2
+place 2062 11327 60.5 160
+wait 1
+shot fuge5
+place 2057.5 11330 60.3 0
+wait 1
+mouse 0 -50 0.3
+shot oben
+place 2260 11090 97.5 270
+wait 1
+shot silo1
+place 2260 11079 99 270
+wait 1
+shot silo2
+place 2260 11070 100.2 90
+wait 1
+shot silo3
+quit

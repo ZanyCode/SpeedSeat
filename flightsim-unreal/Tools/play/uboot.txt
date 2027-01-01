@@ -1,0 +1,6 @@
+every 15
+mission uboot
+play 700
+wait 9
+shot after
+quit

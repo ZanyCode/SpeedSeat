@@ -1,0 +1,32 @@
+# the way to the boiler room of Isla Tormenta with the RC car, and the joint between corridor and silo tunnel seen on foot
+craft zufuss
+place 2050 11330 60.2 0
+wait 8
+place 2053 11329.5 60.2 340
+wait 1
+shot fuge1
+place 2055.5 11329 60.2 320
+wait 1
+shot fuge2
+place 2056.8 11328.9 60.2 300
+wait 1
+shot fuge3
+trace 4 W 0.2 3.8
+shot fuge4
+place 2062 11327 60.5 160
+wait 1
+shot fuge5
+craft rcauto
+wait 1
+place 2036 11326.3 60.2 0
+wait 2
+shot oben
+trace 6 W 0.2 5.5
+shot unten
+wait 1
+note back up
+place 2061 11326.3 46.8 180
+wait 1
+trace 7 W 0.2 6.5
+shot rauf
+quit

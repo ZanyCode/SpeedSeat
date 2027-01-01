@@ -71,6 +71,7 @@ UCLASS()
 class SPEEDSEATFLIGHT_API UCampaignDirector : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
+	friend class FPlayBot;
 public:
 	static UCampaignDirector* Get(const UObject* WorldContext);
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;

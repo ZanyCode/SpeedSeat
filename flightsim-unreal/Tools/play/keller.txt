@@ -1,0 +1,6 @@
+every 15
+mission keller
+play 400
+wait 9
+shot after
+quit

@@ -21,6 +21,7 @@ UCLASS()
 class SPEEDSEATFLIGHT_API UFootFight : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
+	friend class FPlayBot;
 public:
 	static UFootFight* Get(const UObject* WorldContext);
 

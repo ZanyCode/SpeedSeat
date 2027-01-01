@@ -10,6 +10,7 @@
 #include "FlightNet.h"
 #include "FlightBench.h"
 #include "MotionRecorder.h"
+#include "PlayBot.h"
 #include "CessnaPawn.generated.h"
 
 class UStaticMeshComponent;
@@ -140,6 +141,9 @@ public:
 	TUniquePtr<FFlightBench> Bench;
 	/** Only with -motiondir or -hitchlog. */
 	TUniquePtr<FMotionRecorder> Motion;
+	/** Only with -playbot. */
+	TUniquePtr<FPlayBot> Bot;
+	friend class FPlayBot;
 	EFlightCamera CameraMode = EFlightCamera::Chase;
 	bool bHudVisible = true;
 	bool bAutopilot = false;
