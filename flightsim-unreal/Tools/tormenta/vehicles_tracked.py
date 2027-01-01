@@ -1,10 +1,12 @@
 """Crawler machines and a road roller: bulldozer, tank (also as a monument), excavator, tracked carrier. Tracks: belt(), track()."""
 import math
+import os
 
 import bpy
 
 from kit import (BLACKP, BURLAP, CAMO, CANVAS, CAST, CONC, CORR, CORRG, DARK, EARTH, GLASS, GREY, LAMP, LAMPO, LAMPR, OLIVE, PANE, PLASTIC, RED, RUBBER, S, STEEL, TAN, TREAD, V, WHITE, WOOD, YELLOW, inset, model, rect, soften)
-from vehicles_wheeled import lens
+from vehicles_lorry import scuff
+from vehicles_wheeled import dents, lens, stamp
 
 LINK = S("steel", (.150, .132, .112), wear=.9)
 CHROME = S("steel", (.90, .90, .88), wear=0)
@@ -18,6 +20,7 @@ FRAME = S("painted_wood", (.50, .46, .34), wear=0)
 GREEN = S("plastic", (.065, .13, .030), wear=0)
 ROPE = S("burlap", (.55, .47, .32), wear=0)
 DOZER = YELLOW.but(wear=.8)
+STRAP = S("canvas", (.36, .29, .17), wear=0)
 
 
 # ------------------------------------------------------------ tracks
@@ -94,7 +97,7 @@ def track(t, y, w, wheels, pitch=.165, rail=.07, high=.05, kind="dozer", st=LINK
                     a_, b_ = sorted((s * h * .96, s * h * .12))
                     q = [[(-.30 * p, yy, .02), (.30 * p, yy, .02), (.17 * p, yy, high), (-.17 * p, yy, high)] for yy in (a_, b_)]
                     t.begin()
-                    for f in (q[0], q[1][::-1], [q[0][1], q[1][1], q[1][2], q[0][2]], [q[1][0], q[0][0], q[0][3], q[1][3]], [q[0][3], q[0][2], q[1][2], q[1][3]]):
+                    for f in ((q[0], q[1][::-1])[s < 0], [q[0][1], q[1][1], q[1][2], q[0][2]], [q[1][0], q[0][0], q[0][3], q[1][3]], [q[0][3], q[0][2], q[1][2], q[1][3]]):
                         t.poly(f, st)
                     t.end()
                     t.box(-.60 * p, -.40 * p, s * (h - .016) - .016, s * (h - .016) + .016, -.022, .024, tip, e=0, skip="bx-x+")
@@ -107,7 +110,7 @@ def disc(t, x, y, z, r, w, st, tyre=0, holes=0, bolts=6, rim=None):
     h, q = w / 2, r - tyre
     with t.at(x, y, z):
         if tyre:
-            t.turn([(r, -h * .8), (r, h * .7), (r * .97, h), (q * .97, h * .90), (q * .86, h * .4)], RUBBER, 18, axis="y", caps=False, smooth=40)
+            t.turn([(r, -h * .8), (r, h * .7), (r * .97, h), (q * .91, h * .86)], RUBBER, 18, axis="y", caps=False, smooth=40)
         k = q
         t.turn([(k, -h * .9), (k * .92, h * .96), (k * .84, h * .30), (k * .44, h * .52), (k * .38, h * .95), (k * .24, h * 1.05), (k * .20, h * 1.45), (0, h * 1.5)], st, 16, axis="y", caps=False, smooth=32, sts=[st] + [rim or st] * 2 + [st] * 5)
         b, n = (-h * .8, 18) if tyre else (-h * .9, 16)     # flat back, shared by wheel and tyre
@@ -121,7 +124,7 @@ def disc(t, x, y, z, r, w, st, tyre=0, holes=0, bolts=6, rim=None):
             for i in range(holes):
                 a = 2 * math.pi * (i + .5) / holes
                 with t.on((k * .63 * math.sin(a), h * .43, k * .63 * math.cos(a)), (1, 0, 0), (0, 0, -1)):
-                    t.turn([(k * .125, 0), (k * .105, .012), (0, .0121)], st, 7, caps=False, smooth=30, sts=[st, BLACKP.but(shade=.35)])
+                    t.turn([(k * .125, 0), (k * .105, .012), (0, .0121)], st, 6, caps=False, smooth=30, sts=[st, BLACKP.but(shade=.35)])
 
 
 def sprocket(t, x, y, z, r, st, teeth=13, gap=.0, th=.035, hub=.42, deep=.055):
@@ -517,13 +520,21 @@ def coat(t, st):
 
 
 # ------------------------------------------------------------ washing, flowers, a bird
-def sheet(t, left, right, h, st, sway=.02, x0=0):
-    """hanging cloth: left and right edge as (x at the top, x at the bottom), h long, in the plane y = 0 of the frame, downwards from z = 0"""
-    def f(u, v):
-        a, b = left[0] + (left[1] - left[0]) * v, right[0] + (right[1] - right[0]) * v
-        x = a + (b - a) * u
-        return x0 + x, sway * (v ** .7) * math.sin(x * 17 + v * 2 + x0) + .05 * v * v, -h * v - .012 * math.sin(u * math.pi) * (1 - v)
-    t.grid(f, 6, 6, st, thick=.006, smooth=75)
+def garment(t, Z, st, k=18, sway=.016, ph=0.0, sag=0.0, smooth=75):
+    """hanging clothes: a flat sack through the sections (z, x of its middle, half width, half depth). Folds run down from the pegs and get deeper, the
+    upper edge sags between the pegs, the lower one is uneven"""
+    top, L, R = Z[0][0], max(.01, Z[0][0] - Z[-1][0]), []
+    k = max(6, round(k * (1, .6, .45)[t.lod]))
+    for z, cx, w, d in Z:
+        v, ring = (top - z) / L, []
+        for j in range(k):
+            a = 2 * math.pi * (j + .5) / k
+            c, s = math.cos(a), math.sin(a)
+            x = cx + w * math.copysign(abs(c) ** .75, c)
+            f = sway * (.25 + v) * (math.sin(x * 31 + ph + 2 * v) + .7 * math.sin(x * 57 + ph * 2 - 3 * v) + .5 * math.sin((x + .5 * z) * 23 + ph))
+            ring.append((x, d * s + f + .03 * v * v, z - sag * max(0, 1 - (x / max(.05, w)) ** 2) * (1 - v) ** 2 - .014 * v ** 4 * math.sin(x * 24 + ph)))
+        R.append(ring)
+    t.loft(R, st, smooth=smooth)
 
 
 def washing(t, a, b, sag=.16, what=("johns", "sock", "sock", "shirt", "towel")):
@@ -536,47 +547,69 @@ def washing(t, a, b, sag=.16, what=("johns", "sock", "sock", "shirt", "towel")):
     W = {"johns": .40, "sock": .14, "shirt": .78, "towel": .46}
     gap = (L - sum(W[k] for k in what)) / (len(what) + 1)
     s = gap
-    wool, red, blue, striped = S("canvas", (.62, .58, .48), wear=0), S("canvas", (.42, .06, .04), wear=0), S("canvas", (.13, .23, .36), wear=0), S("canvas", (.55, .40, .10), wear=0)
+    wool, red, blue, ochre = (S("canvas", c, wear=0) for c in ((.60, .55, .44), (.34, .055, .04), (.155, .235, .325), (.50, .35, .10)))
     for i, k in enumerate(what):
         f = (s + W[k] / 2) / L
         p = A + (B - A) * f - V((0, 0, sag * 4 * f * (1 - f)))
         s += W[k] + gap
         slope = math.degrees(math.atan2((B.z - A.z) / L - sag * 4 / L * (1 - 2 * f), 1))
         with t.at(*p, yaw=yaw, pitch=-slope), t.at(0, 0, .01):
-            if k == "johns":                               # long underwear
-                sheet(t, (-.17, -.19), (.17, .19), .26, wool)
+            if k == "johns":                               # long underwear with a waistband, a button flap and a mended knee
+                garment(t, [(.0, 0, .17, .012), (-.05, 0, .165, .03), (-.15, 0, .18, .045), (-.27, 0, .185, .05)], wool, 20, .012, 1, .030)
+                garment(t, [(.004, 0, .174, .016), (-.035, 0, .170, .034)], wool.dark(.72), 20, .006, 1, .030)
                 for q in (-1, 1):
-                    with t.at(q * .10, 0, -.245):
-                        sheet(t, (-.088, -.055), (.088, .055), .52, wool, .015, q * .01)
-                        t.box(-.06, .06, .035, .065, -.56, -.50, wool.dark(.8), e=.01)
-            elif k == "shirt":
-                sheet(t, (-.23, -.25), (.23, .25), .62, blue, .03)
-                for q in (-1, 1):
-                    t.tube([(q * .22, .0, -.05), (q * .33, .015, -.20), (q * .36, .03, -.44)], [.075, .065, .055], blue, 8)
-                t.tube([(-.07, .012, -.005), (0, .02, -.07), (.07, .012, -.005)], .014, blue.dark(.8), 5)
-            elif k == "towel":
-                sheet(t, (-.22, -.22), (.22, .22), .58, striped)
-            else:
-                o = soften([(-.05, 0), (-.045, -.20), (-.03, -.30), (.13, -.30), (.14, -.23), (.05, -.19), (.05, 0)], [.005, .03, .05, .05, .04, .05, .005])
-                with t.on((0, .006, 0), (1, 0, 0), (0, 0, 1)):
-                    t.plate(o, .016, red, e=.006)
-                    t.plate(rect(-.054, .054, -.05, .004), .022, wool, e=.005, z=-.003)
-            for x in (-.35, .35) if k != "sock" else (0,):
+                    garment(t, [(-.20, q * .095, .088, .046), (-.36, q * .105, .078, .044), (-.50, q * .108, .070, .034), (-.64, q * .116, .062, .036), (-.76, q * .112, .054, .026)], wool, 12, .016, q)
+                    garment(t, [(-.745, q * .112, .050, .030), (-.82, q * .112, .046, .026)], wool.dark(.72), 12, .012, q)
                 if t.lod == 0:
-                    t.box(x * W[k] * .62 - .008, x * W[k] * .62 + .008, -.014, .016, -.035, .045, WOOD, e=.003)
+                    t.box(-.005, .005, .046, .056, -.25, -.06, wool.dark(.6), e=0)
+                    with t.at(.112, .040, -.50, roll=-4, yaw=6):
+                        t.box(-.040, .040, 0, .010, -.045, .045, red, e=.003)
+            elif k == "shirt":
+                garment(t, [(.0, 0, .215, .014), (-.05, 0, .235, .045), (-.18, 0, .215, .055), (-.34, 0, .215, .055), (-.50, 0, .225, .050), (-.60, 0, .235, .045), (-.66, 0, .225, .035)], blue, 24, .020, 2, .045)
+                for q in (-1, 1):                          # sleeves, pressed flat by their own weight, with cuffs
+                    w = t.rnd.uniform(.9, 1.1)
+                    garment(t, [(-.015, q * .20, .050, .020), (-.10, q * .255, .070, .036), (-.22, q * .285 * w, .062, .038), (-.34, q * .315, .056, .030), (-.46, q * .305 * w, .052, .032)], blue, 12, .012, q * 2)
+                    garment(t, [(-.45, q * .305 * w, .050, .034), (-.52, q * .300 * w, .052, .030)], blue.dark(.75), 12, .010, q * 2)
+                t.tube([(-.085, .030, -.010), (-.05, .062, -.055), (0, .070, -.085), (.05, .062, -.055), (.085, .030, -.010)], .017, blue.dark(.8), 6)
+                if t.lod == 0:
+                    t.tube([(0, .066, -.09), (.006, .068, -.26), (-.004, .078, -.44), (0, .088, -.63)], .011, blue.dark(.82), 4)
+                    for z in (-.16, -.28, -.40, -.52):
+                        t.ball((.001, .074 + .030 * (z / .66) ** 2, z), .010, WHITE, 6)
+                    with t.at(.11, .050, -.24, roll=-3):
+                        t.box(-.050, .050, 0, .016, -.055, .05, blue.dark(.88), e=.005), t.box(-.053, .053, .004, .020, .02, .052, blue.dark(.72), e=.004)
+            elif k == "towel":                             # striped towel folded over the line, its front half longer
+                for y0, h in ((.012, .60), (-.012, .46)):
+                    n0 = len(t.F)
+                    fold = lambda u, v: (.22 * (2 * u - 1) * (1 - .05 * math.sin(3 * v)), y0 + math.copysign(.010, y0) * (2 * v) + (.010 + .030 * v) * (math.sin(u * 13 + 2 * v) + .5 * math.sin(u * 25 - 3 * v + 1)) * .6,      # noqa: E731, B023
+                                         .004 - h * v - .030 * math.sin(math.pi * u) * (1 - v) ** 2 - .016 * v * math.sin(u * 9))      # noqa: B023
+                    t.grid(fold, 12, 12, ochre, smooth=75)
+                    nv = max(1, round(12 * (1, .5, .25)[t.lod]))
+                    for j in range(n0, len(t.F)):
+                        f_ = t.F[j]
+                        if (j - n0) % nv / nv in (1 / 12, 2 / 12, 9 / 12, 10 / 12):
+                            t.F[j] = (*f_[:2], wool, *f_[3:])
+            else:
+                garment(t, [(0, 0, .050, .012), (-.10, 0, .050, .026), (-.19, -.002, .046, .026), (-.235, .020, .064, .030), (-.275, .050, .088, .030), (-.305, .062, .084, .020)], red, 12, .006, i)
+                garment(t, [(.004, 0, .054, .016), (-.055, 0, .054, .030)], wool, 12, .004, i)
+                garment(t, [(-.245, .124, .026, .030), (-.302, .124, .022, .020)], wool, 8, .0, i)
+            for x in (-.35, .35) if k != "sock" else (0,):
+                if t.lod == 0:                             # pegs of two bent halves
+                    x *= W[k] * .62
+                    for q in (-1, 1):
+                        with t.at(x, q * .010, .012, roll=q * 9):
+                            t.box(-.009, .009, -.006, .006, -.050, .050, WOOD, e=.002)
 
 
 def flower(t, p, n, r, col, petals=6):
-    """blossom at p looking along n"""
+    """blossom at p looking along n: two rings of rounded petals, the inner one steeper, and a domed middle"""
     n = V(n)
     with t.on(p, n.orthogonal(), n.cross(n.orthogonal())):
-        for i in range(petals):
-            a = 2 * math.pi * i / petals
-            c, s, d = math.cos(a), math.sin(a), .42
-            q = [(r * .15 * c, r * .15 * s, .0), (r * .75 * math.cos(a - d), r * .75 * math.sin(a - d), r * .24), (r * c, r * s, r * .20), (r * .75 * math.cos(a + d), r * .75 * math.sin(a + d), r * .24)]
-            t.poly(q, col, smooth=0)
-            t.poly([(x, y, z - .002) for x, y, z in q[::-1]], col.dark(.7))
-        t.ball((0, 0, r * .10), r * .28, YELLOW if col is not YELLOW else LEATHER, 6, squash=(1, 1, .6))
+        for q0, lift, k, turn, c_ in ((1, .22, petals, 0, col.dark(.80)), (.66, .42, petals - 1, .5, col)):
+            for i in range(k):
+                a, d = 2 * math.pi * (i + turn) / k, 2.0 / k
+                f = lambda q, e, z: (r * q0 * q * math.cos(a + e), r * q0 * q * math.sin(a + e), r * z)      # noqa: B023, E731
+                t.poly([f(.14, 0, .02), f(.62, -d, lift * .9), f(.96, -d * .55, lift * 1.1), f(1.0, d * .45, lift), f(.62, d, lift * .9)], c_, smooth=0)
+        t.turn([(r * .24, r * .10), (r * .20, r * .26), (0, r * .32)], YELLOW if col is not YELLOW else LEATHER, 6, caps=False)
 
 
 PETAL = [S("plastic", c, wear=0) for c in ((.55, .03, .05), (.72, .70, .62), (.62, .16, .30), (.70, .30, .02))]
@@ -617,7 +650,7 @@ def flowerbox(t, L):
     k = max(3, round(L / .17))
     for i in range(k):
         with t.at(-L / 2 + L * (i + .5) / k, .11, 0, roll=-12 + 10 * (i % 2)):
-            bunch(t, 4, .12, .26 + .04 * (i % 3), .045)
+            bunch(t, 3, .12, .26 + .04 * (i % 3), .045)
 
 
 def nest(t):
@@ -658,12 +691,22 @@ def turret(t, st, up, nested=True, name="erna"):
     """cast turret with a flat roof and crisp edges, 0 = middle of its ring; returns the muzzle in world axes. up = elevation in degrees"""
     plan = soften([(-1.12, -.46), (-.72, -.84), (.24, -.90), (.74, -.60), (.92, -.43), (.92, .43), (.74, .60), (.24, .90), (-.72, .84), (-1.12, .46)], [.16, .30, .34, .10, .05, .05, .10, .34, .30, .16], (5, 2, 1)[t.lod])
     ring = lambda k, z: [(x * k, y * k, z) for x, y in plan]      # noqa: E731
+    nt = len(t.F)
     t.loft([ring(.90, -.03), ring(.93, .05), ring(1.0, .10)], st, smooth=28, caps=(False, False))
     t.loft([ring(1.0, .10), ring(1.0, .125), ring(.905, .43), ring(.885, .45)], st, smooth=28, caps=(False, False))
     t.loft([ring(.885, .45), ring(.70, .585), ring(.67, .60)], st, smooth=28, caps=(False, True))
+    if t.lod == 0:                                         # knocked along the rim, rubbed where the crew climbs in, sand on the roof
+        F = t.F[nt:]
+        stamp(t, F, (-.10, 0, .60), (1, 0, 0), (0, 1, 0), 1.9, 1.5, "v_dust", lo=.6)
+        for s in (-1, 1):
+            stamp(t, F, (-.28, s * .82, .385), (s, 0, 0), (0, s * .2, -1), .95, .11, "v_chips")
+            stamp(t, F, (.50, s * .70, .15), (-s * .8, s * .55, 0), (0, 0, 1), .60, .10, "v_chips")
+            stamp(t, F, (.40, s * .52, .545), (-s, 0, 0), (0, -s, .6), .55, .13, "v_chips")
+            for x, y, a, w in () if nested else ((.48, .76, .5, .36), (-.62, .84, -.15, .5), (-.05, .88, .03, .3)):
+                stamp(t, F, (x, s * y, .28), (-s, s * a, 0), (0, 0, 1), w, .32, "run_rust" if x < -.5 else "m_nass")
     t.turn([(.86, -.02), (.86, .02), (.80, .035)], DARK, 36, caps=False)
     if t.lod == 0:                                         # weld seam between wall and roof, joint of the mould at the front corners
-        weld(t, [(x, y, z + .002) for x, y, z in ring(.893, .445)[::2]], .013, st, .10, closed=True)
+        weld(t, [(x, y, z + .002) for x, y, z in ring(.893, .445)[::2]], .017, st, .11, closed=True)
         for s in (-1, 1):
             a, b = V((-.72 * .99, s * .84 * .985, .13)), V((-.72 * .90, s * .84 * .90, .43))
             weld(t, [a, b], .012, st, .04)
@@ -691,7 +734,7 @@ def turret(t, st, up, nested=True, name="erna"):
         tip = t.m @ V((G - .02, 0, 0))
         if nested:
             with t.on((G - .16, 0, .0), (0, 1, 0), (0, 0, 1)):
-                bunch(t, 9, .20, .46, .075)
+                bunch(t, 12, .15, .40, .046)
     for s in (-1, 1):                                      # periscopes at the cheeks
         with t.at(.445, s * .685, .32, yaw=s * 60):
             t.box(-.06, .055, -.10, .10, -.05, .055, st, e=.018)
@@ -777,15 +820,15 @@ def gear(t, st, y=.985, w=.33, rim=None):
     low = [(-1.32 + .66 * i, .335, .265) for i in range(5)]
     top = [(x, .865, .07) for x in (.95, .02, -.92)]
     drive, idler = (1.93, .66, .24), (-1.96, .60, .225)
-    track(t, y, w, [low[0], low[-1], (*drive, .0), (*top[0], .03), (*top[1], .03), (*top[2], .02), idler], .165 if rim else .136, .03, .034, "tank")
+    track(t, y, w, [low[0], low[-1], (*drive, .0), (*top[0], .03), (*top[1], .03), (*top[2], .02), idler], .220 if rim else .165, .03, .034, "tank")
     t.keep = True                                          # the wheels also of the far models
     for x, z, r in low:
-        for s in (-1, 1):                                  # a pair of wheels, the guide horns run between them
+        for s in (-1, 1) if not rim else (1,):             # a pair of wheels, the guide horns run between them
             if s > 0:
-                disc(t, x, y + .075, z, r, .10, st, tyre=.045, holes=5, bolts=0 if rim else 5, rim=rim)
+                disc(t, x, y + (.025 if rim else .075), z, r, .20 if rim else .10, st, tyre=.045, holes=5, bolts=0, rim=rim)
             else:
                 with t.at(x, y - .075, z):
-                    t.turn([(0, -.05), (r, -.05), (r, .05), (0, .05)], RUBBER, 16, axis="y", caps=False, sts=[st, RUBBER, st])
+                    t.turn([(r * .5, -.05), (r, -.05), (r, .05)], RUBBER, 16, axis="y", caps=False, sts=[st, RUBBER])
         t.rod((x, .78, z), (x, y, z), .05, DARK, 6, caps=False)
     for i, (x0, x1) in enumerate(((-1.32, -.66), (0, .66))):   # spring bogies
         xm = (x0 + x1) / 2
@@ -805,7 +848,7 @@ def gear(t, st, y=.985, w=.33, rim=None):
 
 def daub(t, x, y, a, b, st, lim, seed=1):
     """patch of paint with a brushed rim on the plane z = 0 of the frame, clipped to lim = (x0, x1, y0, y1)"""
-    n = (32, 14, 8)[t.lod]
+    n = (22, 14, 8)[t.lod]
     o = []
     for i in range(n):
         g = 2 * math.pi * i / n
@@ -819,6 +862,7 @@ def tank_hull(t, st, lived=True):
     """riveted hull with cast nose; lived: tools, flower boxes and spare links on it"""
     o = [(-2.22, .62), (-1.95, .38), (1.55, .38), (1.95, .42), (2.24, .66), (2.22, .92), (1.98, 1.03), (1.22, 1.41), (-2.0, 1.41), (-2.24, 1.12)]
     o = soften(o, [.05, .05, .2, .2, .16, .12, .05, .04, .05, .05], 4)
+    nh = len(t.F)
     t.prism(o, -.78, .78, st, e=.014, smooth=30)
     nose = [(p, q) for p, q in zip(o, inset(o, -.034)) if p[0] > 1.70 and p[1] < 1.045]                          # the cast nose is bolted together from three parts
     for y in (-.27, .27):
@@ -826,6 +870,17 @@ def tank_hull(t, st, lived=True):
         for i, (p, q) in enumerate(nose[::2] if t.lod == 0 else ()):
             m = (V((*p, 0)) + V((*q, 0))) / 2
             t.rod((m.x, y - .046, m.y), (m.x, y + .046, m.y), .013, STEEL, 6)
+    if t.lod == 0:                                         # mud thrown up at the nose, the sloped plate worn by boots
+        F = t.F[nh:]
+        stamp(t, F, (2.22, 0, .74), (0, 1, 0), (0, 0, 1), 1.5, .55, "m_dreck", lo=.1)
+        for y, w in ((-.50, .42), (.02, .44), (.52, .42)):
+            stamp(t, F, (2.15, y, .97), (0, -1, 0), (.8, 0, -1), w, .12, "v_chips", lo=.1)
+        stamp(t, F, (1.62, 0, 1.21), (0, 1, 0), (-.76, 0, .38), 1.5, .62, "v_dust")
+        if not lived:
+            stamp(t, F, (2.24, .04, .82), (0, 1, 0), (0, 0, 1), .34, .40, "splat2", lo=.1)
+            for y in (-.60, -.30, .30, .58):
+                stamp(t, F, (2.22, y, .74), (0, 1, 0), (0, 0, 1), .22 if abs(y) < .5 else .30, .46, "run_rust" if abs(y) > .5 else "m_nass", lo=.1)
+        stamp(t, F, (1.27, .0, 1.385), (0, -1, 0), (.76, 0, -.38), 1.0, .08, "v_chips")
     with t.on((1.98, 0, 1.03), (0, 1, 0), (-.76, 0, .38)):      # strap where the nose meets the sloped plate
         t.plate(rect(-.76, .76, .012, .085, .01), .012, st, e=.004)
         with t.at(0, 0, .012):
@@ -837,22 +892,30 @@ def tank_hull(t, st, lived=True):
     up = lambda q, z: [(x, y, z) for x, y in q[::-1]]      # noqa: E731
     t.loft([up(a, 1.05), up(a, 1.12), up(k, 1.425)], st, smooth=0)
     for s in t.sides():
-        t.tube([(1.46, 1.145, 1.125), (1.02, .93, 1.428)], .009, st, 4), t.tube([(-2.10, .93, 1.426), (1.02, .93, 1.426)], .009, st, 4)
+        if lived:
+            weld(t, [(-2.10, .935, 1.424), (1.02, .935, 1.424), (1.46, 1.145, 1.125)], .016, st, .13)      # thick beads where the plates meet
+        else:
+            t.tube([(-2.10, .935, 1.424), (1.02, .935, 1.424), (1.46, 1.145, 1.125)], .013, st, 4)
+        weld(t, [(1.14, .76, 1.425), (1.56, .85, 1.135)], .014, st, .10)
     t.solid([(x, y, z) for x in (-2.2, 1.6) for y in (-1.1, 1.1) for z in (.5, 1.42)])
     t.solid([(x, y, z) for x in (1.2, 2.2) for y in (-.78, .78) for z in (.45, 1.0)])
     for s in t.sides():
         with t.on((1.46, 1.145, 1.12), (-1, 0, 0), (.0, -.215, .305)):
-            rivets(t, [(.10 + i * .19, .035) for i in range(19)] + [(.54 + i * .19, .335) for i in range(16)], .016, st)
+            rivets(t, [(.10 + i * .19, .035) for i in range(0, 19, 1 if lived else 2)] + [(.54 + i * .19, .335) for i in range(0, 16, 1 if lived else 2)], .016, st)
             for x in (.95, 2.05, 3.05):                    # plates joined by a strap
                 t.plate(rect(x - .045, x + .045, .02, .36), .010, st if x < 3 or not lived else TAN, e=.004)
                 with t.at(0, 0, .010):
-                    rivets(t, [(x + d, .07 + .075 * i) for d in (-.024, .024) for i in range(4)], .010, st)
+                    rivets(t, [(x + d, .07 + .075 * i) for d in (-.024, .024) for i in range(4 if lived else 0)], .010, st)
             t.decal("m_dreck", (2.75, .10, .003), (1, 0, 0), (0, 1, 0), 1.7, .22), t.decal("m_dreck", (1.0, .10, .003), (1, 0, 0), (0, 1, 0), 1.6, .20)
             with t.at(1.48, .17, 0):                       # lid over the fuel filler: hinges, handle, two bolts
                 t.plate(rect(-.25, .25, -.10, .11, .03), .012, st, e=.005)
                 for x in (-.15, .15):
                     t.rod((x - .035, .112, .010), (x + .035, .112, .010), .012, st, 7)
                 t.tube([(-.06, -.05, .01), (-.06, -.05, .04), (.06, -.05, .04), (.06, -.05, .01)], .008, STEEL, 5, bend=.015)
+            for x, w in ((.62, .9), (1.95, .8), (2.95, .9)):         # paint knocked off along both edges of the plate, dust in the middle
+                t.decal("v_chips", (x, .055, .0035), (1, 0, 0), (0, 1, 0), w, .085)
+                t.decal("v_chips", (x + .25, .325, .0035), (-1, 0, 0), (0, -1, 0), w, .07)
+            t.decal("v_dust", (2.35, .19, .0030), (1, 0, 0), (0, 1, 0), 1.3, .30), t.decal("run_rust", (1.48, .12, .0145), (1, 0, 0), (0, 1, 0), .34, .16)
             for x in (.35, 3.52):                          # grab irons
                 t.tube([(x - .11, .20, 0), (x - .11, .20, .055), (x + .11, .20, .055), (x + .11, .20, 0)], .011, st, 6, bend=.025)
             if lived:                                      # the camouflage goes on to the back
@@ -865,6 +928,10 @@ def tank_hull(t, st, lived=True):
         t.prism(pts + [(x - .003, z - .008) for x, z in reversed(pts)], .78, 1.185, st, e=0, smooth=45)
         t.tube([(x, 1.185, z - .006) for x, z in pts], .010, st, 6)
         t.tube([(2.342, .78, .74), (2.342, 1.185, .74)], .010, st, 6)
+        for x, w in ((1.55, 1.1), (.2, 1.5), (-1.4, 1.5)):   # sand and chips on the mudguards
+            t.decal("v_dust", (x, .99, 1.047), (1, 0, 0), (0, 1, 0), w, .36)
+            t.decal("v_chips", (x + .1, 1.145, 1.0475), (-1, 0, 0), (0, -1, 0), w * .8, .07)
+        t.decal("v_dust", (2.315, .98, .84), (0, 1, 0), (-.2, 0, 1), .38, .16, lift=.008), t.decal("v_chips", (2.325, .98, .785), (0, 1, 0), (-.2, 0, 1), .36, .06, lift=.009)
         t.tube([(x + .002, .99, z + .002) for x, z in pts[:3]] + [(1.60, .99, 1.047)], .008, st, 5)
         for x in (-1.6, -.5, .6, 1.6):
             t.tube([(x, 1.15, 1.035), (x, .79, .90)], .012, st, 5)
@@ -901,7 +968,7 @@ def tank_hull(t, st, lived=True):
         t.decal("t_wende", (0, .005, .019), (1, 0, 0), (0, 1, 0), 1.24, .19)
     if not lived:
         return
-    t.decal("sunflower", (1.80, .52, 1.125), (0, 1, 0), (-.76, 0, .38), .36, lift=.012)
+    t.decal("sunflower", (1.80, .52, 1.125), (0, 1, 0), (-.76, 0, .38), .31, lift=.012)
     with t.on((1.80, 0, 1.13), (0, 1, 0), (-.76, 0, .38)):   # a piece of spare track in its holder: links on pins between two angle irons
         for i in range(5):
             x = -.40 + .125 * i
@@ -910,9 +977,8 @@ def tank_hull(t, st, lived=True):
                 t.prism([(x - .030, .026), (x + .030, .026), (x + .016, .046), (x - .016, .046)], min(q * .118, q * .02) + .01, max(q * .118, q * .02) + .01, LINK, e=0)
         for i in range(6):
             x = -.4625 + .125 * i
-            t.rod((x, -.152, .020), (x, .172, .020), .0075, STEEL, 6)
             for a, b in ((-.12, -.03), (.01, .14)):
-                t.rod((x, a, .020), (x, b, .020), .0165, LINK, 6)
+                t.rod((x, a, .020), (x, b, .020), .0165, LINK, 5)
         for y in (-.172, .168):
             t.box(-.50, .20, y, y + .022, 0, .042, st, e=.004)
             t.box(-.50, .20, y + (-.030 if y < 0 else .022), y + (0 if y < 0 else .052), 0, .008, st, e=.003)
@@ -946,12 +1012,11 @@ def tank_hull(t, st, lived=True):
 @model(5.6)
 def tank(t):
     """small old tank in retirement: flowers in the muzzle, washing on a line from the gun, a gull's nest in the hatch, 5 m; camp, beside the barracks"""
-    st = cast(CAMO).but(wear=.9)
     for s in t.sides():
         gear(t, CAMO)
-    tank_hull(t, st)
+    tank_hull(t, CAMO.but(wear=1))                         # rolled plates, the turret is cast
     with t.at(.02, 0, 1.45, yaw=52):
-        tip = turret(t, st, 7)
+        tip = turret(t, CAMO.but(sl="cast", scale=.6, wear=1), 7)
     x, y = -2.08, 1.0
     t.keep = True                                          # the pole also far away, or the washing floats
     t.rod((x, y, 1.05), (x - .05, y, 2.62), .028, WOOD, 8)
@@ -964,8 +1029,12 @@ def tank(t):
 def letters(t, text, h, deep, st):
     """raised letters with capitals h high, centred on the origin, upwards along y, standing out along z"""
     cu = bpy.data.curves.new("letters", "FONT")
-    cu.body, cu.size, cu.extrude, cu.offset, cu.resolution_u, cu.align_x, cu.align_y = text, h / .70, deep, h * .012, 1, "CENTER", "CENTER"
-    cu.space_character = 1.12
+    cu.body, cu.size, cu.extrude, cu.offset, cu.resolution_u, cu.align_x, cu.align_y = text, h / .70, deep, 0, 1, "CENTER", "CENTER"
+    for f in ("C:/Windows/Fonts/arialbd.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
+        if os.path.exists(f):                              # evenly set, unlike the built-in font
+            cu.font = bpy.data.fonts.load(f, check_existing=True)
+            break
+    cu.space_character, cu.space_word = 1.06, 1.0
     ob = bpy.data.objects.new("letters", cu)
     bpy.context.scene.collection.objects.link(ob)
     me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -985,9 +1054,11 @@ def bollards(t, P, sag=.16):
         with t.at(x, y, 0):
             t.turn([(.15, 0), (.15, .07), (.09, .10), (.075, .62), (.10, .66), (.10, .70), (.06, .76), (0, .775)], STONE, 10, sts=[STONE] * 4 + [WHITE] * 3)
     for a, b in zip(P, P[1:]):
+        if a[0] == b[0]:                                   # open at the back, where the wreath is carried in
+            continue
         n = 12
         q = [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, .64 - sag * 4 * (i / n) * (1 - i / n)) for i in range(n + 1)]
-        t.tube(q, .014, IRON, 5) if t.lod else chain(t, q)
+        t.tube(q, .020, IRON, 5) if t.lod else chain(t, q)
 
 
 def tuft(t, x, y, z, h, n, st):
@@ -1003,21 +1074,22 @@ def tuft(t, x, y, z, h, n, st):
         t.poly(q[::-1], col.dark(.75), smooth=70), t.poly([P[2], q[2], q[3]], col.dark(.75), smooth=70)
 
 
-def chain(t, P, r=.012, L=.42):
-    """links hung along the points, every second one turned"""
+def chain(t, P, r=.022, L=.40):
+    """forged oval links hung along the points, every second one turned, each lying in the next"""
     run, out = 0.0, []
     for a, b in zip(P, P[1:]):
         a, b = V(a), V(b)
         d = (b - a).length
         while run < d:
             out.append((a + (b - a) * (run / d), (b - a).normalized()))
-            run += L * .76
+            run += L - 3.4 * r
         run -= d
     for i, (p, u) in enumerate(out):
         s = u.cross(V((0, 0, 1))).normalized()
-        s = s if i % 2 else u.cross(s)
-        h, k = L / 2, L * .30
-        t.tube([p - u * h * .6 - s * k, p - u * h, p - u * h * .6 + s * k, p + u * h * .6 + s * k, p + u * h, p + u * h * .6 - s * k], r, IRON, 3, closed=True)
+        s = (s if i % 2 else u.cross(s)) * (L * .33 - r)
+        h = u * (L / 2 - L * .33)
+        ends = [(math.cos(a), math.sin(a)) for a in (-1.40, -.52, .52, 1.40)]
+        t.tube([p + h + u * (L * .33 - r) * c + s * d for c, d in ends] + [p - h - u * (L * .33 - r) * c - s * d for c, d in ends], r, IRON, 5, closed=True)
 
 
 def bed(t, x0, x1, y0, y1):
@@ -1043,23 +1115,41 @@ def bed(t, x0, x1, y0, y1):
         tuft(t, x, y, z, rnd.uniform(.32, .48), 8, GREEN.but(col=((.11, .24, .04), (.07, .20, .05), (.20, .28, .05))[i % 3]))
         with t.at(x, y, z):
             bunch(t, 2, .15, rnd.uniform(.34, .46), .075, [BLOOM[(i + k) % 4] for k in (0, 1)])
-    for i in range(6):
+    for i in range(4):
         u, v = rnd.uniform(.1, .9), rnd.uniform(.05, .95)
         tuft(t, x0 + dx * u, y0 + dy * v, hill(u, v) - .01, .16, 7, GREEN)
 
 
 def monument_tank(t):
     """the tank freshly painted, without its garden; returns the muzzle"""
-    st = cast(OLIVE).but(col=(.085, .115, .045), wear=.35)
+    st = S("paint", (.070, .092, .040), wear=1)
+    fresh = S("paint", (.050, .105, .036), wear=.4)
+    n0 = len(t.F)
     for s in t.sides():
-        gear(t, st, rim=WHITE)
+        gear(t, st.but(col=(.088, .088, .052)), rim=S("paint", (.46, .43, .35), wear=1))
+    n1 = len(t.F)
     tank_hull(t, st, lived=False)
     with t.at(.02, 0, 1.45):
-        tip = turret(t, st, 9, nested=False)
-    t.decal("splat3", (1.74, .10, 1.155), (0, 1, 0), (-.76, 0, .38), .40, lift=.014), t.decal("splat", (1.50, -.16, 1.275), (0, 1, 0), (-.76, 0, .38), .22, lift=.006)
-    t.decal("splat2", (2.26, .02, .80), (0, 1, 0), (-.03, 0, 1), .34, .40, bend=True)
-    for y, w in ((.55, .24), (-.55, .24)):
-        t.decal("run_rust", (2.25, y, .55), (0, 1, 0), (.5, 0, 1), w, .30, bend=True)
+        tip = turret(t, st.but(col=(.078, .090, .046)), 9, nested=False)
+    sun, rnd, tone = V((.165, .172, .105)), t.rnd, {}
+    for i in range(n1, len(t.F)):                          # every spring another coat, each part from another tin; faded where the sun gets at it
+        f = t.F[i]
+        if f[2].sl == "paint" and len(f[0]) > 2:
+            n = (f[0][1] - f[0][0]).cross(f[0][2] - f[0][0])
+            k = max(0, n.normalized().dot(V((-.10, .05, 1)).normalized()) - .35) / .65 if n.length > 1e-10 else 0
+            g = tone.setdefault(f[5], rnd.uniform(.84, 1.18))
+            c = V(f[2].col) * g
+            t.F[i] = (*f[:2], f[2].but(col=tuple(c.lerp(sun, .62 * k))), *f[3:])
+    for s in t.sides():
+        with t.on((1.46, 1.145, 1.12), (-1, 0, 0), (.0, -.215, .305)):      # touched up with the brush, the paint ran
+            daub(t, 1.22, .20, .17, .13, fresh, (.02, 3.6, .01, .36), 2), daub(t, 2.55, .17, .24, .12, fresh, (.02, 3.6, .01, .36), 6)
+            for x, w in ((.72, .5), (1.95, .4), (3.2, .5)):
+                t.decal("run_rust" if x < 1 else "m_nass", (x, .19, .0032), (1, 0, 0), (0, 1, 0), w if x > 1 else .3, .32)
+            t.decal("run_oil", (1.48, .10, .0146), (1, 0, 0), (0, 1, 0), .24, .18)
+        t.decal("run_rust", (1.98, .79 * 1, .80), (-1, 0, 0), (0, 0, 1), .4, .4)
+    for y, w in ((-.10, .5), (.34, .42)):
+        t.decal("m_nass", (1.47, y, 1.292), (0, 1, 0), (-.76, 0, .38), w, .34, lift=.004)
+    t.decal("splat", (1.74, .10, 1.155), (0, 1, 0), (-.76, 0, .38), .40, lift=.014), t.decal("splat", (1.50, -.16, 1.275), (0, 1, 0), (-.76, 0, .38), .22, lift=.006)
     for s in t.sides():
         for x in (-1.75, -.9, 1.15):
             t.decal("run_rust", (x, 1.05, 1.26), (-1, 0, 0), (0, -.215, .305), .30, .34)
@@ -1098,11 +1188,11 @@ def tank_plinth(t):
             for z in (.55, 1.15):
                 if z < top(x + .5) - .35 and t.lod == 0:
                     with t.on((x + .50, W + .001, z), (-1, 0, 0), (0, 0, 1)):
-                        t.turn([(.030, .0), (.019, .0045), (.016, .001), (0, .001)], STONE, 8, caps=False, sts=[STONE, GAP, GAP])
+                        t.turn([(.030, .0), (.019, .0045), (.016, .001), (0, .001)], STONE, 6, caps=False, sts=[STONE, GAP, GAP])
         for x0, z in ((-1.25, .84), (-.35, 1.16)):
             t.tube([(x0, W + .001, z), (1.15, W + .001, z)], .006, GAP, 4, caps=False) if t.lod == 0 else None
         for x in (-1.0, -.15, .75, 1.9):
-            t.decal("m_nass", (x, W + .07, top(x) - .13), (-1, 0, 0), (0, 0, 1), .7, .24)
+            t.decal("m_nass", (x, W + .07, top(x) - .10), (-1, 0, -k), (0, 0, 1), .7, .16)
         t.prism([(-2.9, top(-2.9) - .18), (2.66, top(2.66) - .28), (2.66, top(2.66) - .08), (-2.9, top(-2.9) + .02)], W - .01, W + .07, STONE, e=.02)
     t.box(-3.9, 1.9, -1.75, 1.75, 0, .12, STONE, e=.02)
     with t.at(0, 0, zc + .004, pitch=-sl):
@@ -1112,17 +1202,17 @@ def tank_plinth(t):
     with t.on((1.60, 0, .55), (0, 1, 0), (-.25, 0, 1)):    # desk with the brass plate in front of the stem
         t.plate(rect(-.98, .98, -.43, .30, .02), .16, STONE, e=.02, z=-.18)
         o = rect(-.90, .90, -.26, .26, .02)                 # cast brass: a raised frame and raised letters, only the dark ground between them is worn
-        t.plate(o, .012, S("plastic", (.030, .021, .013), wear=0), e=.004, z=-.014)
+        t.plate(o, .012, S("plastic", (.016, .013, .010), wear=0), e=.004, z=-.014)
         t.plate(o, .016, BRASS, e=.005, z=-.004, holes=[inset(o, .028)])
         if t.lod == 0:
-            for text, y, h in (("PANZER »ERNA«", .100, .095), ("UNBESIEGT, WEIL", -.035, .105), ("NIE BENUTZT", -.172, .105)):
+            for text, y, h in (("PANZER »ERNA«", .145, .100), ("UNBESIEGT, WEIL", .0, .125), ("NIE BENUTZT", -.150, .125)):
                 with t.at(0, y, -.003):
-                    letters(t, text, h, .012, BRASS.but(col=(1, .74, .30)))
+                    letters(t, text, h, .012, S("plastic", (1, .78, .36), wear=0))
         else:
             t.decal("plaque", (0, 0, 0), (1, 0, 0), (0, 1, 0), 1.60, .42)
         with t.at(0, 0, .0):
             t.bolts([(x, y) for x in (-.845, .845) for y in (-.205, .205)], .013, BRASS, h=.008)
-    t.decal("splat", (2.726, .12, 2.11), (0, 1, 0), (0, 0, 1), .30), t.decal("splat3", (2.60, -.12, top(2.60) - .004), (0, 1, 0), (-1, 0, -k), .36, lift=.006)
+    t.decal("splat", (2.726, .12, 2.11), (0, 1, 0), (0, 0, 1), .30), t.decal("splat2", (2.40, -.12, top(2.40) - .004), (0, 1, 0), (-1, 0, -k), .36, lift=.006)
     bed(t, 2.1, 2.95, -1.35, 1.35)
     t.rod((3.07, 1.0, 0), (3.07, 1.0, .62), .018, WOOD, 7)   # sign in the flower bed
     with t.on((3.09, 1.0, .60), (0, 1, 0), (-.25, 0, 1)):
@@ -1745,32 +1835,47 @@ def duck(t, r):
         t.ball((r * 1.08, r * .30, r * 1.95), r * .10, BLACKP, 7)
 
 
-def bananas(t, r=.120, rows=4):
-    """a whole bunch of bananas on its thick stem, its rope tied at the origin: hands in tiers round the stalk, the fruit bent upwards"""
-    y = [S("plastic", c, wear=0) for c in ((.66, .45, .03), (.58, .43, .04), (.44, .41, .05), (.26, .33, .04))]
-    brown, tip = S("wood", (.55, .50, .22), wear=0), S("plastic", (.07, .045, .025), wear=0)
-    d = .128
+def bananas(t, hands=(9, 9, 9, 8, 8, 7, 5)):
+    """a whole bunch of bananas on its thick stem, its rope tied at the origin: hands of fruit grow out of thick crowns, each turned on round the stem, and
+    bend up to the light; the lowest are small and green"""
+    brown, tip = S("wood", (.55, .50, .22), wear=0), S("plastic", (.055, .038, .024), wear=0)
+    ripe, neck = [S("plastic", c, wear=0) for c in ((.64, .43, .035), (.56, .40, .04), (.60, .36, .03), (.40, .39, .05), (.22, .31, .045))], S("plastic", (.30, .34, .06), wear=0)
+    d, rnd, n = .078, t.rnd, len(hands)
     t.begin()
     t.tube([(0, 0, .14), (.004, 0, .02), (0, 0, -.10)], .012, ROPE, 6)
     for z in (-.075, -.055, -.035) if t.lod == 0 else ():
         t.turn([(.032, z - .01), (.040, z), (.032, z + .01)], ROPE, 10, caps=False)
-    t.tube([(.02, 0, -.02), (0, 0, -.10), (0, .004, -.14 - d * rows), (.015, .02, -.24 - d * rows), (.04, .03, -.30 - d * rows)], [.030, .034, .028, .018, .012], brown, 8)
+    t.tube([(.02, 0, -.02), (0, 0, -.10), (0, .004, -.16 - d * n), (.015, .02, -.27 - d * n), (.04, .03, -.33 - d * n)], [.030, .036, .028, .018, .012], brown, 8)
     if t.lod == 0:                                         # the purple flower at its end
-        with t.at(.045, .034, -.36 - d * rows):
-            t.turn([(0, -.05), (.022, -.03), (.030, .0), (.022, .04), (.008, .065)], S("plastic", (.16, .03, .06), wear=0), 8, caps=False, smooth=70)
-    n = (12, 7, 5)[t.lod]
-    for k in range(rows):
-        q, z0, ph = r * (1.12 - .10 * k), -.22 - d * k, k * math.pi / n
-        for i in range(n):
-            a = ph + 2 * math.pi * (i + t.rnd.uniform(-.14, .14)) / n
-            c, s, w = math.cos(a), math.sin(a), q * t.rnd.uniform(.92, 1.08)
-            lift = t.rnd.uniform(-.010, .010) - .030 * (i % 2)
-            Q = [(.05, .0, .010), (.60, -.036, .024), (1.04, -.020, .030), (1.27, .058, .027), (1.20, .128, .011)] if t.lod == 0 else [(.2, .0, .016), (1.1, -.03, .034), (1.25, .11, .012)]
-            P = [V((c * (.014 + w * e), s * (.014 + w * e), z0 + lift + h)) for e, h, _ in Q]
-            col = y[min(3, k // 2 + (1 if t.rnd.random() < .35 else 0))]
-            t.tube(P, [e for _, _, e in Q], col, 6, caps=False)
-            if t.lod == 0:
-                t.tube([P[-1], P[-1] + (P[-1] - P[-2]) * .20], [.0125, .005], tip, 4)
+        with t.at(.045, .034, -.39 - d * n):
+            t.turn([(0, -.06), (.026, -.035), (.036, .0), (.026, .045), (.010, .075)], S("plastic", (.16, .03, .06), wear=0), 9, caps=False, smooth=70)
+    m = (5, 3, 2)[t.lod]
+    for k, fruits in enumerate(hands):
+        fruits = fruits if t.lod == 0 else fruits // 2 + 1
+        a0, z0, big = 2.4 * k + rnd.uniform(-.2, .2), -.17 - d * k, 1.10 - .060 * k
+        col = ripe[min(4, (0, 1, 0, 2, 1, 3, 4)[k] + (rnd.random() < .2))]
+        with t.at(.030 * math.cos(a0), .030 * math.sin(a0), z0, yaw=math.degrees(a0)):      # crown
+            t.ball((0, 0, 0), .034, neck, 7, squash=(.8, 1.5, .7))
+        for i in range(fruits):
+            f = 2 * i / (fruits - 1) - 1
+            upper = i % 2                                  # two rows, one lies on the other
+            L, a1 = .215 * big * rnd.uniform(.86, 1.10) * (1 - .12 * abs(f)), 1.30 * f + rnd.uniform(-.09, .09)
+            e, h, P = .040, z0 + .020 * upper - .012, []
+            th, bow = -.15 + .50 * upper + rnd.uniform(-.12, .12), rnd.uniform(1.35, 1.75)
+            for j in range(m + 1):
+                w = a0 + a1 * (.45 + .55 * min(1, j / m * 1.4))
+                P.append(V((e * math.cos(w), e * math.sin(w), h)))
+                g = th + bow * ((j + .5) / m) ** 1.15
+                e, h = e + L / m * math.cos(g), h + L / m * math.sin(g)
+            R = [.011, .019, .0262, .0262, .0160, .006] if m == 5 else [.012, .024, .022, .008] if m == 3 else [.016, .030, .012]
+            n0 = len(t.F)
+            own = ripe[rnd.randrange(3)] if col in ripe[:3] and rnd.random() < .35 else col
+            t.tube(P, [q * big ** .5 for q in R], own, 6, caps=False)
+            N = (len(t.F) - n0) // m
+            for j in range(n0, len(t.F)) if t.lod == 0 else ():      # green neck, black tip
+                s_ = (j - n0) // N
+                if s_ in (0, m - 1):
+                    t.F[j] = (*t.F[j][:2], neck if s_ == 0 else tip, *t.F[j][3:])
     t.end()
 
 
@@ -1885,8 +1990,20 @@ def tracked_carrier(t):
         carrier_gear(t, st, -1.72, 1.40)
     t.prism(soften([(-2.0, .60), (-1.8, .36), (1.35, .36), (1.75, .58), (1.75, .80), (-2.0, .80)], .08), -.60, .60, DARK, e=.015)
     nose = [(.62, .58, .78, 1.28, .20, .04), (1.10, .55, .76, 1.24, .20, .05), (1.55, .49, .70, 1.15, .19, .05), (1.74, .46, .64, 1.10, .18, .04), (1.79, .43, .66, 1.07, .16, .035)]
-    hood(t, nose, st, smooth=60)
     wide = lambda x, e: [(lambda a, b, f: (x, *[p + (q - p) * f + d for p, q, d in zip(a[1:], b[1:], (e, 0, e, 0, 0))]))(a, b, (x - a[0]) / (b[0] - a[0])) for a, b in zip(nose, nose[1:]) if a[0] <= x <= b[0]][0]      # noqa: E731
+    nb = len(t.F)
+    X = [.62 + .0978 * i for i in range(12)] + [1.79] if t.lod == 0 else [q[0] for q in nose]
+    with t.warp(dents([((.95, .22, 1.30), .12, (0, 0, -.014)), ((1.28, -.25, 1.26), .10, (0, .004, -.013)), ((1.15, .55, 1.05), .09, (0, -.012, 0)), ((1.40, .34, 1.20), .08, (0, -.003, -.010))])):
+        hood(t, [wide(min(1.7899, x), 0) for x in X], st, smooth=60)
+    if t.lod == 0:
+        scuff(t, nb, .16)
+        F = t.F[nb:]
+        stamp(t, F, (1.14, 0, 1.28), (1, 0, 0), (0, 1, 0), 1.05, .95, "v_dust", lo=.45)
+        for s in (-1, 1):
+            stamp(t, F, (1.62, s * .26, 1.14), (0, s, 0), (1, 0, .1), .44, .10, "v_chips", lo=.45)
+            stamp(t, F, (1.12, s * .56, 1.085), (-s, 0, 0), (0, 0, 1), .85, .085, "v_chips")
+            stamp(t, F, (1.05, s * .57, .84), (-s, 0, 0), (0, 0, 1), .85, .13, "v_chips")
+            stamp(t, F, (.77, s * .47, 1.25), (0, -s, 0), (-1, 0, .2), .36, .07, "v_chips", lo=.3)
     for x0, x1 in ((.625, .70), (1.50, 1.535), (1.72, 1.765)):                                                  # cowl strip, pressed rib, rim of the radiator shell
         hood(t, [wide(x0, .002), wide(x0 + .006, .012), wide(x1 - .006, .012), wide(x1, .002)], st, caps=(False, False), smooth=30)
     top = [(x, 0, z1 + lift) for x, _, _, z1, _, lift in (wide(.70, 0), *nose[1:3], wide(1.72, 0))]
@@ -1929,6 +2046,11 @@ def tracked_carrier(t):
             t.tube([(x, y, z + .001) for x, z in pts if x > .6] + [(.74, y, .901)], .007, st, 5)
         with t.at(0, 0, .90):
             rivets(t, [(.72 + .14 * i, .605) for i in range(7)] + [(.72 + .14 * i, .955) for i in range(6)], .008, st)
+        for x, w in ((1.10, .95), (-.90, 1.3)):            # sand lies on it, the paint is trodden off at the edge and round the step
+            t.decal("v_dust", (x, .78, .9075), (1, 0, 0), (0, 1, 0), w, .36)
+        t.decal("v_chips", (1.05, .935, .9035), (-1, 0, 0), (0, -1, 0), 1.0, .07), t.decal("v_chips", (.45, .925, .9035), (-1, 0, 0), (0, -1, 0), .7, .10)
+        t.decal("m_scuff", (.98, .78, .9085), (1, 0, 0), (0, 1, 0), .8, .30), t.decal("v_chips", (1.08, .64, .9035), (1, 0, 0), (0, 1, 0), .8, .05)
+        t.decal("v_dust", (1.69, .78, .860), (0, 1, 0), (-.22, 0, .10), .38, .20, lift=.011), t.decal("v_chips", (1.775, .78, .822), (0, 1, 0), (-.22, 0, .10), .38, .06, lift=.012)
         for x in (1.30, 1.62):                             # stays under the mudguard
             t.tube([(x, .96, .885 if x < 1.5 else .87), (x, .80, .78), (x, .59, .66)], .010, DARK, 6)
         lamp(t, 1.50, .78, 1.07, .080, st, foot=.17, guard=True)
@@ -1992,18 +2114,36 @@ def tracked_carrier(t):
         t.ball((X0 - .05, .72, .83), .032, LAMPR, 8, squash=(.5, 1, 1))
     for x in (1.22, 1.05):
         with t.at(x, -.80, .90, yaw=90):
-            jerrycan(t, OLIVE if x > 1.1 else RED)
-    t.tube([(1.34, -.97, 1.08), (.93, -.97, 1.08)], .008, LEATHER, 5)
+            jerrycan(t, OLIVE.but(wear=1) if x > 1.1 else RED.but(col=(.27, .034, .022), wear=1))
+            for z, h, turn in ((.045, .09, 1), (.37, .08, -1)):      # scuffed to the metal at the foot and the shoulders
+                t.decal("v_chips", (0, -.0805, z), (turn, 0, 0), (0, 0, turn), .29, h, lift=.0006)
+                t.decal("v_chips", (-.1705, 0, z), (0, -turn, 0), (0, 0, turn), .12, h, lift=.0006)
+            t.decal("m_scuff", (.02, -.0885, .20), (1, 0, 0), (0, 0, 1), .22, .20, lift=.0006)
+    with t.at(1.135, -.80, .90):                           # carrier: tray and rail of angle iron on four posts, webbing straps over the top with a buckle
+        x0, x1, y0, y1 = -.185, .185, -.192, .192
+        for z, h in ((.0, .045), (.235, .032)):
+            for y, q in ((y0, -1), (y1, 1)):
+                t.box(x0 - .006, x1 + .006, min(y, y + q * .007), max(y, y + q * .007), z, z + h, st, e=.002)
+            for x, q in ((x0, -1), (x1, 1)):
+                t.box(min(x, x + q * .007), max(x, x + q * .007), y0, y1, z, z + h, st, e=.002)
+        for x in (x0, x1):
+            for y in (y0, y1):
+                t.box(x - .013, x + .013, y - .013, y + .013, 0, .275, st, e=.003)
+        for y in (-.085, .085):
+            P = [(x1 + .010, .02), (x1 + .010, .30), (x1 - .012, .435), (.10, .500), (.0, .470), (-.10, .500), (x0 + .012, .435), (x0 - .010, .30), (x0 - .010, .02)]
+            t.loft([[(x + a, y + q * .019, z + b) for a, b, q in ((-.0, -.0, -1), (.0, .0, 1), (.0025, .004, 1), (.0025, .004, -1))] for x, z in P], STRAP, smooth=50)
+            t.box(x1 + .009, x1 + .020, y - .028, y + .028, .30, .352, STEEL, e=.003)
+            t.box(x1 + .012, x1 + .024, y - .014, y + .014, .285, .385, STRAP.dark(.7), e=.002)
     t.decal("t_banane", (X0 - .016, 0, Z + .26), (0, -1, 0), (0, 0, 1), 1.40, .17)
     load(t, X0 + .06, X1, W - .03, Z + .022)
     # bows over the bed carry the bananas
     for x in (-.42, -2.02):
         t.tube([(x, W - .03, Z + .4), (x, W - .03, 2.35), (x, -W + .03, 2.35), (x, -W + .03, Z + .4)], .020, BLACKP, 8, bend=.25)
     t.rod((-2.02, 0, 2.345), (-.42, 0, 2.345), .018, BLACKP, 8)
-    for x, s, y, k in ((-.80, 1.0, 0, 4), (-1.52, 1.08, .0, 4)):
+    for x, s, y, k in ((-.80, 1.0, 0, (8, 9, 8, 7, 6)), (-1.52, 1.10, .0, (9, 9, 9, 8, 7, 5))):
         for d in (-.018, 0, .018):                         # the rope is wound round the bar
             t.tube([(x + d, .026 * math.cos(a * 1.05), 2.345 + .026 * math.sin(a * 1.05)) for a in range(6)], .010, ROPE, 5, closed=True)
         with t.at(x, 0, 2.20, scale=s, yaw=x * 200):
-            bananas(t, rows=k)
+            bananas(t, k)
     t.solid([(x, y, z) for x in (X0, X1) for y in (-W, W) for z in (.8, Z + .5)])
     t.solid([(x, y, z) for x in (.6, 1.8) for y in (-.6, .6) for z in (.4, 1.2)])

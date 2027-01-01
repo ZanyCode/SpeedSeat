@@ -3,6 +3,7 @@ import math
 
 from kit import (BLACKP, BLOCK, BURLAP, CANVAS, CONC, CORR, CORRG, DARK, EARTH, GREY, LAMP, LAMPR, OLIVE, PANE, PLAST, PLY, RED, RUBBER, S, STEEL, V, WHITE,
                  WOOD, WOODP, YELLOW, model, rect, soften)
+from vehicles_wheeled import stamp
 
 ROPE = S("burlap", (.52, .44, .30), wear=0)
 CREAM = S("painted_wood", (.62, .54, .38), wear=0)
@@ -1645,8 +1646,8 @@ def ward(t, x0, x1, w, z, n):
 def hanging(t, x, y, z):
     rod(t, (x, y, z + .45), (x, y, z + .05), .005, BLACKP, 4)
     with t.at(x, y, z):
-        t.turn([(.20, -.06), (.19, -.04), (.05, .03), (.03, .07), (0, .07)], GREENW.but(sl="paint"), 22, caps=False)
-        t.turn([(0, .02), (.045, .025), (.185, -.045), (.20, -.06)][::-1], ENAMEL, 22, caps=False)
+        t.turn([(.20, -.06), (.19, -.04), (.05, .03), (.03, .07), (0, .07)], GREENW.but(sl="paint"), 16, caps=False)
+        t.turn([(0, .02), (.045, .025), (.185, -.045), (.20, -.06)][::-1], ENAMEL, 16, caps=False)
         t.ball((0, 0, -.02), .045, LAMP, 7)
 
 
@@ -1666,16 +1667,16 @@ def drawn(t, x, y, z1, w, side, st=TENT):
         k = .35 + .65 * (abs(v - .42) / .58) ** .8
         yy = y + side * (w - w * k * (1 - u if side > 0 else u))
         return (x + .045 * math.sin(u * 22) * (.4 + .6 * k), yy, .04 + (z1 - .04) * v)
-    t.grid(fn, 16, 7, st, thick=.008, back=st.dark(.7), smooth=75)
+    t.grid(fn, 14, 6, st, thick=.008, back=st.dark(.7), smooth=75)
 
 
 def care(t, L, XP):
     """what stands at the entrance of the hospital: stretcher, wash stand, bench with crutches, sandbags on the skirt"""
     with t.at(L + .12, 2.35, 0, pitch=-8):                         # stretcher leaning on the wall
         for y in (-.28, .28):
-            rod(t, (.05, y, 0), (.05, y, 2.25), .020, WOOD, 7)
-        t.grid(lambda u, v: (.055 + .03 * math.sin(math.pi * u), -.28 + .56 * u, .22 + 1.8 * v), 4, 2, LINEN, thick=.008)
-        t.box(.03, .07, -.28, .28, .18, .22, DARK), t.box(.03, .07, -.28, .28, 2.0, 2.04, DARK)
+            rod(t, (.05, y, 0), (.05, y, 1.96), .020, WOOD, 7)
+        t.grid(lambda u, v: (.055 + .03 * math.sin(math.pi * u), -.28 + .56 * u, .18 + 1.62 * v), 4, 2, LINEN, thick=.008)
+        t.box(.03, .07, -.28, .28, .18, .22, DARK), t.box(.03, .07, -.28, .28, 1.78, 1.82, DARK)
     bench(t, L + .75, -2.5, 1.5, 90, WOOD)
     for y in (-3.25, -3.12):                                       # crutches
         with t.at(L + .35, y, 0, pitch=-10):
@@ -1731,17 +1732,46 @@ def hospital_tent(t):
         scal = abs(math.sin(math.pi * u * NP))
         a, b = ((u * NP + .5) % 1 - .5) * 1.95, (1 - s) * 3.7
         d = math.hypot(a, b)
-        f = .062 * math.cos(7 * math.atan2(a, b + .02)) * math.exp(-d / .85) * min(1, d / .35) * scal ** .4
+        f = .080 * (1 - 2 * abs(math.sin(3.5 * math.atan2(a, b + .02))) ** .7) * math.exp(-d / 1.15) * min(1, d / .35) * scal ** .4      # sharp creases that run out from the guy ropes
         near = soft(PX * .75, PX * 1.15, abs(e.x * 1.12))                # only round the masts the cloth is gathered
-        f += .055 * near * math.sin(2 * math.pi * (1.5 * u * NP + .6 * wave(u * 23, 2))) * math.exp(-s / .55) * min(1, s * 9) + .030 * wave(u * 61, s * 5) * math.sin(math.pi * s)
+        f += .070 * near * math.sin(2 * math.pi * (1.5 * u * NP + .6 * wave(u * 23, 2))) * math.exp(-s / .75) * min(1, s * 9) + .030 * wave(u * 61, s * 5) * math.sin(math.pi * s)
         return (p.x, p.y, E - .06 + (zr - E + .06) * (1 - s) ** 1.45 - .07 * scal * s ** 3 - .105 * scal * math.sin(math.pi * s) ** .8 + folds * f + lift)
     NP = 18
+    nr, NV = len(t.F), max(1, round(12 * (1, .5, .25)[t.lod]))
     for i in range(NP):                                            # strips of canvas, bleached more or less, two of them renewed
         g = t.rnd.uniform(.86, 1.16)
-        st = TENT.but(col=(.215, .225, .125)) if i in (4, 12) else TENT.but(col=(.255 * g * 1.04, .245 * g, .135 * g * .96))
-        t.grid(lambda u, v, i=i: roof((i + u) / NP, v), 8, 12, st, smooth=75)
+        n0 = len(t.F)
+        t.grid(lambda u, v, i=i: roof((i + u) / NP, v), 10, 12, TENT, smooth=75)
+        tone = [g * t.rnd.uniform(.90, 1.10) for _ in range(4)]     # four widths of cloth in each strip, the upper ones bleached by the sun, the lowest dirty
+        for j in range(n0, len(t.F)):
+            f_ = t.F[j]
+            h = max(0, min(1, (sum(p.z for p in f_[0]) / len(f_[0]) - E) / 2.6))
+            k = ((j - n0) % NV) * 4 // NV
+            q = tone[k] * (1 + .30 * h)
+            c = (.215, .225, .125) if i in (4, 12) and k < 2 else (.255, .245, .135)
+            t.F[j] = (*f_[:2], TENT.but(col=(c[0] * q * (1 + .10 * h), c[1] * q * (1 + .07 * h), c[2] * q * (1 + .32 * h))), *f_[3:])
+    roofF = t.F[nr:]
+    if t.lod == 0:
+        pt = lambda i, a, v, lift: V(roof((i + math.floor(a * 10) / 10) / NP, v)).lerp(V(roof((i + math.floor(a * 10) / 10 + .1) / NP, v)), a * 10 % 1) + V((0, 0, lift))      # noqa: E731
+        for i in range(NP):                                         # the widths overlap a hand, sewn twice
+            for v in (.25, .5, .75):
+                row = [[pt(i, min(.9999, k / 10), v + q, .007) for k in range(11)] for q in (-.007, .007)]
+                t.loft(row, TENT.but(col=(.15, .145, .078)), close=False, smooth=75)
+            if i:                                                   # leather corner where the guy rope pulls
+                p = [V(roof((i + a) / NP, v)) + V((0, 0, .010)) for a, v in ((-.16, 0), (.16, 0), (.05, .10), (-.05, .10))]
+                t.poly(p, S("canvas", (.13, .085, .045), wear=0))
+        for s in (-1, 1):
+            X_, Y_ = (-s, 0, 0), (0, -s * .85, .62)
+            for x, y, w, h in ((-4.5, 3.0, 3.4, .9), (4.7, 2.9, 3.0, .9)):       # sand blown against the eaves
+                stamp(t, roofF, (x, s * y, 2.5), X_, Y_, w, h, "v_dust", deep=1.5)
+            for x, y, w, h, turn in ((-4.2, 1.9, .62, .46, .15), (2.05, 2.7, .50, .56, -.2), (4.6, 1.7, .55, .42, .3)):      # patches, each with its darker hem
+                x_ = V(X_) * math.cos(turn) + V(Y_).normalized() * math.sin(turn)
+                y_ = V(Y_).normalized() * math.cos(turn) - V(X_) * math.sin(turn)
+                stamp(t, roofF, (x, s * y, 2.9), x_, y_, w + .06, h + .06, st=TENT.but(col=(.10, .105, .055)), deep=2, lift=.0022)
+                stamp(t, roofF, (x, s * y, 2.9), x_, y_, w, h, st=TENT.but(col=(.23, .17, .10) if x < 0 else (.16, .20, .12)), deep=2, lift=.0034)
+            stamp(t, roofF, (0, s * (W + .30) * .565, 3.0), X_, (0, -s * .62, .78), 2.6, 2.5, "redcross", deep=2.5, lift=.0036)      # painted on, runs over every seam
     if t.lod < 2:
-        t.grid(lambda u, v: roof(1 - u, v, (-.15, -.28)[t.lod], 0), 36, 5 + 5 * t.lod, LINING, smooth=75)
+        t.grid(lambda u, v: roof(1 - u, v, (-.15, -.28)[t.lod], 0), 30, 4 + 5 * t.lod, LINING, smooth=75)
     def sewn(x, y, lift, side):
         """point on the cloth of the roof above (x, y)"""
         s = y / (W + .30)
@@ -1751,11 +1781,11 @@ def hospital_tent(t):
         q = [V(roof(m / NP / 8, n / 12)) for m, n in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
         p = (q[0] * (1 - a) + q[1] * a) * (1 - b) + (q[3] * (1 - a) + q[2] * a) * b
         return p + V((0, side * .5, .85)) * lift
-    for side in (-1, 1):                                            # round of white cloth with a red cross, sewn on
+    for side in (-1, 1) if t.lod else ():                           # from afar: round of white cloth with a red cross
         at = lambda x, y, lift, side=side: sewn(-side * x, (W + .30) * .565 - y * .80, lift, side)      # noqa: E731
-        m, rings = ((34, (0, .45, .85, 1.18, 1.30)), (16, (0, .7, 1.3)), (8, (0, 1.3)))[t.lod]
+        m, rings = ((16, (0, .7, 1.3)), (8, (0, 1.3)))[t.lod - 1]
         ring = [[at(r * math.cos(2 * math.pi * i / m), r * math.sin(2 * math.pi * i / m), .010 if r == 1.30 else .030) for i in range(m)] for r in rings]
-        far = (0, .05, .20)[t.lod]                                  # the roof has fewer corners there
+        far = (.05, .12)[t.lod - 1]                                 # the roof has fewer corners there
         ring = [[p + V((0, side * .5, .85)) * far for p in r] for r in ring]
         t.begin()
         for A, B in zip(ring, ring[1:]):
@@ -1774,17 +1804,26 @@ def hospital_tent(t):
         t.end()
         if t.lod == 2:
             for h, w in ((1.0, .2), (.2, 1.0)):
-                t.poly([at(x, y, .30) for x, y in ((-h, -w), (h, -w), (h, w), (-h, w))], S("canvas", (.46, .055, .04), wear=0))
+                t.poly([at(x, y, .22) for x, y in ((-h, -w), (h, -w), (h, w), (-h, w))], S("canvas", (.46, .055, .04), wear=0))
     tube(t, [(x, 0, ridge(x) + .012) for x in [PX * (i / 8 - 1) for i in range(17)]], .020, SKIRT, 5)
-    t.grid(lambda u, v: (*(edge(u, .31 + .012 * math.sin(u * 300))).to_2d(), roof(u, 0)[2] + .005 - (.20 + .09 * abs(math.sin(math.pi * u * 48)) ** .7) * (1 - v)), 144, 1, LINEN.but(col=(.50, .46, .36)), thick=.008, smooth=75)
+    n0, NS = len(t.F), 54                                           # scalloped valance: thin cloth with a dark hem that swings a little between the seams
+    t.grid(lambda u, v: (*(edge(u, .31 + (1 - v) * (.022 * math.sin(2 * math.pi * u * NS) + .030 * wave(u * 37, 5)))).to_2d(), roof(u, 0)[2] + .005 - (.17 + .10 * abs(math.sin(math.pi * u * NS)) ** .55) * (1 - v) ** (1 if v > .5 or t.lod else .30)), 216, 2, LINEN.but(col=(.50, .46, .36)), smooth=75)
+    for j in range(n0, len(t.F)) if t.lod == 0 else ():
+        if (j - n0) % 2 == 0:
+            t.F[j] = (*t.F[j][:2], LINEN.but(col=(.15, .135, .08)), *t.F[j][3:])
     tube(t, [V(roof(i / 72, 0)) + V((0, 0, .01)) for i in range(72)], .018, SKIRT, 4, closed=True)
     for i in range(NP):                                            # seams, poles, guy ropes
         u = i / NP
-        tube(t, [roof(u, v / 12, .002) for v in range(13)], .011, SKIRT, 3, caps=False)
+        if t.lod:
+            tube(t, [roof(u, v / 12, .002) for v in range(13)], .011, SKIRT, 3, caps=False)
+        else:                                                       # double seam: a raised band between two dark threads
+            at_ = lambda a, v: V(roof(u, v)).lerp(V(roof(u + math.copysign(.1, a) / NP, v)), abs(a) * 10 * max(.35, 1 - v)) + V((0, 0, .009))      # noqa: B023, E731
+            for a, up, c in ((.040, 0, SKIRT), (.022, .004, TENT.but(col=(.22, .21, .115)))):
+                t.loft([[at_(q, v / 12) + V((0, 0, up)) for q in (-a, a)] for v in range(13)], c, close=False, smooth=75)
         p = edge(u)
         if i == 0:
             continue
-        rod(t, (p.x, p.y, 0), (p.x, p.y, E - .16), .032, WOOD, 7)
+        rod(t, (p.x, p.y, 0), (p.x, p.y, E - .20), .032, WOOD, 6)
         o = (edge(u, 1) - p).normalized()
         e = p + o * 1.95
         e.z = .10
@@ -1799,9 +1838,9 @@ def hospital_tent(t):
             k = math.sin(math.pi * u) ** .6
             fold = (.075 if straight else .10) * math.sin(u * 17 + i * 2.3 + 1.3 * math.sin(2.6 * v + i)) * (1.3 - .7 * v) + .045 * math.sin(u * 9 - 7 * v + i)      # hangs loose: upright folds and a few slanting ones
             p = edge(u0 + (u1 - u0) * u, .07 * math.sin(math.pi * u) * math.sin(math.pi * min(1, v * 1.15)) + k * fold + .05 * (1 - v) ** 3 * math.sin(u * 5 + i) + .01)
-            return (p.x, p.y, .025 * math.sin(u * 9 + i * 1.7) * (1 - v) ** 4 + (E - .115) * v)
+            return (p.x, p.y, .025 * math.sin(u * 9 + i * 1.7) * (1 - v) ** 4 + (E - .17) * v)
         g = t.rnd.uniform(.84, 1.06)
-        skin(t, f, TENT.dark(g), 13, 5, (.18, .82, .42, .82) if straight else None, .025, LINING, TENT.but(col=(.19 * g, .155 * g, .088 * g)))
+        skin(t, f, TENT.dark(g), 11, 4, (.18, .82, .42, .82) if straight else None, .025, LINING, TENT.but(col=(.19 * g, .155 * g, .088 * g)))
         if straight and t.lod < 2:                                  # white curtains gathered at both sides of the window
             for m in (0, 1):
                 def cu(u, v, m=m, f=f):
@@ -1809,7 +1848,7 @@ def hospital_tent(t):
                     q = V(f(.17 + k * u if m == 0 else .83 - k * (1 - u), .43 + .40 * v))
                     c = V((q.x, q.y, 0)).normalized() if abs(q.x) > L - .1 else V((0, 1 if q.y > 0 else -1, 0))
                     return q - c * (.05 + .020 * math.sin(u * 13 + i))
-                t.grid(cu, 7, 2, LINEN, smooth=75)
+                t.grid(cu, 6, 2, LINEN, smooth=75)
         if straight:
             c = [V(f(a, b)) for a, b in ((.18, .42), (.82, .42), (.82, .82), (.18, .82))]
             o = (c[1] - c[0]).cross(V((0, 0, 1))).normalized()
@@ -1830,7 +1869,7 @@ def hospital_tent(t):
     for s in (-1, 1):
         t.decal("redcross", (PX - .6, s * .03, H + .345), (-s, 0, 0), (0, 0, 1), .60, bend=True, lift=.006)
     t.grid(lambda u, v: (-PX - .03 - .9 * u, .06 * math.sin(u * 8) * u ** .5, H + .30 + .40 * (v - .5) * (1 - .85 * u) + .05), 8, 2, RED.but(sl="canvas"), thick=.008, smooth=75)
-    for u, v, l, w in ((.03, .74, 1.5, .55), (.335, .74, 1.5, .55), (.47, .74, 1.5, .6), (.60, .74, 1.5, .55), (.91, .74, 1.5, .6)):       # rain has washed dirt down from the masts
+    for u, v, l, w in ((.03, .74, 1.5, .55), (.335, .74, 1.5, .55), (.47, .74, 1.5, .6), (.91, .74, 1.5, .6)):       # rain has washed dirt down from the masts
         p, q = V(roof(u, v)), V(roof(u, v - .1))
         t.decal("y_run", p, q - p, V(roof(u + .01, v)) - p, l, w, bend=True, lift=.008)
     def flap(u, v):
@@ -1839,8 +1878,8 @@ def hospital_tent(t):
         q = (1 + u * (NP - 2)) / NP
         p = edge(q, .03 + (.40 + .07 * wave(n, 1)) * o)
         return (p.x, p.y, .11 * v ** 2 + .018 + .022 * (1 + math.sin(n * 2.4 + 2 * o)) * math.sin(math.pi * min(1, o * .8)))
-    t.grid(flap, 80, 2, SKIRT.but(col=(.20, .175, .11)), smooth=75)
-    for i in range(1, 17):
+    t.grid(flap, 64, 2, SKIRT.but(col=(.20, .175, .11)), smooth=75)
+    for i in range(1, 17, 2):
         p, o = edge((i + .5) / NP, .30), edge((i + .5) / NP, 1) - edge((i + .5) / NP)
         peg(t, p.x, p.y, math.degrees(math.atan2(o.y, o.x)) + 180, h=.15)
     drawn(t, L + .05, -.95, 2.05, .75, -1), drawn(t, L + .05, .95, 2.05, .75, 1)
@@ -1876,8 +1915,8 @@ def hospital_tent(t):
     t.decal("redcross", (.93, -W - 1.01, .23), (1, .07, 0), (0, 0, 1), .30, lift=.025)
     A, B = V((-5.2, W + .18, 1.80)), V((-6.3, W + 2.3, 1.85))       # washed bandages
     rod(t, (B.x, B.y, -.1), (B.x, B.y, 1.95), .03, WOOD, 7), rope(t, A, B, .08)
-    for i in range(5):
-        u = .2 + .15 * i
+    for i in range(4):
+        u = .2 + .18 * i
         q = A.lerp(B, u)
         cloth(t, q.x, q.y, q.z - .32 * u * (1 - u) + .005, .10, .9 + .25 * (i % 2), 117, LINEN, .8)
     for x in (-1.8, 1.4, 5.2):

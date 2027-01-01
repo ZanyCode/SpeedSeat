@@ -3,7 +3,7 @@ import math
 import random
 
 ROWS = [
-    (80, [("m_linie", 512, "8  KANTINE - STRAND", "y", "k"), ("m_fahrschule", 384, "FAHRSCHULE", "r", "w"), ("m_scuff", 384, "@scuff", None, None), ("m_sanka", 512, "PFLASTER & TEE", "r", "w"), ("m_gepaeck", 256, "GEPÄCK", "k", "y")]),
+    (80, [("m_linie", 512, "8  KANTINE - STRAND", "y", "k"), ("m_fahrschule", 384, "FAHRSCHULE", "r", "w"), ("m_scuff", 384, "@scuff", None, None), ("m_sanka", 512, "PFLASTER & TEE", "w", "r"), ("m_gepaeck", 256, "GEPÄCK", "k", "y")]),
     (112, [("m_rest", 1024, "@rest", None, None), ("m_brush", 512, "@brush", None, None), ("m_brush2", 288, "@brush2", None, None), ("m_ente", 224, "@ente", None, None)]),
     (64, [("m_kz1", 256, "IT - 8 08", "k", "w"), ("m_kz2", 256, "IT - 47 11", "k", "w"), ("m_kz3", 256, "IT - 0 81", "k", "w"), ("m_wer", 512, "BITTE NICHT SCHIEBEN", "w", None), ("m_dreck", 512, "@dreck", None, None), ("m_nass", 256, "@streaks", None, None)]),
 ]

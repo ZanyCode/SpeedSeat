@@ -4,9 +4,10 @@ import math
 import bpy
 from mathutils import Vector as V
 
-from kit import (BLACKP, BURLAP, CAMO, CANVAS, CANVASC, DARK, GLASS, GREY, LAMP, LAMPO, LAMPR, OLIVE, PANE, PLASTIC, RED, RUBBER, S, STEEL, TREAD, WHITE, WOOD, YELLOW,
+from kit import (BLACKP, BURLAP, CAMO, CANVAS, CANVASC, DARK, DECAL, GLASS, GREY, LAMP, LAMPO, LAMPR, OLIVE, PANE, PLASTIC, RED, RUBBER, S, STEEL, TREAD, WHITE, WOOD, YELLOW,
                  inset, model, rect, soften)
-from vehicles_lorry import arc, fender
+from textures import TILE, decal_uv
+from vehicles_lorry import arc, fender, scuff
 
 LEATHER = S("plastic", (.12, .055, .026), wear=0)
 CREAM = S("paint", (.50, .46, .34), wear=.3)
@@ -121,10 +122,87 @@ def rivets(t, pts, r=.011, st=CAMO):
                 t.turn([(r, 0), (0, r * .75)], st, 5, smooth=80, caps=False)
 
 
+# ------------------------------------------------------------------ surfaces
+def stamp(t, F, c, x, y, w, h, name=None, st=None, shape=None, lift=.003, deep=.3, lo=.25):
+    """lays a marking (name) or a patch (st) exactly on the faces F (a part of t.F), cut at its outline: follows every fold and dent. c, x, y, w, h as in
+    t.decal; shape: convex outline inside of 0..1; lift below .004, or the faces under it get dark"""
+    m = t.m.to_3x3()
+    o, X, Y = t.m @ V(c), (m @ V(x)).normalized(), m @ V(y)
+    N = X.cross(Y).normalized()
+    if t.m.determinant() < 0:
+        X = -X
+    Y = (Y - X * Y.dot(X)).normalized()
+    N = N if t.m.determinant() > 0 else -N
+    u0, v0, u1, v1 = decal_uv(name)[:4] if name else (0, 0, w / TILE[st.sl], h / TILE[st.sl])
+    S_ = shape or [(0, 0), (1, 0), (1, 1), (0, 1)]
+    t.prim += 1
+    new = []
+    for f in F:
+        P = f[0]
+        q = [((p - o).dot(X) / w + .5, (p - o).dot(Y) / h + .5, p) for p in P]
+        if max(a[0] for a in q) < 0 or min(a[0] for a in q) > 1 or max(a[1] for a in q) < 0 or min(a[1] for a in q) > 1 or abs((P[0] - o).dot(N)) > deep:
+            continue
+        k = min(range(len(P)), key=lambda i: round(P[i].x * .31 + P[i].y * .53 + P[i].z * .79, 5))      # the same diagonal as kit.T._outside
+        q = q[k:] + q[:k]
+        for i in range(1, len(q) - 1):
+            n = (q[i][2] - q[0][2]).cross(q[i + 1][2] - q[0][2])
+            if n.length < 1e-10 or abs(n.normalized().dot(N)) < lo:
+                continue
+            r = [q[0], q[i], q[i + 1]]
+            if n.dot(N) < 0:
+                r = r[::-1]
+            for (ax, ay), (bx, by) in zip(S_, S_[1:] + S_[:1]):
+                side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)      # noqa: B023, E731
+                out = []
+                for p, g in zip(r, r[1:] + r[:1]):
+                    a, b = side(p), side(g)
+                    if a >= 0:
+                        out.append(p)
+                    if a * b < 0:
+                        e = a / (a - b)
+                        out.append((p[0] + (g[0] - p[0]) * e, p[1] + (g[1] - p[1]) * e, p[2].lerp(g[2], e)))
+                r = out
+                if len(r) < 3:
+                    break
+            if len(r) > 2:
+                new.append(([p[2] + N * lift for p in r], [(u0 + (u1 - u0) * p[0], v0 + (v1 - v0) * p[1]) for p in r], st or DECAL, 75, 0, t.prim, 0 if st else 2))
+    t.F += new
+
+
+def dents(D):
+    """for t.warp: shallow dents in sheet metal, D = [(middle, radius, push)]"""
+    D = [(V(c), r, V(d)) for c, r, d in D]
+    return lambda p: p + sum((d * math.exp(-((p - c).length / r) ** 2) for c, r, d in D), V((0, 0, 0)))
+
+
+def polish(t, n0):
+    """the faces since n0 show only the smoothest spot of their surface: enamel, a mirror"""
+    at = {"plastic": (.511, .783), "steel": (.712, .0635)}
+    for i in range(n0, len(t.F)):
+        f = t.F[i]
+        if f[2].sl in at:
+            a, b = at[f[2].sl]
+            t.F[i] = (f[0], [(a + .004 * (u % 1), b + .004 * (v % 1)) for u, v in f[1]], *f[2:])
+
+
 # ------------------------------------------------------------------ fittings and gear (each in the frame it is called in)
-def lens(t, r, st=CHROME, n=22):
-    """lamp of radius r looking along +x: bright rim, hollow mirror with a bulb in it, flat ribbed glass"""
+def lens(t, r, st=CHROME, n=22, deep=False):
+    """lamp of radius r looking along +x: bright rim, hollow mirror with a bulb in it, flat ribbed glass; deep: for lamps at eye level"""
     t.begin()
+    if deep and t.lod == 0:
+        n0, k = len(t.F), [CHROME.but(shade=s, col=(c, c, c * .97)) for s, c in ((1, 1), (1, .96), (.85, .80), (.7, .60), (.4, .34))]
+        t.turn([(r * a, r * b) for a, b in ((1, -.10), (1.07, -.05), (1.08, .08), (1.03, .16), (.95, .17), (.93, .04), (.88, -.10), (.76, -.30), (.58, -.48), (.36, -.60), (.17, -.65), (.16, -.34), (.10, -.32))],
+               st, n, axis="x", caps=False, smooth=50, sts=[st] * 5 + k + [BRASS, BRASS])
+        polish(t, n0)
+        t.ball((-r * .24, 0, 0), r * .13, LAMP, 10)
+        t.turn([(r * .95, r * .10), (r * .80, r * .20), (r * .45, r * .30), (0, r * .34)], GLASS, n, axis="x", caps=False)
+        for i in range(-3, 4):                                            # flutes of the glass
+            y = i * .24
+            P = [(r * (.35 - .25 * (y * y + z * z)), r * y, r * z) for z in [math.sqrt(.82 - y * y) * (j / 3 - 1) for j in range(7)]]
+            for a, b in zip(P, P[1:]):
+                t.poly([(a[0], a[1] - r * .020, a[2]), (a[0], a[1] + r * .020, a[2]), (b[0], b[1] + r * .020, b[2]), (b[0], b[1] - r * .020, b[2])], GLASS)
+        t.end()
+        return
     t.turn([(r * a, r * b) for a, b in ((1, -.10), (1.07, -.05), (1.07, .08), (.96, .14), (.89, .02), (.62, -.26), (.20, -.40), (.18, -.08), (0, -.01))],
            st, n, axis="x", caps=False, smooth=50, sts=[st] * 4 + [CHROME, CHROME, LAMP, LAMP])
     if t.lod == 0:
@@ -138,13 +216,13 @@ def lens(t, r, st=CHROME, n=22):
     t.end()
 
 
-def headlamp(t, r=.12, st=OLIVE, cage=True, post=.16):
+def headlamp(t, r=.12, st=OLIVE, cage=True, post=.16, deep=False):
     """round lamp looking along +x on a foot below it"""
     if post:
         t.rod((-.02, 0, -r - post + .05), (-.02, 0, -r * .7), .026, st, 8)
         t.turn([(.05, -r - post + .035), (.05, -r - post + .055), (.028, -r - post + .07)], st, 10)
     t.turn([(.0, -r * 1.25), (r * .24, -r * 1.22), (r * .48, -r * 1.10), (r * .74, -r * .82), (r * .90, -r * .48), (r, -r * .06)], st, 22, axis="x", caps=False, smooth=70)
-    lens(t, r)
+    lens(t, r, deep=deep)
     if cage and t.lod == 0:
         for y in (-.5, 0, .5):
             k = r * (1.12 - .3 * abs(y))
@@ -1344,7 +1422,7 @@ def motorcycle(t, y, st=OLIVE):
         # lamp, handlebar, levers, goggles
         with t.at(.66, 0, .93, scale=.90):
             t.turn([(0, -.17), (.030, -.166), (.056, -.150), (.080, -.115), (.094, -.065), (.101, -.01)], st, 28, axis="x", caps=False, smooth=70)
-            lens(t, .102)
+            lens(t, .102, n=26, deep=True)
             for yy in (-.095, .095):
                 t.box(-.14, .0, yy - .008, yy + .008, -.02, .02, st, e=.004)
         bar = STEEL
@@ -1523,7 +1601,7 @@ def foam(t, cy):
     """bath foam: bubbles of many sizes melted into one mass that runs over the rim on the free side"""
     r, white = t.rnd, S("plastic", (.93, .95, .97), wear=0)
     B = [(-.05, 0, .76, .42, .17, .10), (-.30, 0, .78, .17, .15, .10), (.34, .03, .76, .15, .12, .09)]      # x y z and half axes of the body
-    for _ in range(46):
+    for _ in range(40):
         a, q = r.uniform(0, 6.3), r.random() ** .5
         k = r.uniform(.035, .090) * (1.15 - .5 * q)
         B.append((-.06 + .50 * q * math.cos(a), .20 * q * math.sin(a), .835 + .070 * (1 - q * q) + r.uniform(-.015, .03), k, k, k))
@@ -1536,7 +1614,7 @@ def foam(t, cy):
         a = .25 + 2.7 * (i + r.random()) / 40
         k = r.uniform(.022, .040)
         B.append((-.06 + .60 * math.cos(a), .235 * math.sin(a) ** .6, .865 + r.uniform(0, .02), k, k, k))
-    for _ in range(5):                                                    # flakes on the chassis
+    for _ in range(3):                                                    # flakes on the chassis
         B.append((r.uniform(-.2, .1), r.uniform(-.34, -.30), r.uniform(.36, .40), .03, .03, .022))
     mb = bpy.data.metaballs.new("foam")
     mb.resolution, mb.threshold = (.034, .05, .08)[t.lod], .6
@@ -1549,24 +1627,32 @@ def foam(t, cy):
     bpy.context.view_layer.update()
     n0 = len(t.F)
     t.take(ob, white, smooth=80)
-    skin = [(f[0], (f[0][1] - f[0][0]).cross(f[0][-1] - f[0][0])) for f in t.F[n0:]]
+    n1 = len(t.F)
+    if t.lod < 2:                                                         # the fine bubbles are a picture of .2 m, laid on in tiles that share their edges
+        F, k = t.F[n0:], t.prim + 1
+        for i in range(-4, 4):
+            for j in range(-3, 4):
+                stamp(t, F, (.2 * i, cy + .2 * j * .64, .80 + .2 * j * .77), (1, 0, 0), (0, .64, .77), .2, .2, "v_foam", deep=2, lo=.12, lift=.002)
+        t.prim = k
+        t.F[n1:] = [(*f[:5], k, 2) for f in t.F[n1:]]
+    skin = [(f[0], (f[0][1] - f[0][0]).cross(f[0][-1] - f[0][0])) for f in t.F[n0:n1]]
     skin = [(sum(p, V((0, 0, 0))) / len(p), n.normalized(), n.length) for p, n in skin if n.length > 1e-9]
     skin = [q for q in skin if q[1].dot(t.m.to_3x3() @ V((0, -.4, 1))) > .15]
     if t.lod == 0 and skin:                                               # bubbles in heaps of different sizes on the skin, a few large clear ones
         inv = t.m.inverted()
         W_ = [q[2] for q in skin]
-        for _ in range(27):
+        for _ in range(7):
             p, n, _ = r.choices(skin, W_)[0]
             p, u = inv @ p, n.orthogonal().normalized()
             w = n.cross(u)
-            for _ in range(r.randint(2, 6)):                              # half sunk, side by side, large ones with small ones round them
+            for _ in range(r.randint(2, 5)):                              # half sunk, side by side, large ones with small ones round them
                 k, g, q = r.choice((.010, .013, .016, .020, .026)), r.uniform(0, 6.3), r.uniform(.2, 1)
-                t.ball(p + (u * math.cos(g) + w * math.sin(g)) * .036 * q - n * k * r.uniform(.1, .5), k, white.but(shade=r.uniform(.9, 1)), 8 if k < .018 else 10)
-        for _ in range(9):
+                t.ball(p + (u * math.cos(g) + w * math.sin(g)) * .036 * q - n * k * r.uniform(.1, .5), k, white.but(shade=r.uniform(.9, 1)), 6 if k < .014 else 8)
+        for _ in range(22):
             p, n, _ = r.choice(skin)
             p = inv @ p
-            k = r.uniform(.016, .036)
-            t.ball((p.x, p.y, p.z + k * .6), k, GLASS, 14)
+            k = .010 + .030 * r.random() ** 2
+            t.ball((p.x, p.y, p.z + k * .45), k, GLASS, 8 if k < .022 else 12)
 
 
 @model(2.4)
@@ -1585,14 +1671,18 @@ def sidecar_b(t):
         bend = .10 * h * h * (x < 0) * abs(x)                             # leaning end for the back
         return (.06 + (x * e * (.66 * f - k)) - bend, cy + y * e * (.30 * f - k), .40 + (.44 + .07 * max(0, -x) ** 3) * h)
     coat = S("plastic", (.80, .78, .71), wear=0)
+    n0 = len(t.F)
     t.grid(tub, 48, 10, coat, smooth=80)
-    if t.lod == 0:                                                        # the gloss of the enamel: a clear coat that mirrors the sky at flat angles
-        t.grid(lambda u, v: tub(u, .27 + .58 * v, -.0025), 40, 5, GLASS, smooth=80)
     t.grid(lambda u, v: tub(1 - u, .06 + .94 * v, .018), 40, 8, enamel, smooth=80)
     t.poly([tub(1 - i / 24, .0) for i in range(24)], coat)
     t.poly([(x, y, .43) for x, y, _ in [tub(i / 24, .06, .018) for i in range(24)]], enamel)
     lip = lambda u: V(tub(u, 1.0, .008)) + V((0, 0, .004))      # noqa: E731
     t.tube([lip(i / 48) for i in range(48)], .024, enamel, 12, closed=True)
+    polish(t, n0)
+    for u, w in ((.0, .34), (.86, .50), (.70, .55), (.30, .5), (.5, .34)):       # lime and dirt below the rim
+        p = V(tub(u, .80))
+        o = p - V((.03, cy, p.z))
+        t.decal("m_nass", tuple(p), (-o.y, o.x, 0), UP, w, .15, bend=True, lift=.002)
     t.loft([[tub(i / 40, h, -k) for i in range(40)] for h, k in ((.16, .0), (.16, .006), (.25, .006), (.25, .0))], OLIVE, caps=(False, False), smooth=30)      # steel belt
     t.tube([tub(i / 48, .86, -.002) for i in range(48)], .006, coat, 5, closed=True)
     for u in (.10, .40, .60, .90):                                        # lion feet on the frame, brackets with bolts at the belt
@@ -1607,22 +1697,22 @@ def sidecar_b(t):
             t.box(-.06, .05, -.045, .045, .298, .322, DARK, e=.006)
             t.turn([(.011, .322), (.010, .334)], STEEL, 6) if t.lod == 0 else None
     if t.lod == 0:                                                        # enamel broken off at the rim and along the belt
-        for i in range(24):
+        for i in range(28):
             u = t.rnd.random()
-            on_rim = i < 12
+            on_rim = i < 17
             h = .27 + .10 * (i % 3) ** 2 * t.rnd.random()
             c = lip(u) if on_rim else V(tub(u, h))
             o = V(tub(u, 1.0)) - V((.02, cy, c.z))
             o = V((o.x, o.y, 0)).normalized()
             g = math.radians(t.rnd.uniform(-10, 70)) if on_rim else -.25
             n = o * math.cos(g) + V((0, 0, math.sin(g)))
-            r = t.rnd.uniform(.005, .013)
+            r = t.rnd.uniform(.006, .014) * (1.5 if i % 5 == 0 else 1)
             with t.on(c + n * (.0225 if on_rim else .0035), V(UP).cross(n), n.cross(V(UP).cross(n))):
                 o = [(r * t.rnd.uniform(.6, 1.3) * math.cos(k * .785) * (1.5 if on_rim else 1), r * t.rnd.uniform(.6, 1.2) * math.sin(k * .785)) for k in range(8)]
                 t.poly([(x * 1.28, y * 1.28, .0016) for x, y in o], coat.but(col=(.30, .24, .17)))      # grey ground coat round the bare iron
                 t.poly([(x, y, .0026) for x, y in o], BLACKP)
             if not on_rim:
-                t.decal("run_rust", tuple(c + n * .004 - V((0, 0, .052))), tuple(V(UP).cross(n)), UP, r * 2.4, .11)
+                t.decal("run_rust", tuple(c + n * .004 - V((0, 0, .052))), tuple(V(UP).cross(n)), UP, r * 1.7, .11)
     t.tube([(-.38, cy, .44), (-.38, cy, .36), (-.52, cy, .35), (-.60, cy, .27)], .020, BRASS, 10, bend=.05)      # drain
     # taps, shower, duck, cushion, towel
     with t.at(.66, cy, .86):
@@ -2361,7 +2451,7 @@ def blue_lamp(t):
 def ambulance(t):
     """4x4 field ambulance with bonnet and a tall box, one rear door open (stretchers, tea kitchen); 5.6 x 2.3 x 3.0 m, hospital, parking area"""
     R, X = .46, (1.66, -1.45)
-    BOX, CAB = S("plastic", CREAM.col, wear=.7), OLIVE.but(wear=.9)      # the box of smooth enamelled sheet: chips only at its edges
+    BOX, CAB = S("paint", CREAM.col, wear=.9), OLIVE.but(wear=.9)
     for s in t.sides():
         t.prism([(-2.60, .62), (2.35, .62), (2.35, .74), (-2.60, .74)], .34, .41, DARK, e=.006)
     for x in (-2.4, -.9, .1, 1.1, 2.2):
@@ -2373,7 +2463,18 @@ def ambulance(t):
     t.rod((1.5, .05, .46), (-1.3, .05, .46), .035, DARK, 8)
     # bonnet and flat grille with slots
     rows = [(2.36, .47, .66, 1.34), (2.30, .50, .66, 1.38), (1.70, .58, .66, 1.43), (1.02, .70, .66, 1.48)]
-    t.loft([hood(t, *q, p=4.5) for q in rows[::-1]], CAB, close=False, smooth=50)
+    nb = len(t.F)
+    fine = [rows[3]] + [tuple(a + (b - a) * i / k for a, b in zip(p, q)) for p, q, k in ((rows[3], rows[2], 7), (rows[2], rows[1], 6), (rows[1], rows[0], 1)) for i in range(1, k + 1)] if t.lod == 0 else rows[::-1]
+    with t.warp(dents([((1.45, .25, 1.45), .13, (0, 0, -.012)), ((1.92, -.22, 1.41), .10, (.004, 0, -.011)), ((1.75, .52, 1.20), .09, (0, -.010, 0)), ((1.25, -.62, 1.25), .12, (0, .012, 0)), ((2.1, .30, 1.38), .07, (0, 0, -.007))])):
+        t.loft([hood(t, *q, p=4.5) for q in fine], CAB, close=False, smooth=50)
+    scuff(t, nb, .16)
+    if t.lod == 0:
+        F = t.F[nb:]
+        stamp(t, F, (1.66, 0, 1.46), (1, 0, 0), (0, 1, 0), 1.25, .86, "v_dust", lo=.5)
+        for s in (-1, 1):                                                  # paint gone where the lid is lifted and round the catches
+            stamp(t, F, (2.22, s * .30, 1.385), (0, s, 0), (1, 0, .1), .46, .11, "v_chips", lo=.5)
+            stamp(t, F, (1.55, s * .62, 1.24), (-s, 0, 0), UP, .80, .09, "v_chips")
+            stamp(t, F, (1.55, s * .62, .74), (-s, 0, 0), UP, 1.0, .14, "v_chips")
     t.poly(hood(t, *rows[0], p=4.5), CAB)
 
     def bonnet(x, z, k=0.0):                                               # its left skin
@@ -2399,10 +2500,18 @@ def ambulance(t):
         t.rod((1.03 + 1.26 * i / n, 0, a + .002), (1.03 + 1.26 * (i + .94) / n, 0, b + .002), .011, CAB, 8)
     for s in t.sides():
         with t.at(0, 0, R - .56):
+            n0 = len(t.F)
             fender(t, X[0], .62, .52, 1.10, 6, 160, CAB, .045, .05)
+            scuff(t, n0, .14)
+            if t.lod == 0:
+                F = t.F[n0:]
+                stamp(t, F, (X[0], .81, 1.20), (1, 0, 0), (0, 1, 0), .95, .52, "v_dust", lo=.5)
+                for a, w in ((38, .5), (75, .6), (120, .6)):               # the rolled edge is knocked most
+                    a = math.radians(a)
+                    stamp(t, F, (X[0] + .62 * math.cos(a), 1.03, .56 + .62 * math.sin(a)), (-math.sin(a), 0, math.cos(a)), (0, 1, 0), w, .12, "v_chips", lo=.5)
         t.box(.10, 1.06, .74, 1.08, .52, .55, TREAD, e=.008)
         with t.at(2.18, .78, 1.18):
-            headlamp(t, .10, CAB, post=.12)
+            headlamp(t, .10, CAB, post=.12, deep=True)
         for i in range(8):
             louvre(t, bonnet, 1.17 + i * .085, 1.23 + i * .085, .90, 1.14, CAB)
         t.tube([bonnet(x, 1.205, -.001) for x in (1.10, 1.4, 1.7, 2.0, 2.14)], .007, CAB, 5)      # lid and side wall: rolled edge, dark joint, catches
@@ -2419,6 +2528,8 @@ def ambulance(t):
             t.box(-.02, .012, -.08, .08, -.14, .14, BLACKP, e=.014)
             t.box(-.026, -.020, -.065, .065, -.125, .125, PANE, e=0)
     t.box(2.44, 2.56, -1.0, 1.0, .58, .74, CAB, e=.02)
+    t.decal("v_chips", (2.56, 0, .695), (0, -1, 0), (0, 0, -1), 1.9, .09), t.decal("v_chips", (2.56, .2, .61), (0, 1, 0), UP, 1.5, .06)
+    t.decal("v_dust", (2.50, 0, .74), (0, 1, 0), (-1, 0, 0), 1.9, .11)
     for y in (-.36, .36):
         t.box(2.30, 2.46, y - .04, y + .04, .61, .73, DARK, e=.008)
         with t.on((2.56, y * 1.6, .68), (0, 1, 0), UP):
@@ -2432,12 +2543,14 @@ def ambulance(t):
     with t.on((X1, 0, ZB), (0, 1, 0), (-.13, 0, .66)):
         for y in (-.47, .47):
             t.plate(rect(y - .45, y + .45, .07, .59, .07), .010, RUBBER, e=.004, holes=[rect(y - .425, y + .425, .095, .565, .05)])
+            t.decal("m_dreck", (y, .140, -.010), (1, 0, 0), (0, 1, 0), .84, .09, lift=.0)      # the wipers leave the dirt in the corners
             with t.at(y + .30, .055, .0):                                 # wiper: pivot, arm, blade lying on the glass
                 t.turn([(.022, -.002), (.020, .016), (.010, .022), (.010, .034), (0, .036)], STEEL, 12, caps=False)
                 with t.at(yaw=168):
                     t.box(.0, .30, -.007, .007, .024, .030, BLACKP, e=.002)
                     t.box(.06, .50, -.005, .005, .014, .024, RUBBERB, e=.001)
                     t.box(.27, .31, -.010, .010, .020, .034, STEEL, e=.003)
+    seat = LEATHER.but(col=(.27, .135, .065))                              # light enough to be seen through the glass
     for s in t.sides():
         with t.on((X1 - .04, W, .78), (-1, 0, 0), UP):
             t.plate(soften([(0, .10), (.10, .0), (.90, 0), (.90, .69), (0, .69)], .04), .035, CAB, e=.010, z=-.02)
@@ -2450,27 +2563,47 @@ def ambulance(t):
                 rivets(t, [((x, y, .024), (0, 0, 1)) for x in (.045, .085)], .009, CAB)
             rivets(t, [((.16 + .115 * i, .045, .015), (0, 0, 1)) for i in range(7)] + [((.875, .08 + .11 * i, .015), (0, 0, 1)) for i in range(6)], .008, CAB)
             gap(t, [(x, y, .0) for x, y in ((-.008, .69), (-.008, .10), (.10, -.008), (.908, -.008), (.908, 1.33))], .007)
+            t.decal("v_chips", (.45, .045, .0155), (1, 0, 0), (0, 1, 0), .78, .085), t.decal("v_chips", (.845, .36, .0155), (0, 1, 0), (-1, 0, 0), .55, .08)
+            t.decal("v_dust", (.46, .25, .024), (1, 0, 0), (0, 1, 0), .62, .22), t.decal("m_dreck", (.46, .80, -.009), (1, 0, 0), (0, 1, 0), .74, .10, lift=.0)
+            t.plate(rect(.08, .80, .06, .64, .05), .030, seat.dark(.75), e=.010, z=-.052)      # lining of the door with its pocket and a crank
             t.decal("m_nass", (.46, .60, .0155), (1, 0, 0), (0, 1, 0), .80, .17)
             t.decal("m_scuff", (.70, .52, .0155), (1, 0, 0), (0, 1, 0), .34, .16)
             h = soften([(.09, .76), (.82, .76), (.82, 1.25), (.19, 1.25)], .06)
             t.plate([(.0, .69), (.90, .69), (.90, 1.34), (.12, 1.34)], .025, CAB, e=.008, z=-.02, holes=[h])
             t.plate(h, .004, GLASS, e=0, z=-.014)
-        seat = LEATHER.but(col=(.27, .135, .065))                          # light enough to be seen through the glass
         with t.at(.38, .46, .76):
             t.box(-.22, .24, -.24, .24, .14, .40, seat, e=.05)
             with t.at(-.22, 0, .40, pitch=-8):
-                t.box(-.05, .06, -.24, .24, 0, .62, seat, e=.05)
-                for y in (-.12, 0, .12):
-                    gap(t, [(.061, y, .06), (.061, y, .56)], .004)
+                t.box(-.06, .02, -.25, .25, 0, .62, seat.dark(.7), e=.04)
+                for i in range(4):                                         # stuffed in four rolls, with piping at the top
+                    with t.at(.02, -.177 + .118 * i, .30):
+                        lump(t, .055, .062, .29, seat, 3, (8, 5))
+                t.tube([(.025, -.245, .05), (.03, -.245, .60), (.03, .245, .60), (.025, .245, .05)], .012, seat.dark(.6), 5, bend=.05)
         t.box(.80, .93, .12, .82, 2.02, 2.035, CREAM, e=.004)               # sun visor
-    t.box(.84, 1.0, -.94, .94, 1.16, 1.44, CAB, e=.03)
-    t.decal("gauges", (.838, .46, 1.32), (0, -1, 0), UP, .34)
+    INNER = CAB.but(col=(.040, .044, .026), wear=.3)                       # dark lining of the cab: rear wall with a small window, roof, top of the dashboard
+    t.panel((.050, -.94, .78), (.050, .94, .78), (.050, .94, 2.09), (.050, -.94, 2.09), .012, INNER, e=0)
+    t.box(.05, .86, -.92, .92, 2.075, 2.095, S("canvas", (.20, .18, .12), wear=0), e=0)
+    for z in (.95, 1.42, 1.98):
+        t.box(.050, .066, -.92, .92, z - .018, z + .018, INNER, e=.006)
+    t.box(.80, 1.0, -.94, .94, 1.16, 1.40, CAB, e=.03)
+    t.rod((.83, -.93, 1.40), (.83, .93, 1.40), .045, LEATHER.dark(.6), 10)
+    t.box(.83, .99, -.93, .93, 1.39, 1.435, LEATHER.dark(.6), e=.01)
+    with t.on((.797, -.46, 1.28), (0, -1, 0), UP):                         # glove box, two knobs
+        t.plate(rect(-.24, .24, -.085, .085, .03), .010, INNER, e=.004)
+        t.box(-.03, .03, .045, .065, .010, .024, STEEL, e=.003)
+    for y in (.10, .0, -.10):
+        t.ball((.785, y, 1.26), .018, RED if y > .05 else BLACKP, 8)
+    with t.at(.90, -.12, 1.435):                                           # mug and a tin of plasters on top of it
+        t.turn([(.036, 0), (.040, .09), (.034, .09), (.032, .05), (0, .05)], WHITE, 12, caps=False)
+    with t.at(.90, -.52, 1.435, yaw=14):
+        t.box(-.05, .05, -.12, .12, 0, .07, RED, e=.008)
+    t.decal("gauges", (.797, .46, 1.29), (0, -1, 0), UP, .34)
     with t.on((.70, .46, 1.52), (0, 1, 0), (.42, 0, .9)):
         t.tube([(.20 * math.cos(a * .2618), .20 * math.sin(a * .2618), 0) for a in range(24)], .013, CREAM, 7, closed=True)
         for a in (.5, 2.64, 4.71):
             t.rod((0, 0, -.02), (.195 * math.cos(a), .195 * math.sin(a), 0), .008, STEEL, 5)
         t.rod((0, 0, -.45), (0, 0, 0), .02, DARK, 7)
-    with t.on((.068, 0, 1.72), (0, 1, 0), UP):                             # first aid box on the wall between the seats
+    with t.on((.066, 0, 1.70), (0, 1, 0), UP):                             # first aid box on the wall between the seats
         t.box(-.13, .13, -.13, .13, 0, .09, WHITE, e=.012)
         t.decal("redcross", (0, 0, .09), (1, 0, 0), (0, 1, 0), .20)
     # box: rounded tunnel, its nose over the cab
@@ -2480,7 +2613,15 @@ def ambulance(t):
         n = (4, 3, 1)[t.lod]
         return [(x, y, z) for y, z in rect(-b, b, z0, z1, (.03, .03, rr, rr), n)]
     t.loft([ring(x, B, Z0, Z1, .24) for x in (-2.62, .03)], BOX, caps=(False, False), smooth=40)
-    t.loft([ring(.03, B, 2.10, Z1, .24), ring(.72, B, 2.10, Z1, .24), ring(.90, B - .03, 2.12, Z1 - .05, .22), ring(1.02, B - .12, 2.17, Z1 - .16, .18), ring(1.06, B - .22, 2.23, Z1 - .26, .12)], BOX, caps=(False, True), smooth=70)
+    t.loft([ring(.03, B, 2.10, Z1, .24), ring(.72, B, 2.10, Z1, .24), ring(.90, B - .03, 2.12, Z1 - .05, .22), ring(1.02, B - .12, 2.17, Z1 - .16, .18), ring(1.06, B - .22, 2.23, Z1 - .26, .12)], BOX, caps=(False, True), smooth=70, worn=.10)
+    with t.on((1.06, 0, 2.382), (0, 1, 0), UP):                            # its name board between two rails
+        t.plate(rect(-.60, .60, -.095, .095, .012), .012, RED, e=.004)
+        t.decal("m_sanka", (0, 0, .012), (1, 0, 0), (0, 1, 0), 1.16, .178)
+        for q in (-1, 1):
+            t.box(-.62, .62, q * .102 - .008, q * .102 + .008, 0, .022, BOX, e=.004)
+        for q in (-1, 1):
+            t.decal("v_chips", (q * .50, -.125, .002), (1, 0, 0), (0, 1, 0), .60, .055)
+            t.decal("v_chips", (q * .80, 0, .002), (0, -q, 0), (q, 0, 0), .22, .035)
     t.panel((.035, -B, Z0), (.035, B, Z0), (.035, B, 2.12), (.035, -B, 2.12), .03, BOX, e=0)
     for x in (-2.03, -.80):                                                # cover strips over the joints of the sheets, riveted
         q = [V(p) for p in ring(0, B, Z0, Z1, .24)]
@@ -2493,7 +2634,7 @@ def ambulance(t):
         t.tube([(-2.58, B + .002, 1.42), (-.02, B + .002, 1.42)], .006, BOX, 4)      # lower edge of the sheets
         rivets(t, [((-2.55 + .125 * i, B, 1.075), (0, 1, 0)) for i in range(21)], .009, BOX)
         t.tube([(-2.60, B + .010, 2.575), (.70, B + .010, 2.575)], .012, BOX, 5)
-        for x, w in ((-.42, .40), (-2.28, .40), (-1.45, .9)):              # dirty water under windows, strips and gutter
+        for x, w in ((-.42, .40), (-2.28, .40)):              # dirty water under windows, strips and gutter
             t.decal("m_nass", (x, B, 1.80 if w < .5 else 1.47), (-1, 0, 0), UP, w, .30 if w < .5 else .22, lift=.005)
             t.decal("m_nass", (x, B, 2.47), (-1, 0, 0), UP, w + .1, .18, lift=.005)
         for x in (-2.05, -.60, -1.33):
@@ -2501,7 +2642,12 @@ def ambulance(t):
         t.decal("m_dreck", (-.55, B, 1.13), (-1, 0, 0), UP, 1.0, .24, lift=.004)
         t.decal("m_dreck", (-2.05, B, 1.13), (-1, 0, 0), UP, 1.0, .24, lift=.004)
         t.decal("m_dreck", (.60, W, .90), (-1, 0, 0), UP, .76, .24, lift=.020)
-        t.decal("m_nass", (1.064, .42, 2.40), (0, 1, 0), UP, .74, .22, lift=.003)      # rusty water from the rivets
+        t.decal("m_nass", (1.060, .40, 2.47), (0, 1, 0), UP, .78, .11, lift=.0025)      # rusty water from the rivets
+        for x, w in ((-.42, .8), (-2.25, .7), (-1.3, 1.0)):                # lower edge of the sheets, knocked by kerbs and palm trunks
+            t.decal("v_chips", (x, B, 1.045), (-1, 0, 0), UP, w, .09, lift=.0035)
+        for x in (.0, -2.56):
+            t.decal("v_chips", (x - .05, B, 1.75), (0, 0, -1 if x else 1), (1 if x < 0 else -1, 0, 0), 1.2, .07, lift=.003)
+        t.decal("v_dust", (-.35, B, 1.60), (-1, 0, 0), UP, .60, .50, lift=.004), t.decal("v_dust", (-2.3, B, 1.58), (-1, 0, 0), UP, .60, .45, lift=.004)
         with t.on((1.063, .62, 2.50), (0, 1, 0), (-.05, 0, 1)):            # marker lamps on the nose
             t.turn([(.050, -.03), (.046, .012), (.038, .014)], BOX, 16, caps=False)
             t.turn([(.038, .010), (.030, .030), (0, .038)], LAMPO, 14, caps=False)
@@ -2533,7 +2679,10 @@ def ambulance(t):
                 t.plate(rect(-.22, .22, -.19, .19, .07), .022, RUBBERB, e=.007, holes=[rect(-.185, .185, -.155, .155, .05)])
                 t.plate(rect(-.185, .185, -.155, .155, .05), .006, PANE, e=0)
                 t.box(-.008, .008, -.155, .155, .004, .014, STEEL, e=0)
-        t.decal("m_sanka", (-1.45, B, 1.235), (-1, 0, 0), UP, .80, .105, lift=.014)
+        with t.on((-1.45, B, 1.295), (-1, 0, 0), UP):                      # board that can be read from afar
+            t.plate(rect(-.85, .85, -.125, .125, .015), .022, RED, e=.005)
+            t.decal("m_sanka", (0, 0, .022), (1, 0, 0), (0, 1, 0), 1.66, .242)
+            rivets(t, [((x, y, .022), (0, 0, 1)) for x in (-.825, .825) for y in (-.10, .10)], .010, STEEL)
         rivets(t, [((-2.42 + .2 * i, B, 2.50), (0, 1, 0)) for i in range(13)], .012, BOX)
     # awning rolled up on the left with its poles
     for x in (-2.3, -.3):
