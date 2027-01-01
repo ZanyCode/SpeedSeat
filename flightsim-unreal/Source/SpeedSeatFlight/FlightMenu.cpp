@@ -142,6 +142,7 @@ void AFlightHUD::MenuClosed()
 void AFlightHUD::Hit(FName Box, float X, float Y, float W, float H, bool bMouseOnly)
 {
 	AddHitBox(FVector2D(X * Scale, Y * Scale), FVector2D(W * Scale, H * Scale), Box, true, bMouseOnly ? 1 : 0);
+	// every name only once per page (the tabs are page_...): the second box of the same name takes no click and no focus
 	if (!bMouseOnly) Items.Add({ Box, FVector2D(X, Y), FVector2D(W, H) });
 }
 
@@ -412,7 +413,7 @@ void AFlightHUD::DrawStartPage(ACessnaPawn* P)
 	if (bFlies) { BigButton(TEXT("Rundflug über die Insel"), TEXT("Der Autopilot fliegt zu den schönsten Stellen"), "start_tour", Y, WayH); Y += WayH + 8.f; }
 	Y = DrawTimeOfDay(Y + 10.f, false);
 	Y = Section(TEXT("Vorher"), Y);
-	Button(TEXT("Anderes Fahrzeug wählen"), "page_choose", Cx, Y, HalfW, 50.f);
+	Button(TEXT("Anderes Fahrzeug wählen"), "go_choose", Cx, Y, HalfW, 50.f);
 	Button(TEXT("Einstellungen"), "start_settings", Cx + HalfW + Gap, Y, HalfW, 50.f);
 
 	// the keys that help everywhere, then those of the vehicle, as many as there is room for
@@ -481,7 +482,7 @@ void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 	if (Craft.StartAir) Cells.Add({ Craft.StartAir, TEXT("reset_air") });
 	if (!P->IsWalker()) Cells.Add({ FString::Printf(TEXT("Kamera: %s"), CameraText(P->CameraMode)), TEXT("camera") });
 	Cells.Add({ TEXT("Karte"), TEXT("page_map") });
-	Cells.Add({ TEXT("Fahrzeug wählen"), TEXT("page_choose") });
+	Cells.Add({ TEXT("Fahrzeug wählen"), TEXT("go_choose") });
 	const int32 Pairs = Cells.Num() / 2 - Cells.Num() % 2;      // of an odd number the last three share a line
 	const float ThirdW = (Cw - 2.f * Gap) / 3.f;
 	for (int32 i = 0; i < Cells.Num(); ++i)
@@ -1035,7 +1036,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	if (S != TEXT("controls_reset")) ResetAskedAt = -100.0;
 	if (S.StartsWith(TEXT("page_")) || S == TEXT("back")) P->Input.LastCaptureText.Reset();
 	if (ClickCampaign(P, S)) return;
-	if (S == TEXT("page_choose")) Page = EPage::Choose;
+	if (S == TEXT("page_choose") || S == TEXT("go_choose")) Page = EPage::Choose;
 	else if (S == TEXT("back") || S == TEXT("page_home")) Page = Home;
 	else if (S == TEXT("resume")) P->SetMenuOpen(false);
 	else if (S == TEXT("page_map")) OpenMapPage(P, false);
