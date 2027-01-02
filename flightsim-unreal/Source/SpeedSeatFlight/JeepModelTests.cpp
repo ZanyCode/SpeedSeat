@@ -79,6 +79,48 @@ bool FJeepLapTest::RunTest(const FString&)
 }
 
 /** Which way the seat goes in every case, up to what the SpeedSeat program makes of the packet, compared with the Cessna. */
+// mission 6: between two trunks, one in front and one behind, it stood for two minutes whatever the player did
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJeepWedgedTest, "SpeedSeat.Jeep.WedgedGetsFree", JeepFlags)
+bool FJeepWedgedTest::RunTest(const FString&)
+{
+	for (const bool bBothEnds : { true, false })
+	{
+		TArray<FVector2D> Trunks = { FVector2D(2.45, 0.0) };
+		if (bBothEnds) Trunks.Add(FVector2D(-2.45, 0.0));
+		FPlayerModel M;
+		M.SetCraft(ECraft::Jeep);
+		M.bObstaclesNear = true;
+		M.GroundQuery = [](const FVector&) { FGroundSample G; G.GroundDown = -10.f; G.Normal = FVector(0, 0, -1); return G; };
+		M.ObstacleQuery = [&Trunks](const FVector& A, const FVector& B, const FVector&, float R, FObstacleHit& Hit)
+		{
+			for (const FVector2D& T : Trunks)
+			{
+				const FVector At = FMath::ClosestPointOnSegment(FVector(T, A.Z), FVector(A.X, A.Y, A.Z), FVector(B.X, B.Y, A.Z));
+				const FVector2D Off = FVector2D(At) - T;
+				if (Off.Size() >= R + 0.25) continue;
+				Hit.Normal = FVector(Off.GetSafeNormal(), 0.0);
+				Hit.Point = FVector(T + Off.GetSafeNormal() * 0.25, At.Z);
+				Hit.Id = 1 + (T.X < 0.0);
+				return true;
+			}
+			return false;
+		};
+		M.FreeQuery = [&Trunks](const FVector& P, float R, bool) { for (const FVector2D& T : Trunks) if (FVector2D::Distance(FVector2D(P), T) < R + 0.25) return false; return true; };
+		M.ResetOnRunway(FVector(0, 0, -10), 0.f);
+		M.Controls = FFlightControls();
+		const float Dt = 1.f / 60.f;
+		for (float Time = 0.f; Time < 14.f; Time += Dt)
+		{
+			M.Controls.Throttle = 1.f;
+			M.bReverse = bBothEnds && FMath::Fmod(Time, 4.f) > 2.f;
+			M.Step(Dt);
+			if (M.RescueCount > 0) break;
+		}
+		TestEqual(bBothEnds ? TEXT("wedged: set down beside") : TEXT("pushing against one trunk is left alone"), M.RescueCount, bBothEnds ? 1 : 0);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJeepSeatTest, "SpeedSeat.Jeep.SeatDirections", JeepFlags)
 bool FJeepSeatTest::RunTest(const FString&)
 {

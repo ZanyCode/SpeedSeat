@@ -90,6 +90,8 @@ public:
 	static constexpr float HangSeconds = 4.f;
 	static constexpr float HangThrottle = 0.1f;    // forwards or backwards
 	static constexpr float HangPause = 1.5f;       // s without throttle after which the player has given up trying
+	static constexpr float JamSeconds = 3.f;       // s of throttle forwards and as many backwards without getting JamReach away: wedged between trunks, upright
+	static constexpr float JamReach = 1.2f;        // m
 	static constexpr float HangWayAhead = 3.5f;    // m in front of the centre that should be free where it is put down
 
 protected:
@@ -101,6 +103,8 @@ private:
 	float BodyIn[14] = {};            // m, how deep the corners of the body were in the ground in the last step
 	float Load[4] = {}, LoadShare[4] = { 0.25f, 0.25f, 0.25f, 0.25f };   // N on each wheel, share of the drive force
 	FVector DryPos = FVector(0, 0, 0);
+	FVector JamAt = FVector(0, 0, 0);
+	float JamTried[2] = {};           // s, forwards and backwards
 	float DryHeading = 0.f, DeepTime = 0.f, DryTimer = 0.f, SinceThrottle = 100.f;
 	float EngineLoad = 0.f, JeepAirTime = 0.f, Sink = 0.f;
 	float Swung = 0.f;                // -1..1, how far it slid a moment ago, + = to the right of its nose

@@ -482,6 +482,22 @@ void FJeepModel::Rescue(float H)
 		GetEulerDeg(Roll, Pitch, Heading);
 		SetDown(PosNed, Heading, TEXT("hung"), true);
 		++RescueCount;
+		return;
+	}
+	// it can also be wedged standing upright: a trunk in front and one behind let it in sideways and not out again, for minutes
+	if (WaterDepth > 0.f || SinceThrottle > 4.f || FVector::DistSquared(PosNed, JamAt) > FMath::Square(JamReach))
+	{
+		JamAt = PosNed;
+		JamTried[0] = JamTried[1] = 0.f;
+	}
+	else if (Controls.Throttle > HangThrottle) JamTried[bReverse ? 1 : 0] += H;
+	if (JamTried[0] > JamSeconds && JamTried[1] > JamSeconds)
+	{
+		float Roll, Pitch, Heading;
+		GetEulerDeg(Roll, Pitch, Heading);
+		SetDown(PosNed, Heading, TEXT("wedged"), true);
+		JamTried[0] = JamTried[1] = 0.f;
+		++RescueCount;
 	}
 }
 

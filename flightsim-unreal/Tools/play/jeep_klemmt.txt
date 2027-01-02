@@ -1,0 +1,35 @@
+# the jeep between the trunks where it was wedged for two minutes in mission 6: trying both ways has to get it free
+wait 14
+craft jeep
+wait 2
+craft jeep
+wait 2
+place 1944.5 11199.4 43.4 324
+wait 1
+shot klemmt
+hold W
+hold A
+wait 4
+release W
+hold S
+wait 4
+release S
+hold W
+wait 4
+release W
+release A
+shot frei
+place 1944.6 11199.5 43.4 329
+hold W
+hold D
+wait 4
+release W
+hold S
+wait 4
+release S
+hold W
+wait 4
+release W
+release D
+shot frei2
+quit
