@@ -5,6 +5,7 @@
 #include "RcCarRig.generated.h"
 
 class FRcCarModel;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class USpotLightComponent;
 class UStaticMesh;
@@ -30,16 +31,19 @@ private:
 	void Build();
 	void UpdateDust(float Dt, const FRcCarModel& M);
 	void WriteShade(const FRcCarModel& M);
+	void LightIndoors(float Dt);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TObjectPtr<USpotLightComponent> Lamp;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> RoomLight;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> DustMesh;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> ShadeMesh;
 	struct FPuff { FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector; FLinearColor Tint; float Size = 0.f, Age = 0.f, Life = 0.f, Alpha = 0.f, Turn = 0.f; int32 Cell = 0; };
 	TArray<FPuff> Puffs;
 	int32 NextPuff = 0;
 	int32 GroundKind = 0;                  // 0 hard, 1 grass, 2 earth
-	float LookTime = 0.f, Way = 0.f;
+	float LookTime = 0.f, Way = 0.f, RoofTime = 0.f, Indoors = 0.f;
+	bool bRoof = false;
 	bool bDustShown = false, bOwnShape = true, bCastsShadow = true;
 	FRandomStream Rnd{ 11 };
 	FVector LastVel = FVector::ZeroVector, LastAt = FVector::ZeroVector;

@@ -1,0 +1,24 @@
+# the small car backs against walls under the military island: the camera has to stay outside of it
+wait 14
+craft rcauto
+wait 3
+craft rcauto
+wait 2
+place 2063 11325 46.4 0
+wait 1
+every 1
+hold S
+wait 7
+release S
+wait 1
+place 2063 11325 46.4 180
+wait 1
+hold S
+wait 7
+release S
+place 2012 11330 60 0
+wait 1
+hold S
+wait 6
+release S
+quit

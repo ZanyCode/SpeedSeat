@@ -1,6 +1,9 @@
 #include "RcCarRig.h"
 #include "RcCarModel.h"
+#include "FlightObstacles.h"
+#include "FortLevel.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -8,6 +11,8 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include "Rendering/MotionVectorSimulation.h"
 
@@ -85,6 +90,7 @@ void URcCarRig::Build()
 		C->bAffectDynamicIndirectLighting = false;
 		C->bAffectDistanceFieldLighting = false;
 		if (!bOwnShape) C->SetRelativeScale3D(FVector(JeepScale));
+		C->SetLightingChannels(true, false, true);      // the third one: RoomLight
 		C->RegisterComponent();
 		Parts.Add(C);
 	}
@@ -100,6 +106,19 @@ void URcCarRig::Build()
 	Lamp->SetCastShadows(false);
 	Lamp->SetVisibility(false);
 	Lamp->RegisterComponent();
+	// the lamps in the rooms under the military island are painted into their walls and light nothing else: this one is for the car alone
+	RoomLight = NewObject<UPointLightComponent>(Owner, TEXT("RcCarRoomLight"));
+	RoomLight->SetupAttachment(this);
+	RoomLight->SetUsingAbsoluteLocation(true);
+	RoomLight->SetIntensityUnits(ELightUnits::Candelas);
+	RoomLight->SetAttenuationRadius(400.f);
+	RoomLight->SetSourceRadius(25.f);
+	RoomLight->SetSpecularScale(0.6f);
+	RoomLight->SetLightColor(FLinearColor(1.f, 0.90f, 0.74f));
+	RoomLight->SetCastShadows(false);
+	RoomLight->SetLightingChannels(false, false, true);
+	RoomLight->SetVisibility(false);
+	RoomLight->RegisterComponent();
 	DustMesh = MakeCard(this, TEXT("RcCarDust"), TEXT("M_JeepDust"), NumCarPuffs);
 	DustMesh->SetTranslucentSortPriority(2);
 	ShadeMesh = MakeCard(this, TEXT("RcCarShade"), TEXT("M_JeepShade"), 1);
@@ -115,6 +134,7 @@ void URcCarRig::SetShown(bool bShow)
 	if (DustMesh) DustMesh->SetHiddenInGame(!bShow);
 	if (ShadeMesh) ShadeMesh->SetHiddenInGame(!bShow);
 	if (!bShow && Lamp) Lamp->SetVisibility(false);
+	if (!bShow && RoomLight) RoomLight->SetVisibility(false);
 	for (FPuff& P : Puffs) P.Life = 0.f;
 	Whip = WhipVel = FVector2D::ZeroVector;
 }
@@ -166,8 +186,37 @@ void URcCarRig::Animate(float Dt, const FRcCarModel& M, float NightFactor)
 	const bool bLit = NightFactor > 0.15f;
 	if (Lamp->IsVisible() != bLit) Lamp->SetVisibility(bLit);
 	if (bLit) Lamp->SetIntensity(70.f * NightFactor);
+	LightIndoors(Dt);
 	WriteShade(M);
 	UpdateDust(Dt, M);
+}
+
+void URcCarRig::LightIndoors(float Dt)
+{
+	const FVector At = GetComponentLocation();
+	if ((RoofTime -= Dt) <= 0.f)
+	{
+		RoofTime = 0.2f;
+		bRoof = false;
+		if (UFortLevel::IsNear(At))
+		{
+			// a room has a roof in every direction, a bridge or a parked lorry has not
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(RcCarRoof), false, GetOwner());
+			FHitResult Hit;
+			bRoof = true;
+			for (const FVector& D : { FVector(0, 0, 1), FVector(0.5, 0.3, 1), FVector(-0.5, 0.3, 1), FVector(0, -0.6, 1) })
+				bRoof = bRoof && GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 8), At + D * 2500.0, FFlightObstacles::Solid(), Q);
+		}
+	}
+	static float Full = 3.8f;      // cd
+	static const bool bParam = FParse::Value(FCommandLine::Get(), TEXT("carroomlight="), Full);   // for tests
+	(void)bParam;
+	Indoors = FMath::FInterpConstantTo(Indoors, bRoof ? 1.f : 0.f, Dt, 1.6f);
+	const bool bOn = Indoors > 0.f;
+	if (RoomLight->IsVisible() != bOn) RoomLight->SetVisibility(bOn);
+	if (!bOn) return;
+	RoomLight->SetWorldLocation(At + FVector(25, -35, 120));
+	RoomLight->SetIntensity(Full * Indoors);
 }
 
 void URcCarRig::WriteShade(const FRcCarModel& M)

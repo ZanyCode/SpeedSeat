@@ -1782,7 +1782,9 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 			ChaseLoc = FMath::VInterpTo(ChaseLoc, ToyOff, FMath::Min(DeltaTime, 1.f / 30.f), 5.f);
 			const FVector Off = FreeCamera(Loc, ChaseLoc, DeltaTime);
 			Out.Location = Loc + Off;
-			Out.Rotation = (FVector(0, 0, bCar ? 13.f : 9.f) - Off).Rotation();
+			// over the car in a narrow place: looks ahead instead of straight down
+			const FVector Ahead = bCar ? -Off.GetSafeNormal2D() * 22.f * FMath::GetMappedRangeValueClamped(FVector2f(44.f, 15.f), FVector2f(0.f, 1.f), float(Off.Size2D())) : FVector::ZeroVector;
+			Out.Rotation = (Ahead + FVector(0, 0, bCar ? 13.f : 9.f) - Off).Rotation();
 			Out.FOV = 78.f;
 			Out.PerspectiveNearClipPlane = 1.f;
 			break;
@@ -1807,11 +1809,13 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	}
 	case EFlightCamera::Orbit:
 	{
-		const FRotator R(OrbitPitch, OrbitYaw + GetActorRotation().Yaw, 0);
+		FRotator R(OrbitPitch, OrbitYaw + GetActorRotation().Yaw, 0);
 		Out.Location = Loc - R.Vector() * OrbitDist;
 		if (Model.IsModel())
 		{
-			Out.Location = Loc + FreeCamera(Loc, -R.Vector() * OrbitDist, DeltaTime);
+			const FVector Off = FreeCamera(Loc, -R.Vector() * OrbitDist, DeltaTime);
+			Out.Location = Loc + Off;
+			R = (-Off).Rotation();
 			Out.PerspectiveNearClipPlane = 1.f;
 		}
 		Out.Rotation = R;
@@ -1925,5 +1929,15 @@ FVector ACessnaPawn::FreeCamera(const FVector& From, const FVector& Offset, floa
 	}
 	// in at once, out again gently
 	CamPull = Free < CamPull ? Free : FMath::FInterpTo(CamPull, Free, DeltaTime, 4.f);
-	return Offset * FMath::Max(CamPull, 0.12f);
+	FVector Pulled = Offset * FMath::Max(CamPull, 0.12f);
+	// the car is 42 cm long: with a wall close behind it the camera would be inside, so it goes up over the car instead
+	constexpr float Clear = 46.f;      // cm
+	if (Model.IsRcCar() && Offset.Size() > Clear && Pulled.Size() < Clear)
+	{
+		const double Up = FMath::Sqrt(FMath::Square(double(Clear)) - Pulled.SizeSquared2D()) - Pulled.Z;
+		const FVector At = From + Pulled;
+		const bool bCeiling = GetWorld()->SweepSingleByObjectType(Hit, At, At + FVector(0, 0, Up), FQuat::Identity, FFlightObstacles::Solid(), FCollisionShape::MakeSphere(Ball), Params) && !Hit.bStartPenetrating;
+		Pulled.Z += Up * (bCeiling ? Hit.Time : 1.f);
+	}
+	return Pulled;
 }

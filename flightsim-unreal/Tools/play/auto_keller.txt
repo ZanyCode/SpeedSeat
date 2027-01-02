@@ -1,0 +1,26 @@
+# the small car in the rooms under the military island: lit by the lamps there, camera never inside it
+wait 14
+craft rcauto
+wait 3
+craft rcauto
+wait 2
+place 2012 11330 60 90
+wait 3
+shot halle
+place 1962 11330 60 90
+wait 3
+shot tor
+place 2063 11325 46.4 90
+wait 3
+shot geheim
+place 2063 11325 46.4 270
+wait 3
+shot geheim2
+place 2012 11330 60 90
+wait 1
+every 1
+hold W
+wait 8
+hold S
+wait 6
+quit
