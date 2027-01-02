@@ -289,8 +289,11 @@ void AFlightDayNight::SetUpSky()
 		if (!Dome) continue;
 		if (Low)
 		{
-			CloudView = UMaterialInstanceDynamic::Create(Low, this);
+			CloudView = CloudBelowView = UMaterialInstanceDynamic::Create(Low, this);
 			Dome->SetMaterial(0, CloudView);
+			CloudDome = Dome;
+			// in and above the clouds (import_fort_clouds.py)
+			if (UMaterialInterface* Above = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortCloudsAbove.M_FortCloudsAbove"), nullptr, LOAD_NoWarn | LOAD_Quiet)) CloudAboveView = UMaterialInstanceDynamic::Create(Above, this);
 		}
 		if (!High) continue;
 		// the thin high clouds of the other presets: the same dome with another material
@@ -402,6 +405,17 @@ void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
 	const FVector At = Cam->GetCameraLocation() * 0.01;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FVector Wind(-6.5, 2.0, 0.0);                             // m/s, CLOUDS in build_level.py
+	constexpr double CloudBase = 1150.0;                            // m, CLOUDS in build_level.py
+	if (CloudAboveView && CloudDome.IsValid())
+	{
+		// from 420 m below them on the clouds are drawn by the other material: both look the same there
+		UMaterialInstanceDynamic* Want = At.Z > CloudBase - 420.0 ? CloudAboveView : CloudBelowView;
+		if (CloudView != Want)
+		{
+			CloudView = Want;
+			CloudDome->SetMaterial(0, CloudView);
+		}
+	}
 	if (!Panorama[0])
 	{
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Sky/MI_CloudBake.MI_CloudBake"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -494,6 +508,7 @@ void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
 	{
 		StarView->SetTextureParameterValue(TEXT("PanoB"), Panorama[Next]);
 		StarView->SetVectorParameterValue(TEXT("CamB"), FLinearColor(B.X, B.Y, B.Z, Blend));
+		if (PaintedFrom[Next].Z >= CloudBase) StarView->SetScalarParameterValue(TEXT("Cover"), 0.f);      // painted all the way round: another picture than this material reads
 	}
 }
 

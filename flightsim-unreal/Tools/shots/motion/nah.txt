@@ -1,0 +1,9 @@
+# right in front of the eye: the surf from the height of the small car, leaves of a tree beside the face
+n_welle@11, -2258.5, -1376.6, 0.45, 244, -5, 78 ; frames=240
+n_welle_geht@11, -2258.5, -1376.6, 1.0, 290, -5, 78 ; move=-1.5,-1.5,0 ; frames=120
+n_blatt@11, 1120, 11337, 12.5, 135, 0, 78
+n_blatt_geht@11, 1127.6, 11333, 12.5, 135, 0, 78 ; move=-1.2,1.0,0
+# Niedrig: through the height of the clouds and above them
+n_wolken_steigt@11, -2600, -3900, 1000, 60, 0, 75 ; move=30,52,15 ; frames=150
+n_wolken_drin@11, -2600, -3900, 1600, 60, 0, 75 ; move=30,52,0 ; frames=150
+n_wolken_jet@11, -2600, -3900, 2600, 60, -12, 75 ; move=110,190,0 ; frames=200

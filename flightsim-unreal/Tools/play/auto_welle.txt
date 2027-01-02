@@ -1,0 +1,15 @@
+# the surf seen from the small car, a hand above the water
+wait 14
+craft rcauto
+wait 3
+craft rcauto
+wait 3
+every 1
+hold W
+wait 8
+hold A
+wait 1
+release A
+wait 14
+release W
+quit

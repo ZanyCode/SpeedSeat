@@ -1116,6 +1116,8 @@ float beach = 0.0, reef = 0.0;
 [branch] if (S.x < 45.0 || X > 0.0)          // the open sea skips the surf
 {
 float edge = smoothstep(9.0, 2.0, S.x) * max(smoothstep(7.0 + soft2 * 6.0, 5.0 + soft2 * 4.5, thin) * lerp(0.80, 1.0, lace), smoothstep(20.0, 5.0, thin) * smoothstep(0.52, 0.80, l) * 0.55);          // a sharp seam of bubbles, behind it torn lace on clear water
+float low = 1.0 - smoothstep(1200.0, 3500.0, Z);          // right in front of the eye (on foot, the small car) the seam was a white sheet of several metres: a thread there, the rest lace
+if (low > 0.0) edge = lerp(edge, smoothstep(9.0, 2.0, S.x) * max(smoothstep(2.6 + soft2 * 2.5, 1.0 + soft2 * 1.5, thin) * lerp(0.35, 0.95, smoothstep(0.30, 0.62, l)), smoothstep(16.0, 4.0, thin) * smoothstep(0.50, 0.82, l) * 0.70), low);
 // breakers: the foam begins on the crest, falls down the front the closer the wave comes to the sand, and thins out behind
 float x0 = lerp(0.0, 0.055, smoothstep(9.0, 26.0, S.x)) + (lace - 0.5) * 0.02;
 float hb = saturate(Hb * 1.9), wide = lerp(0.04, 0.17, hb) * lerp(0.6, 1.5, soft2);
@@ -1142,6 +1144,7 @@ float tilt = max(abs(v.z) / max(length(v.xy), 0.02), 0.06);                     
 float wall = fwidth(thin) / max(length(fwidth(LWCToFloat(P).xy)), 0.01) / max(abs(v.z) / max(length(v.xy), 0.02), 0.012);                    // 1 = upright; rounded tops just under water have no rim
 float steep = smoothstep(0.60, 0.95, wall) * lerp(smoothstep(2.0, 8.0, thin), 1.0, smoothstep(0.85, 1.0, wall));
 float width = lerp(15.0, 80.0, smoothstep(0.3, 0.7, soft2)) + min(Z * 0.005, 40.0) + (Q > 0.5 ? min(1.5 * length(fwidth(LWCToFloat(P).xy)), 260.0) : 0.0);          // two pixels at least, also seen flat
+width *= lerp(0.15, 1.0, smoothstep(200.0, 900.0, Z));          // the small car is as high as the rim was wide: all of it was white
 float contact = smoothstep(width, 0.0, thin / tilt) * steep * smoothstep(0.32, 0.68, soft2 + (l - 0.5) * 0.4) * 0.75 * saturate(1.6 - Z * 0.0000065);
 contact = max(contact, saturate(NEAR * 1.4) * max(smoothstep(0.62, 0.86, l * 0.6 + soft2 * 0.3 + NEAR * 0.30) * 0.88, smoothstep(0.30, 0.75, l * 0.7 + NEAR * 0.25) * 0.42) * smoothstep(4.0, 9.0, S.x));
 // whitecaps: lace torn out of the foam on the crests, thin; trailing behind the crest
@@ -1159,7 +1162,11 @@ float lip = smoothstep(0.55, 0.95, S.x) * saturate(smoothstep(0.42, 0.62, l3) + 
 float boil = S.y * smoothstep(2.2, 5.5, r + (l3 - 0.5) * 3.0) * 1.7;
 float back = 0.70 * max(S.y, S.x * 0.45) * smoothstep(0.3, 3.0, r) * smoothstep(9.0, 6.0, r);
 float c = max(max(lip, boil), back);
-return max(smoothstep(0.15, 0.95, max(lip, boil) * 1.45 - (1.0 - l) * 1.1), smoothstep(0.10, 0.80, back * 1.5 - (1.0 - l) * 0.9) * 0.50) * smoothstep(0.10, 0.62, h);""", {"P": wp, "V": vary[0], "S": vary[1], "U": us[0], "T": t, "F": mf}, "FLOAT1", x=-600, y=350)
+float torn = 1.0, low = 1.0 - smoothstep(3000.0, 10000.0, GetScreenPosition(Parameters).w);
+if (low > 0.0) {          // near and seen from below the roller was one white wall: water falls down its front in strands, with holes and darker folds between them
+  float s1 = Texture2DSample(F, FSampler, float2(a / 0.9 + l3 * 0.4, r * 0.045 - T * 0.16)).r, s2 = Texture2DSample(F, FSampler, float2(a / 2.6 + 0.7, r * 0.06 - T * 0.11)).g, s3 = Texture2DSample(F, FSampler, float2(a / 0.45, x / 0.40 + r * 0.3 - T * 0.5)).r;
+  torn = lerp(1.0, lerp(0.30, 1.0, smoothstep(0.30, 0.72, s1 * 0.40 + s2 * 0.35 + s3 * 0.25)), low); }
+return max(smoothstep(0.15, 0.95, max(lip, boil) * 1.45 - (1.0 - l) * 1.1), smoothstep(0.10, 0.80, back * 1.5 - (1.0 - l) * 0.9) * 0.50) * smoothstep(0.10, 0.62, h) * torn;""", {"P": wp, "V": vary[0], "S": vary[1], "U": us[0], "T": t, "F": mf}, "FLOAT1", x=-600, y=350)
         foam_a = op(m, unreal.MaterialExpressionMax, foam_a, roll, -450, 300)
     # swamp: still mats of algae and fallen leaves
     scum = hlsl(m, """float2 p = LWCToFloat(P).xy * 0.01;
@@ -2287,13 +2294,28 @@ def cloud_bake_material(path, cmap, noise3d):
     LAY, BASE, R = CLOUDS["height"], CLOUDS["base"], 6360000.0
     r = hlsl(m, f"""{CLOUD_SHAPE}float3 cam = Cam.xyz, S = Sun.xyz;
 float up = {BASE} - cam.z;
-if (up < 0.0) return 0.0.xxx;
-float az = UV.x * 6.2831853, sn = max(UV.y * UV.y, 0.002), cn = sqrt(1.0 - sn * sn);
+bool inside = up <= 0.0;                                                                 // camera in the clouds or above them: the picture goes all the way round (CLOUD_PANO)
+float az = UV.x * 6.2831853, sn = max(UV.y * UV.y, 0.002);
+if (inside) {{ sn = (UV.y * 2.0 - 1.0) * abs(UV.y * 2.0 - 1.0); if (abs(sn) < 0.00001) sn = 0.00001; }}
+float cn = sqrt(1.0 - sn * sn);
 float3 v = float3(cos(az) * cn, sin(az) * cn, sn);
-float t0 = 2.0 * up / (v.z + sqrt(v.z * v.z + 2.0 * up / {R}));                          // where the ray enters and leaves the layer, on the round earth
-float te = 2.0 * (up + {LAY}) / (v.z + sqrt(v.z * v.z + 2.0 * (up + {LAY}) / {R}));
-te = min(te, t0 + 20000.0);
-float KM = t0 * 0.001, MIP = clamp(log2(t0 * 0.0016 / 25.4 / max(v.z, 0.12)), 0.0, 4.0);
+float t0 = 450.0, te = 32000.0, over = -up - {LAY};
+if (!inside)
+{{
+    t0 = 2.0 * up / (v.z + sqrt(v.z * v.z + 2.0 * up / {R}));                          // where the ray enters and leaves the layer, on the round earth
+    te = 2.0 * (up + {LAY}) / (v.z + sqrt(v.z * v.z + 2.0 * (up + {LAY}) / {R}));
+    te = min(te, t0 + 20000.0);
+}}
+else if (over > 0.0)
+{{
+    float q0 = v.z * v.z - 2.0 * over / {R};
+    if (v.z >= 0.0 || q0 <= 0.0) return 0.0.xxx;
+    t0 = 2.0 * over / (sqrt(q0) - v.z);
+    te = t0 + 26000.0;
+}}
+// clouds that come close thin out: flat on the sky they could not be flown through
+float keep = smoothstep(0.0, 420.0, up);
+float KM = max(t0, 600.0) * 0.001, MIP = inside ? clamp(log2(max(t0, 3000.0) * 0.0016 / 25.4), 0.0, 4.0) : clamp(log2(t0 * 0.0016 / 25.4 / max(v.z, 0.12)), 0.0, 4.0);
 float far = {CLOUD_FAR} * (1.0 - 0.9 * smoothstep(0.085, 0.030, length(v - S)) * smoothstep(6.0, 12.0, KM) * smoothstep(0.20, 0.10, S.z));      // see cloud_material
 // light and phase as in cloud_material: straight through, and twice scattered (weaker shadow, wider)
 float cs = dot(v, S);
@@ -2308,12 +2330,13 @@ int fine = 0;
 {{
     float3 p = cam + v * t;
     float H = (p.z + t * t / {2 * R} - {BASE}) / {LAY};
-    if (H > 0.97 || t > te) break;
-    H = max(H, 0.0);
+    if (t > te || (H > 0.97 && (!inside || v.z + t / {R} > 0.0)) || (inside && H < -0.01 && v.z + t / {R} < 0.0)) break;
+    H = clamp(H, 0.0, inside ? 0.97 : 1.0);
     float2 q = p.xy + Wind.xy;
     float4 c = float4(0.0, 0.0, 0.5, -200.0);
     if (Texture2DSampleLevel(M, MSampler, q / {CLOUDS['period']}, MIP).g > 0.004) c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM * 1.7, 0.0);      // a pixel of the panorama is larger than one of the screen
     float least = t * 0.0030 + 10.0;
+    c.x *= max(keep, smoothstep(500.0, 2200.0, t)) * (inside ? 1.0 - smoothstep(16000.0, 25000.0, t - t0) : 1.0);
     if (c.w > 0.0 && last > least * 1.5) {{ t -= last * 0.94; last = 0.0; fine = 16; continue; }}      // a long step ended inside a cloud: back, and up to its edge in short ones
     float dt = c.w > 0.0 ? max(t * 0.0030, 16.0) : max(min(-c.w, 500.0) * 0.55, least);
     if (fine > 0) {{ dt = min(dt, least); fine--; }}
@@ -2348,9 +2371,11 @@ return float3((1.0 - tr) * haze, sqrt(saturate(sl * haze / 1.8)), sa * haze);"""
     return m
 
 
-def low_cloud_material(path, cmap, cirrus):
+def low_cloud_material(path, cmap, cirrus, above=False):
     """The sky dome of Niedrig: shows the two last panoramas of cloud_bake_material, each moved to where its clouds are seen from
-    here, with the colours of this moment. Also the thin high clouds, a round sun and its glow."""
+    here, with the colours of this moment. Also the thin high clouds, a round sun and its glow.
+    above: for a camera close below, in or above the clouds (AFlightDayNight changes over at 420 m below them): clouds also below the horizon, in front
+    of sea and land. So this one is drawn without depth test and looks at the depth of the scene itself."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -2364,7 +2389,9 @@ def low_cloud_material(path, cmap, cirrus):
         e.set_editor_property("texture", cmap)
         e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         pano.append(e)
-    r = hlsl(m, f"""float3 cam = LWCToFloat(C) * 0.01;
+    if above:
+        m.set_editor_property("disable_depth_test", True)
+    code = f"""float3 cam = LWCToFloat(C) * 0.01;
 float3 v = normalize(LWCToFloat(P) * 0.01 - cam);
 float up = {BASE} - cam.z;
 if (v.z < 0.002) return 0.0.xxxx;
@@ -2396,10 +2423,35 @@ if (up > 0.0)
     col = (sunny * (1.0 - icea * (1.0 - full)) + icecol * icea * (1.0 - full)) * (1.0 - c.r) + cl;
     a = 1.0 - (1.0 - disc) * (1.0 - icea * (1.0 - full)) * (1.0 - c.r);
 }}
-return float4(col, a);""",
-             {"P": expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0), "T": expr(m, unreal.MaterialExpressionTime, -1000, 200),
+return float4(col, a);"""
+    if above:
+        def change(old, new):
+            nonlocal code
+            assert code.count(old) == 1, old
+            code = code.replace(old, new)
+        change("if (v.z < 0.002) return 0.0.xxxx;", """float3 look = v; v.z = max(v.z, 0.002);          // below the horizon there is no sky, only clouds
+float seen = Far * length(LWCToFloat(P) - LWCToFloat(C)) / max(Here, 1.0) * 0.01;          // m to what stands there""")
+        change("float a = disc;", """float open = step(0.002, look.z) * step(50000.0, seen);
+col *= open; disc *= open; icea *= open; float a = disc;""")
+        k = code.index("if (up > 0.0)")
+        e = code.index("    ca.g *= ca.g", k)
+        code = code[:k] + f"""{{
+    v = look;
+    // how far away the clouds are that are seen there: their middle height, never nearer than they are painted
+    float mid = up + 420.0, near = 2000.0 * (1.0 - smoothstep(0.0, 420.0, up)), L;
+    if (up > 0.0) L = v.z > 0.002 ? 2.0 * mid / (v.z + sqrt(v.z * v.z + 2.0 * mid / {R})) : 50000.0;
+    else L = min(max(-up - 650.0, 350.0) / max(abs(v.z), 0.01), 22000.0);
+    L = max(L, near);
+    float3 p = v * L + cam;
+    float3 da = normalize(p - CamA.xyz), db = normalize(p - CamB.xyz);
+    float3 ca = Texture2DSampleLevel(PA, PASampler, float2(atan2(da.y, da.x) / 6.2831853, CamA.z >= {BASE} ? 0.5 + 0.5 * sign(da.z) * sqrt(abs(da.z)) : sqrt(max(da.z, 0.0))), 0).rgb * (CamA.z >= {BASE} ? 1.0 : smoothstep(0.0, 0.02, da.z));
+    float3 cb = Texture2DSampleLevel(PB, PBSampler, float2(atan2(db.y, db.x) / 6.2831853, CamB.z >= {BASE} ? 0.5 + 0.5 * sign(db.z) * sqrt(abs(db.z)) : sqrt(max(db.z, 0.0))), 0).rgb * (CamB.z >= {BASE} ? 1.0 : smoothstep(0.0, 0.02, db.z));
+""" + code[e:]
+        change(" * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);", " * smoothstep(0.35, 0.75, seen / L);")
+    r = hlsl(m, code, {"P": expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0), "T": expr(m, unreal.MaterialExpressionTime, -1000, 200),
               "CamA": (vec_param(m, "CamA", -1000, 300), "RGBA"), "CamB": (vec_param(m, "CamB", -1000, 400), "RGBA"),
-              "PA": pano[0], "PB": pano[1], "I": tex_object(m, cirrus, -1000, 800), **sky_light_nodes(m, -1800, 0)}, "FLOAT4")
+              "PA": pano[0], "PB": pano[1], "I": tex_object(m, cirrus, -1000, 800), **sky_light_nodes(m, -1800, 0),
+              **({"Far": expr(m, unreal.MaterialExpressionSceneDepth, -1000, 900), "Here": expr(m, unreal.MaterialExpressionPixelDepth, -1000, 1000)} if above else {})}, "FLOAT4")
     out(m, mask(m, r, "rgb", -200, 0), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, alpha_of(m, r), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
@@ -2844,10 +2896,10 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
         out(m, seen, unreal.MaterialProperty.MP_OPACITY_MASK)
     out(m, sub, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     fine = baked and thin
-    out(m, qswitch(m, hlsl(m, "return lerp(0.66, 0.46, N);", {"N": near}, "FLOAT1", x=-450, y=400), const(m, 0.66, -450, 440), -300, 400) if fine else const(m, 0.66 if baked else 0.52, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, qswitch(m, hlsl(m, "return lerp(0.66, 0.56, N);", {"N": near}, "FLOAT1", x=-450, y=400), const(m, 0.66, -450, 440), -300, 400) if fine else const(m, 0.66 if baked else 0.52, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
     # almost no gloss: against the sun and at a grazing angle it covered whole twigs with chalky white (below 0.25 the edge reflection goes too)
     dull = op(m, mul, light, const(m, 0.05 if baked else 0.20, -450, 460), -300, 460)
-    out(m, qswitch(m, hlsl(m, "return lerp(0.05 * L, 0.20 * (0.45 + 0.55 * L), N);", {"L": light, "N": near}, "FLOAT1", x=-300, y=480), dull, -200, 460) if fine else dull, unreal.MaterialProperty.MP_SPECULAR)
+    out(m, qswitch(m, hlsl(m, "return lerp(0.05 * L, 0.07 * (0.45 + 0.55 * L), N);", {"L": light, "N": near}, "FLOAT1", x=-300, y=480), dull, -200, 460) if fine else dull, unreal.MaterialProperty.MP_SPECULAR)
     if normal:
         nm = both_sides(m, sample(m, normal, None, -900, 640, normal=True))
         if fine or not baked:       # veins and ribs, stronger than scanned
